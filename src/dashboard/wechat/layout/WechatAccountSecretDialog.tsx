@@ -91,7 +91,7 @@ export function WechatAccountSecretDialog({
                     />
                     <FieldDescription>
                         多行输入便于核对与整段粘贴，输入期间是明文，保存后只写入系统级加密存储；列表与日志只显示尾号，
-                        不会写入数据库。密钥本身不含空格与换行，粘贴后请确认没有多余换行。未配置 AppID 时无法新建批次。
+                        不会写入数据库。密钥本身不含空格与换行，粘贴后请确认没有多余换行。未配置 AppID 时无法新建图文。
                     </FieldDescription>
                 </Field>
             </FieldGroup>

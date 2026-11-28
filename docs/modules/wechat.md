@@ -241,7 +241,7 @@ CREATE TABLE IF NOT EXISTS wechat_materials (
 
 CREATE INDEX IF NOT EXISTS idx_material_hash ON wechat_materials(account_id, local_hash);
 
--- 推送批次：一次群发即一个批次（1~8 篇）
+-- 本地草稿图文：一份图文对应素材库里的一条图文（1~8 篇）
 CREATE TABLE IF NOT EXISTS wechat_issues (
     id             TEXT PRIMARY KEY,
     account_id     TEXT NOT NULL,
@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS wechat_issues (
     cover_url      TEXT,
     cover_media_id TEXT,
     article_count  INTEGER NOT NULL DEFAULT 0,
-    status         TEXT NOT NULL,            -- draft|ready|scheduled|pushing|published|failed
+    status         TEXT NOT NULL,            -- draft|uploaded|failed：只描述本地草稿与素材库这一段
     media_id       TEXT,                     -- draft 返回，draft/update 复用
     publish_id     TEXT,                     -- freepublish 返回
     msg_data_id    TEXT,                     -- 群发消息标识：留言接口按它 + 文章序号定位
@@ -257,9 +257,9 @@ CREATE TABLE IF NOT EXISTS wechat_issues (
     error_code     INTEGER,
     error_hint     TEXT,
     scheduled_at   TEXT,
-    published_at   TEXT,
+    published_at   TEXT,                     -- 群发时间：有值即表示这份图文已群发过
     updated_at     TEXT NOT NULL,
-    dir_path       TEXT                      -- 批次落盘目录：wechat/{appid}/post/{YYYYMMDDHHmm}
+    dir_path       TEXT                      -- 图文落盘目录：wechat/{appid}/post/{YYYYMMDDHHmm}
 );
 
 CREATE INDEX IF NOT EXISTS idx_issue_account ON wechat_issues(account_id, updated_at DESC);
@@ -520,8 +520,8 @@ interface WechatPublishResult {
 > 素材服务、草稿与群发服务、协议路由、`render.ts` 渲染管线与 `theme.ts` 默认主题）、
 > `src/dashboard/wechat`（账号列表页、批次列表页、账号与批次弹窗、文章编辑弹窗、导入与删除确认、群发二次确认）、
 > `src/workflow/wechat`（公众号工作流页与 push / material / menu / fans / stats / comment 六个分区）。
-> 推送阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；
-> 宿主中途退出留下的 `pushing` 批次在下次激活时按 10 分钟阈值回收为失败并提示到后台确认。
+> 上传阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；
+> 上传与群发都不再写入「进行中」状态，宿主中途退出不会留下卡死状态。
 > 定时群发按产品决定不做。
 > 批次正文已改为**文件为唯一来源**：`issueDocument.ts` 负责目录/文件名规则与标题正文拼装，
 > `wechat_issues.dir_path` 与 `wechat_articles.file_path` 记录落盘位置，发布读取文件而非库内 `body`。
@@ -638,7 +638,7 @@ interface WechatPublishResult {
 
 ---
 
-## 12. 仪表盘 · 推送批次（文章）列表页
+## 12. 仪表盘 · 本地草稿图文列表页
 
 ### 12.1 布局
 
@@ -697,24 +697,25 @@ interface WechatPublishResult {
 | 并入批次 | **宿主已落地，界面入口暂缺**：同批量删除，选择条与 `wechat/issues/merge` 保留但当前无勾选来源；服务端只允许草稿状态，合并后超过 8 篇时拒绝并说明；顺序号接在目标批次末尾 |
 | 批量推送 | **不提供**：订阅号一天 1 次、服务号一月 4 次，多批次同时提交必然撞频率限制，按钮置灰并说明原因 |
 
-### 12.6 与推送流程的联动
+### 12.6 与素材库、群发的联动
 
-> **实现状态**：批次卡片与文章增删改、从笔记/作品导入、生成草稿已落地；批次菜单的「生成草稿」会
-> 渲染正文、补传本地图片素材并提交草稿箱，成功后状态推进为「草稿已就绪」，已有 `media_id` 时改为更新草稿；
-> 外链图片不上传，只以 warning 提示。群发（`freepublish`）仍待 M3c 接入。
+> **实现状态**：图文卡片与文章增删改、从笔记/作品导入、上传素材库已落地；图文菜单的「上传到素材库」会
+> 渲染正文、补传本地图片素材并提交到公众号草稿箱，成功后状态推进为 `uploaded`（已上传素材库），
+> 已有 `media_id` 时改为更新素材库图文；外链图片不上传，只以 warning 提示。
+> 本地图文只负责「草稿 → 素材库」这一段，**群发不在本地发起**：上传后到素材库群发，群发结果不改本地状态，
+> 只回填 `published_at`、`article_id` 与 `msg_data_id`。
 > 导入由宿主弹出文件选择器并回查索引库（前端不传路径）：源文档内容被复制成批次目录里的 Markdown 副本，
 > 导入成功后直接打开该副本，改写只作用于副本，源笔记/作品不受影响。
 > 批次目录固定为 `wechat/{appid}/post/{YYYYMMDDHHmm}/`（同一分钟重复时追加 `-2`）；
 > 文章文件与笔记同构——**不写 frontmatter**，标题就是正文首个 `# 标题`，文件名跟随标题（重名按笔记口径顺延「标题 2」）；
 > 新建、导入、保存都先把正文写进该文件再落库，发布只读文件内容，文件缺失或正文为空时整批拒绝，不静默回退库内镜像。
 > 仪表盘不再提供文章表单：添加与导入都直接把内容落成批次 md 并打开编辑器，正文只在编辑器里改；
-> 标题、作者、摘要、封面与留言开关在工作流「推送管理」页展开批次后逐篇设置（`wechat/article/meta`），
+> 标题、作者、摘要、封面与留言开关在工作流「上传管理」页展开图文后逐篇设置（`wechat/article/meta`），
 > 改标题会重写一级标题并同步重命名文件；在编辑器里改了一级标题并保存时，`issueRenameService` 同样把文件名与库内标题对齐；
 > 封面只接受 jpg/png，路径由宿主签发，未指定时取正文第一张本地图片；
-> 草稿生成后，批次菜单提供「打开公众号后台」，地址由宿主固定解析，前端只传标识。
-> 群发已接入：确认弹窗展示账号、文章清单与额度说明，提交 `freepublish/submit` 后轮询 `freepublish/get`，
-> 本地按「订阅号自然日 1 次 / 服务号自然月 4 次」先拦一层，未认证主体（48001）以可执行提示降级为「去后台群发」；
-> 轮询未出结果时批次停在「推送中」，不臆断成功或失败。
+> 上传到素材库后，图文菜单提供「到素材库群发」，地址由宿主固定解析，前端只传标识。
+> 群发不在本地发起：`freepublish/submit` 与额度查询能力保留在 `publishService` 里供素材库侧复用，
+> 成功与否都不再改变图文状态，只回填 `published_at`、`article_id` 与 `msg_data_id`。
 > **与常驻分区的联动**：批次文章与笔记同构并进入索引库，打开后就属于 `wechat` 归属——
 > AI 对话（`@` 提及能搜到、模型可写回当前文章）、媒体（本地图片库把图片插入当前文章）、校对（对当前文章生效）
 > 三个常驻分区直接可用，不再落到占位页；媒体引用类型为 `article`，重建引用时会扫描 `wechat/{appid}/post/`。
@@ -728,29 +729,31 @@ interface WechatPublishResult {
 > 与导入链同一口径；补之前，媒体库与在线图库往批次文章里插图都属于不可用路径。
 
 ```
-批次「推送」
+图文「上传到素材库」
   │
   ▼ 前置校验（见下表）
-  ├─ 不通过 → 定位到具体条目并阻断，批次状态不变
+  ├─ 不通过 → 定位到具体条目并阻断，图文状态不变
   └─ 通过
        │
        ▼ 图片补传（local_hash 命中则复用 media_id）
-       ▼ draft/add 或 draft/update（幂等键 accountId + html_hash 集合）
-       ├─ 未认证主体 → 状态=ready，提示「草稿已就绪，去公众平台群发」+ 复制后台链接
-       └─ 已认证 → freepublish/submit
-                    ├─ 成功 → 轮询 freepublish/get → published，回填 article_url
-                    └─ 失败 → failed（保留 errcode 与指引，可原批次重试）
-定时：scheduled_at 落库 → 本地调度 → 到点校验（是否已推过 / 账号是否仍有效）→ 提交
+       ▼ draft/add 或 draft/update（已有 media_id 时走更新）
+       ├─ 成功 → uploaded，记下 media_id
+       └─ 失败 → 保留 errcode 与指引，状态停在原值（可重试）
+
+群发（素材库侧）：本地图文不再调用 freepublish；
+如需复用能力，成功后只回填 published_at / article_id / msg_data_id，不改 status。
 ```
 
 状态机：
 
 ```
-draft ──校验通过──> ready ──提交──> pushing ──成功──> published
-  ▲                    │                │
+draft ──上传成功──> uploaded
+  ▲                    │
   └──── 失败可重试 ─────┴──失败──> failed
-ready ──设置时间──> scheduled ──到点──> pushing
 ```
+
+> 历史值 `ready`、`scheduled`、`pushing`、`published` 已由库启动迁移统一归并为 `uploaded`；
+> 是否群发过以 `published_at` 判断，不再作为独立状态。
 
 推送按钮的直接依据（校验清单）：
 
@@ -877,7 +880,7 @@ ready ──设置时间──> scheduled ──到点──> pushing
 | 优先级 | 项 | 说明与落点 | 前置条件 |
 |--------|----|-----------|----------|
 | P1 | 页头账号切换下拉 | `DashboardWechatPost` 页头，现在换账号只能返回列表 | 无 |
-| P1 | 点文章打开源文档 | `WechatIssueCard` 文章行，现在只弹编辑；源文档路径已有 `sourcePath` | 无 |
+| P1 | 点文章打开源文档 | `WechatNewsCard` 文章行，现在只弹编辑；源文档路径已有 `sourcePath` | 无 |
 | P1 | 阅读数 / 点赞数回填 | `wechat_articles.read_num` / `like_num` 两列已建但从未写入；需 `datacube/getarticlesummary` + `getarticletotal` | 认证主体 |
 | P1 | 公众号文档目录 | `wechat/` 下没有文档与新建入口，`contentScope` 已支持 `module === 'wechat'` | 产品确认是否真要在该目录写文档 |
 | P2 | 统计的图文与菜单数据 | `statsService` 只有用户增长；需 `getarticlesummary`、`getmenucount`（或 `getmenu` 点击） | 认证主体 |

@@ -29,7 +29,7 @@ interface WechatCommentListProps {
     status: 'loading' | 'ready' | 'error'
     error: string | null
     /** 是否存在可查看留言的文章：false 时给出「先群发」的引导 */
-    hasIssue: boolean
+    hasNews: boolean
     hasMore: boolean
     isLoadingMore: boolean
     sentinelRef: RefObject<HTMLDivElement | null>
@@ -78,7 +78,7 @@ export function WechatCommentList({
     total,
     status,
     error,
-    hasIssue,
+    hasNews,
     hasMore,
     isLoadingMore,
     sentinelRef,
@@ -101,7 +101,7 @@ export function WechatCommentList({
         )
     }
 
-    if (!hasIssue) {
+    if (!hasNews) {
         return (
             <Empty
                 icon={MessageSquare}

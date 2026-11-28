@@ -29,7 +29,7 @@ export interface ContentFollowOptions {
 
 export function useContentFollow(options: ContentFollowOptions): void {
     const { activeDocumentPath, navigate, projectDirPath, route, scope, wechatAccountId } = options
-    /** 已跟随过的公众号文档：同一次停留只跳一次，离开批次文档时复位 */
+    /** 已跟随过的公众号文档：同一次停留只跳一次，离开图文文档时复位 */
     const followedWechatDocRef = useRef<string | null>(null)
     /** 上次内容归属：只在归属真的换了时才决定是否回首页，用户手动进出其它页不会被弹回 */
     const lastScopeRef = useRef<DashboardContentScope | undefined>(undefined)
@@ -50,8 +50,8 @@ export function useContentFollow(options: ContentFollowOptions): void {
     }, [navigate, route.name, scope])
 
     /**
-     * 公众号文档跟随：打开批次文档时跳到该账号的推送批次列表。
-     * 离开批次文档即复位跟随记录，重新打开同一篇仍会跟随一次；
+     * 公众号文档跟随：打开图文文档时跳到该账号的图文列表。
+     * 离开图文文档即复位跟随记录，重新打开同一篇仍会跟随一次；
      * 找不到账号的文档回概览首页；已在目标账号页则不重复导航。
      */
     useEffect(() => {

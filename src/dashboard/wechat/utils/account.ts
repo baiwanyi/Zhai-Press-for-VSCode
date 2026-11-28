@@ -31,13 +31,13 @@ export function formatAccountType(account: WechatAccountSummary): string {
 }
 
 /**
- * 账号元信息行：批次数 · 粉丝数 · 最近推送。
+ * 账号元信息行：图文数 · 粉丝数 · 最近群发。
  * 关键约束：鉴权失败时改由调用方展示 statusHint，本函数只负责正常态的三段口径。
  */
 export function formatAccountMeta(account: WechatAccountSummary): string {
     const publishText =
-        account.lastPublishAt === null ? '尚未推送' : `最近推送 ${formatRelativeTime(account.lastPublishAt)}`
-    return [`${String(account.issueCount)} 篇`, `${formatWordCount(account.fanCount)} 粉丝`, publishText]
+        account.lastPublishAt === null ? '尚未群发' : `最近群发 ${formatRelativeTime(account.lastPublishAt)}`
+    return [`${String(account.issueCount)} 篇图文`, `${formatWordCount(account.fanCount)} 粉丝`, publishText]
         .filter((part) => part.length > 0)
         .join(' · ')
 }

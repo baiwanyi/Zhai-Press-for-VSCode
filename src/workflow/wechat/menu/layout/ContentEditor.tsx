@@ -2,7 +2,8 @@
  * 菜单内容编辑器：图片与图文从素材列表单选，链接填写网页地址，小程序填写 appid 与页面路径。
  * 复用约定：类型切换用 components/SegmentedRail，表单排布用 ui/field 的 FieldGroup/Field，地址用 ui/input-group 按当前协议显示前置标签，图片网格用 ui/attachment、图文列表用 ui/item 的封面与选择动作，状态徽标走 blocks/Badge；三态与空态走 layout/PickerStateView，续载走 blocks/LoadMoreButton，内容构造与链接校验走 menu/utils；数据分别取 useWechatMaterials 与 useWechatNewsSources。
  * 关键约束：四种类型互斥，切换丢弃上一类型字段；素材选择器只在对应类型下挂载，避免打开对话框就拉取两个列表；
- * 图片网格按批次限量渲染，选中项打勾且禁用重复点击；图文只列已发布批次，链接与小程序兜底网页仅放行 http/https。
+ * 图片网格分批限量渲染，选中项打勾且禁用重复点击；图文只列已群发且带 articleId 的图文，
+ * 链接与小程序兜底网页仅放行 http/https。
  */
 'use client'
 
@@ -27,7 +28,7 @@ import { Button } from '@webview/components/Button'
 import { Image } from '@webview/components/Image'
 import { SegmentedRail, type SegmentedRailItem } from '@webview/components/SegmentedRail'
 import { useRenderLimit } from '@webview/hooks/useRenderLimit'
-import { useWechatIssueCovers } from '@webview/hooks/useWechatIssueCovers'
+import { useWechatNewsCovers } from '@webview/hooks/useWechatNewsCovers'
 import { PickerStateView } from './PickerStateView'
 import type { JSX } from 'react'
 import { useWechatMaterials } from '../../hooks/useWechatMaterials'
@@ -71,7 +72,7 @@ export function ContentEditor({ accountId, value, onChange }: ContentEditorProps
                 <NewsPicker
                     accountId={accountId}
                     selectedId={value.issueId ?? ''}
-                    onSelect={(issue) => onChange(toNewsContent(issue))}
+                    onSelect={(news) => onChange(toNewsContent(news))}
                 />
             )}
             {value.kind === 'link' && (
@@ -231,18 +232,18 @@ function ImagePicker({ accountId, selectedId, onSelect }: ImagePickerProps): JSX
 interface NewsPickerProps {
     accountId: string
     selectedId: string
-    onSelect: (issue: NewsSelectItem) => void
+    onSelect: (news: NewsSelectItem) => void
 }
 
-/** 图文素材列表：以已发布批次为图文单元，只有拿到平台 articleId 的批次可选 */
+/** 图文素材列表：以已群发的图文为单元，只有拿到平台 articleId 的可选 */
 function NewsPicker({ accountId, selectedId, onSelect }: NewsPickerProps): JSX.Element {
-    const { issues, status, error, reload } = useWechatNewsSources(accountId)
-    const covers = useWechatIssueCovers(issues)
+    const { news, status, error, reload } = useWechatNewsSources(accountId)
+    const covers = useWechatNewsCovers(news)
     const stateView = (
         <PickerStateView
             status={status}
             error={error}
-            isEmpty={issues.length === 0}
+            isEmpty={news.length === 0}
             icon={Newspaper}
             loadingTitle="读取图文…"
             errorTitle="图文读取失败"
@@ -256,11 +257,11 @@ function NewsPicker({ accountId, selectedId, onSelect }: NewsPickerProps): JSX.E
     }
     return (
         <ItemGroup className="max-h-64 gap-1 overflow-y-auto">
-            {issues.map((issue) => {
-                const item = toNewsItem(issue, covers, selectedId)
+            {news.map((news) => {
+                const item = toNewsItem(news, covers, selectedId)
                 return (
                     <Item
-                        key={issue.id}
+                        key={news.id}
                         variant="outline"
                         size="sm"
                         className={item.isSelected ? 'border border-primary' : undefined}
@@ -278,7 +279,7 @@ function NewsPicker({ accountId, selectedId, onSelect }: NewsPickerProps): JSX.E
                             <ItemDescription className="text-xs">{`${String(item.articleCount)} 篇`}</ItemDescription>
                         </ItemContent>
                         <ItemActions className="shrink-0">
-                            <Button variant="outline" disabled={item.isSelected} onClick={() => onSelect(issue)}>
+                            <Button variant="outline" disabled={item.isSelected} onClick={() => onSelect(news)}>
                                 {item.isSelected ? '已选择' : '选择'}
                             </Button>
                         </ItemActions>

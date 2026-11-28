@@ -59,7 +59,7 @@ const SCHEMA_STATEMENTS = [
         scheduled_at   TEXT,
         published_at   TEXT,
         updated_at     TEXT NOT NULL,
-        dir_path       TEXT                      -- 批次落盘目录（存储根相对路径），正文文件都在这下面
+        dir_path       TEXT                      -- 图文落盘目录（存储根相对路径），正文文件都在这下面
     )`,
     `CREATE INDEX IF NOT EXISTS idx_issue_account ON wechat_issues(account_id, updated_at DESC)`,
     `CREATE TABLE IF NOT EXISTS wechat_articles (
@@ -213,6 +213,18 @@ function migrateAccountAppIdIndex(db: Database.Database): void {
     })()
 }
 
+/**
+ * 归并历史图文状态：状态机已收窄为「草稿 / 已上传素材库 / 上传失败」，
+ * 旧库里的 ready、scheduled、pushing、published 都表示内容已经进了素材库，统一迁到 uploaded。
+ * 关键约束：语句幂等，迁移后不再匹配任何行；是否群发过改由 published_at 判断，时间列不动。
+ */
+function migrateIssueStatus(db: Database.Database): void {
+    db.prepare(
+        `UPDATE wechat_issues SET status = 'uploaded'
+          WHERE status IN ('ready', 'scheduled', 'pushing', 'published')`,
+    ).run()
+}
+
 /** 打开（或创建）公众号库，并确保表结构存在 */
 export function openWechatDatabase(cacheDirUri: vscode.Uri): Database.Database {
     const db = openSqliteDatabase(cacheDirUri, 'wechat.db')
@@ -228,6 +240,7 @@ export function openWechatDatabase(cacheDirUri: vscode.Uri): Database.Database {
     ensureColumn(db, 'wechat_fans', 'is_blocked', 'INTEGER NOT NULL DEFAULT 0')
     // 旧库补列后再迁移索引：迁移语句要读 default_author
     ensureColumn(db, 'wechat_accounts', 'default_author', 'TEXT')
+    migrateIssueStatus(db)
     migrateAccountAppIdIndex(db)
     return db
 }

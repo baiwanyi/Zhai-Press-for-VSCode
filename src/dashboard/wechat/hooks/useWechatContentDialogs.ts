@@ -1,13 +1,13 @@
 /**
- * 文章与批次的弹窗编排：文章设置、封面裁剪、删除文章、删除批次四组目标状态与提交动作。
- * 复用约定：目标状态一律「非 null 即打开」，关闭走 close()，宿主动作由页面从 useWechatIssues 注入；
+ * 文章与图文的弹窗编排：文章设置、封面裁剪、删除文章、删除图文四组目标状态与提交动作。
+ * 复用约定：目标状态一律「非 null 即打开」，关闭走 close()，宿主动作由页面从 useWechatNews 注入；
  * 提交前先判空目标，弹窗关闭后再清空目标，避免关闭动画期间读到空引用。
  * 关键约束：文章设置的提交不回传标题——标题由编辑器一级标题维护，回传列表快照会把新标题改回旧值；
  * 删除类动作统一「先关弹窗再提交」，失败时结果由宿主的 toast 呈现，不在本层重复提示。
  */
 import { useCallback, useState } from 'react'
-import type { WechatArticleSummary, WechatIssueSummary } from '@shared/types/wechat'
-import type { WechatArticleMetaInput } from './useWechatIssues'
+import type { WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
+import type { WechatArticleMetaInput } from './useWechatNews'
 
 /** 文章设置表单的可编辑字段：标题与封面不在本入口修改 */
 export interface WechatArticleMetaDraft {
@@ -20,7 +20,7 @@ export interface WechatContentDialogsDeps {
     updateArticleMeta: (input: WechatArticleMetaInput) => Promise<boolean>
     saveArticleCover: (id: string, dataUrl: string) => Promise<boolean>
     removeArticle: (id: string) => Promise<boolean>
-    removeIssue: (id: string) => Promise<boolean>
+    removeNews: (id: string) => Promise<boolean>
 }
 
 export interface WechatContentDialogsState {
@@ -42,21 +42,21 @@ export interface WechatContentDialogsState {
         close: () => void
         confirm: () => void
     }
-    issueRemove: {
-        target: WechatIssueSummary | null
-        request: (issue: WechatIssueSummary) => void
+    newsRemove: {
+        target: WechatNewsSummary | null
+        request: (news: WechatNewsSummary) => void
         close: () => void
         confirm: () => void
     }
 }
 
 export function useWechatContentDialogs(deps: WechatContentDialogsDeps): WechatContentDialogsState {
-    const { removeArticle, removeIssue, saveArticleCover, updateArticleMeta } = deps
+    const { removeArticle, removeNews, saveArticleCover, updateArticleMeta } = deps
     const [metaTarget, setMetaTarget] = useState<WechatArticleSummary | null>(null)
     const [coverTarget, setCoverTarget] = useState<WechatArticleSummary | null>(null)
-    /** 待删除的文章：删除只依赖文章本身，不需要批次上下文 */
+    /** 待删除的文章：删除只依赖文章本身，不需要图文上下文 */
     const [pendingArticle, setPendingArticle] = useState<WechatArticleSummary | null>(null)
-    const [pendingIssue, setPendingIssue] = useState<WechatIssueSummary | null>(null)
+    const [pendingNews, setPendingNews] = useState<WechatNewsSummary | null>(null)
 
     /** 保存文章设置：只改作者、摘要与留言开关，标题由编辑器一级标题维护 */
     const submitMeta = useCallback(
@@ -94,14 +94,14 @@ export function useWechatContentDialogs(deps: WechatContentDialogsDeps): WechatC
         void removeArticle(target.id)
     }, [pendingArticle, removeArticle])
 
-    const confirmIssueRemove = useCallback((): void => {
-        if (pendingIssue === null) {
+    const confirmNewsRemove = useCallback((): void => {
+        if (pendingNews === null) {
             return
         }
-        const target = pendingIssue
-        setPendingIssue(null)
-        void removeIssue(target.id)
-    }, [pendingIssue, removeIssue])
+        const target = pendingNews
+        setPendingNews(null)
+        void removeNews(target.id)
+    }, [pendingNews, removeNews])
 
     return {
         meta: { target: metaTarget, open: setMetaTarget, close: () => setMetaTarget(null), submit: submitMeta },
@@ -112,11 +112,11 @@ export function useWechatContentDialogs(deps: WechatContentDialogsDeps): WechatC
             close: () => setPendingArticle(null),
             confirm: confirmArticleRemove,
         },
-        issueRemove: {
-            target: pendingIssue,
-            request: setPendingIssue,
-            close: () => setPendingIssue(null),
-            confirm: confirmIssueRemove,
+        newsRemove: {
+            target: pendingNews,
+            request: setPendingNews,
+            close: () => setPendingNews(null),
+            confirm: confirmNewsRemove,
         },
     }
 }

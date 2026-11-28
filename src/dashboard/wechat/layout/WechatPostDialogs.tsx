@@ -1,8 +1,9 @@
 /**
- * 账号页的弹窗组：文章设置、封面裁剪、账号设置、密钥设置、关注二维码、三类删除确认与群发确认。
- * 复用约定：目标状态与提交动作全部由 hooks（useWechatContentDialogs / useWechatAccountDialogs /
- * useWechatPublishConfirm）提供，本组件只做渲染与「关闭即清空目标」的适配（closeWhenHidden）。
+ * 账号页的弹窗组：文章设置、封面裁剪、账号设置、密钥设置、关注二维码与两类删除确认。
+ * 复用约定：目标状态与提交动作全部由 hooks（useWechatContentDialogs / useWechatAccountDialogs）提供，
+ * 本组件只做渲染与「关闭即清空目标」的适配（closeWhenHidden）。
  * 关键约束：不在此处发请求、不持有状态，弹窗开合完全受控于父层；
+ * 本地图文不发起群发，因此这里没有群发确认弹窗——上传素材库后的推送在公众号后台完成；
  * 关闭适配必须走 closeWhenHidden——直接把 open 布尔接到 setter 上会让打开动作清掉目标。
  */
 import type { WechatAccountSummary, WechatArticleSummary } from '@shared/types/wechat'
@@ -14,17 +15,15 @@ import { WechatCoverDialog } from './WechatCoverDialog'
 import { WechatQrcodeDialog } from './WechatQrcodeDialog'
 import type { WechatAccountDialogsState } from '../hooks/useWechatAccountDialogs'
 import type { WechatContentDialogsState } from '../hooks/useWechatContentDialogs'
-import type { WechatPublishConfirmState } from '../hooks/useWechatPublishConfirm'
 import type { JSX } from 'react'
 import { closeWhenHidden } from '../utils'
 
 interface WechatPostDialogsProps {
     content: WechatContentDialogsState
     accountDialogs: WechatAccountDialogsState
-    publish: WechatPublishConfirmState
     account: WechatAccountSummary
     defaultAuthor: string
-    /** 批次写操作进行中：禁用各弹窗的提交 */
+    /** 图文写操作进行中：禁用各弹窗的提交 */
     isBusy: boolean
     /** 账号写操作进行中 */
     isAccountBusy: boolean
@@ -39,7 +38,6 @@ interface WechatPostDialogsProps {
 export function WechatPostDialogs({
     content,
     accountDialogs,
-    publish,
     account,
     defaultAuthor,
     isBusy,
@@ -49,7 +47,7 @@ export function WechatPostDialogs({
     qrcodeAccount,
     onQrcodeClose,
 }: WechatPostDialogsProps): JSX.Element {
-    const { meta, cover, articleRemove, issueRemove } = content
+    const { meta, cover, articleRemove, newsRemove } = content
 
     return (
         <>
@@ -99,18 +97,18 @@ export function WechatPostDialogs({
             )}
 
             <AlertDialog
-                open={issueRemove.target !== null}
-                title="删除推送批次"
+                open={newsRemove.target !== null}
+                title="删除图文"
                 description={
-                    issueRemove.target === null
+                    newsRemove.target === null
                         ? ''
-                        : `将删除「${issueRemove.target.title}」及其中的 ${String(issueRemove.target.articleCount)} 篇文章，删除后无法恢复。`
+                        : `将删除「${newsRemove.target.title}」及其中的 ${String(newsRemove.target.articleCount)} 篇文章，删除后无法恢复。`
                 }
                 confirmLabel="删除"
                 isDestructive
                 isSubmitting={isBusy}
-                onOpenChange={closeWhenHidden(issueRemove.close)}
-                onConfirm={issueRemove.confirm}
+                onOpenChange={closeWhenHidden(newsRemove.close)}
+                onConfirm={newsRemove.confirm}
             />
 
             <AlertDialog
@@ -119,7 +117,7 @@ export function WechatPostDialogs({
                 description={
                     articleRemove.target === null
                         ? ''
-                        : `将删除「${articleRemove.target.title}」及其批次目录内的 Markdown 文档（优先移入系统回收站，回收站不可用时永久删除），删除后其余文章自动顺延序号。`
+                        : `将删除「${articleRemove.target.title}」及图文目录内的 Markdown 文档（优先移入系统回收站，回收站不可用时永久删除），删除后其余文章自动顺延序号。`
                 }
                 confirmLabel="删除"
                 isDestructive
@@ -129,19 +127,9 @@ export function WechatPostDialogs({
             />
 
             <AlertDialog
-                open={publish.target !== null}
-                title="确认群发"
-                description={publish.description}
-                confirmLabel="群发"
-                isSubmitting={isBusy}
-                onOpenChange={closeWhenHidden(publish.close)}
-                onConfirm={publish.confirm}
-            />
-
-            <AlertDialog
                 open={accountDialogs.remove.isOpen}
                 title="删除公众号账号"
-                description={`将删除「${account.name}」的本地配置、已保存密钥与其下的推送批次，公众号后台的内容不受影响。`}
+                description={`将删除「${account.name}」的本地配置、已保存密钥与其下的草稿图文，公众号后台的内容不受影响。`}
                 confirmLabel="删除"
                 isDestructive
                 isSubmitting={isAccountBusy}

@@ -1,8 +1,9 @@
 /**
- * 批次首篇卡片：2.35:1 主图位与文章标题、元信息及行内菜单，封面点击即换图与裁剪。
+ * 本地草稿图文的首篇卡片：2.35:1 主图位与文章标题、元信息及行内菜单，封面点击即换图与裁剪。
  * 复用约定：槽位取 @components/ui 的 item，封面取 components/Image，文案口径取 wechat/utils；
- * 菜单取 layout/WechatIssueArticleMenu，调序方向取 constants 的共享类型。
- * 关键约束：首篇不能再上移，仅批次只有一篇时才是最后一篇；写操作进行中封面与菜单均禁用。
+ * 菜单取 layout/WechatNewsArticleMenu，调序方向取 constants 的共享类型。
+ * 关键约束：首篇不能再上移，仅图文只有一篇时才是最后一篇；写操作进行中封面与菜单均禁用；
+ * 这里展示的是尚未上传素材库的本地草稿，卡片本身不承担推送动作。
  */
 import {
     Item,
@@ -11,15 +12,15 @@ import {
     ItemDescription,
     ItemTitle,
 } from '@components/ui/item'
-import type { WechatArticleSummary, WechatIssueSummary } from '@shared/types/wechat'
+import type { WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
 import { Image } from '@webview/components/Image'
-import { WechatIssueArticleMenu } from './WechatIssueArticleMenu'
+import { WechatNewsArticleMenu } from './WechatNewsArticleMenu'
 import type { ArticleDirection } from '../constants'
 import type { JSX } from 'react'
 import { formatArticleMeta } from '../utils'
 
-interface WechatIssueArticleFeatureProps {
-    issue: WechatIssueSummary
+interface WechatNewsArticleFeatureProps {
+    news: WechatNewsSummary
     article: WechatArticleSummary
     coverUri?: string
     isBusy: boolean
@@ -27,11 +28,11 @@ interface WechatIssueArticleFeatureProps {
     onOpenArticleSetting: (article: WechatArticleSummary) => void
     onPickCover: (article: WechatArticleSummary) => void
     onMoveArticle: (article: WechatArticleSummary, direction: ArticleDirection) => void
-    onRemoveArticle: (issue: WechatIssueSummary, article: WechatArticleSummary) => void
+    onRemoveArticle: (news: WechatNewsSummary, article: WechatArticleSummary) => void
 }
 
-export function WechatIssueArticleFeature({
-    issue,
+export function WechatNewsArticleFeature({
+    news,
     article,
     coverUri,
     isBusy,
@@ -40,7 +41,7 @@ export function WechatIssueArticleFeature({
     onPickCover,
     onMoveArticle,
     onRemoveArticle,
-}: WechatIssueArticleFeatureProps): JSX.Element {
+}: WechatNewsArticleFeatureProps): JSX.Element {
     return (
         <Item variant="muted" className="gap-2">
             <button
@@ -71,11 +72,11 @@ export function WechatIssueArticleFeature({
                 <ItemDescription className="truncate text-xs">{formatArticleMeta(article)}</ItemDescription>
             </ItemContent>
             <ItemActions className="shrink-0 gap-1">
-                <WechatIssueArticleMenu
-                    issue={issue}
+                <WechatNewsArticleMenu
+                    news={news}
                     article={article}
                     isFirst
-                    isLast={issue.articles.length === 1}
+                    isLast={news.articles.length === 1}
                     isBusy={isBusy}
                     onOpenArticle={onOpenArticle}
                     onOpenArticleSetting={onOpenArticleSetting}

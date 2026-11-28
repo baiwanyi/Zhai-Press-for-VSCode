@@ -1,5 +1,5 @@
 /**
- * 文章设置弹窗：只改发布元信息（标题、作者、摘要、封面与留言开关），正文在批次 md 文件里维护。
+ * 文章设置弹窗：只改发布元信息（标题、作者、摘要、封面与留言开关），正文在图文目录的 md 文件里维护。
  * 复用约定：骨架取 components/Dialog，字段取 @components/ui 的 field / input / textarea / checkbox，
  * 长度上限取 shared/types/wechat 与仪表盘同一口径，封面选择由调用方提供宿主协议。
  * 关键约束：草稿只存在于本次打开期间，调用方须以文章 id 作为 key 重建组件；
@@ -79,10 +79,11 @@ export function WechatArticleSettingDialog({
     }
 
     return (
-        <Dialog size="full"
+        <Dialog
+            size="full"
             open
             title="文章设置"
-            description="正文在批次目录的 Markdown 文件里维护，这里只改发布用的元信息。"
+            description="正文在图文目录的 Markdown 文件里维护，这里只改上传素材库时使用的元信息。"
             isLoading={isSaving}
             isDisabled={title.isBlank}
             onOpenChange={onOpenChange}

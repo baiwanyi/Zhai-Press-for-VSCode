@@ -1,5 +1,5 @@
 /**
- * 公众号写操作执行器：统一「置忙 → 请求 → 重拉 → 提示 → 收尾」模板，供账号与批次 hooks 复用。
+ * 公众号写操作执行器：统一「置忙 → 请求 → 重拉 → 提示 → 收尾」模板，供账号与图文 hooks 复用。
  * 复用约定：请求由调用方经 execute 注入（内部走 shared/utils/bridge），错误与提示走 shared/utils/error，
  * 重拉同样由调用方注入；每个动作只声明请求、成功提示与特殊收尾，不再重复 isMutating 与 try/catch/finally。
  * 关键约束：成功返回 execute 的结果，失败返回 undefined；取消类动作用 shouldReload 谓词跳过重拉；

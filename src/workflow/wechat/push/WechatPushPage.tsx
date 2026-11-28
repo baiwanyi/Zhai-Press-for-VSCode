@@ -1,17 +1,18 @@
 /**
- * 推送管理页：把当前账号的批次按「待推送 / 历史 / 额度」三段呈现，并承载文章的元信息设置。
- * 复用约定：数据取 hooks/useWechatPushOverview（批次 + 额度 + 文章元信息写入），状态徽标文案与变体取仪表盘同一套常量，
+ * 上传管理页：把当前账号的图文按「未上传 / 已上传 / 额度」三段呈现，并承载文章的元信息设置。
+ * 复用约定：数据取 hooks/useWechatPushOverview（图文 + 额度 + 文章元信息写入），状态徽标文案与变体取仪表盘同一套常量，
  * 外壳取 components/AppPage，分段切换取 SegmentedRail，文章设置弹窗取同目录的 WechatArticleSettingDialog。
- * 关键约束：推送动作仍在仪表盘批次页发起（生成草稿、群发），本页只做状态呈现与元信息设置，避免同一动作两处入口；
- * 批次行可展开文章列表，标题、作者、摘要、封面与留言在这里逐篇设置，正文去批次目录的 md 文件里改；
- * 待推送包含草稿与推送中，历史包含已推送与失败，两段合起来覆盖全部状态，不会有批次凭空消失；
+ * 关键约束：上传与群发不在本页也不在仪表盘发起——本地图文在仪表盘上传到素材库后，由素材库群发；
+ * 本页只做状态呈现与元信息设置，避免同一动作两处入口；
+ * 图文行可展开文章列表，标题、作者、摘要、封面与留言在这里逐篇设置，正文去图文目录的 md 文件里改；
+ * 未上传包含草稿与上传失败，已上传统指内容已进素材库（含群发过的），两段合起来覆盖全部状态；
  * 额度单独失败时列表照常可用，额度区显示失败原因而不是把整页变成错误页。
  */
 import { ChevronDown, ChevronRight, Send } from 'lucide-react'
 import { useState } from 'react'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@components/ui/item'
 import { Skeleton } from '@components/ui/skeleton'
-import type { WechatAccountSummary, WechatArticleSummary, WechatIssueSummary } from '@shared/types/wechat'
+import type { WechatAccountSummary, WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
 import { Badge } from '@webview/blocks/Badge'
 import { Empty } from '@webview/blocks/Empty'
 import {
@@ -27,27 +28,27 @@ import { Button } from '@webview/components/Button'
 import { SegmentedRail } from '@webview/components/SegmentedRail'
 import {
     formatArticleMeta,
-    formatIssueMeta,
-    WECHAT_ISSUE_STATUS_LABELS,
-    WECHAT_ISSUE_STATUS_VARIANTS,
+    formatNewsMeta,
+    WECHAT_NEWS_STATUS_LABELS,
+    WECHAT_NEWS_STATUS_VARIANTS,
 } from '@webview/dashboard/wechat/utils'
 import { WechatArticleSettingDialog } from './WechatArticleSettingDialog'
 import type { JSX } from 'react'
 import { useWechatPushOverview } from '../hooks/useWechatPushOverview'
 
-/** 三个分段：待推送与历史互斥，额度单独成段 */
+/** 三个分段：未上传与已上传互斥，额度单独成段 */
 type PushTab = 'queue' | 'history' | 'quota'
 
 const TAB_OPTIONS: readonly { value: PushTab; label: string }[] = [
-    { value: 'queue', label: '待推送' },
-    { value: 'history', label: '历史' },
+    { value: 'queue', label: '未上传' },
+    { value: 'history', label: '已上传' },
     { value: 'quota', label: '额度' },
 ]
 
-/** 队列包含草稿、草稿就绪与推送中；历史包含已推送与失败 */
-const QUEUE_STATUSES = new Set(['draft', 'ready', 'pushing', 'scheduled'])
+/** 未上传包含草稿与上传失败；已上传统指内容已进素材库 */
+const QUEUE_STATUSES = new Set(['draft', 'failed'])
 
-/** 收窄分段值：非法值回落待推送 */
+/** 收窄分段值：非法值回落未上传 */
 function readTab(value: string): PushTab {
     return value === 'history' ? 'history' : value === 'quota' ? 'quota' : 'queue'
 }
@@ -58,23 +59,24 @@ interface WechatPushPageProps {
 }
 
 export function WechatPushPage({ account }: WechatPushPageProps): JSX.Element {
-    const { issues, tasks, quota, status, error, quotaError, reload, saveArticleMeta, pickCover } =
-        useWechatPushOverview(account.id)
+    const { news, tasks, quota, status, error, quotaError, reload, saveArticleMeta, pickCover } = useWechatPushOverview(
+        account.id,
+    )
     const [tab, setTab] = useState<PushTab>('queue')
-    /** 展开的批次：一次只展开一个，避免长列表里同时挂出几十篇文章 */
+    /** 展开的图文：一次只展开一个，避免长列表里同时挂出几十篇文章 */
     const [expandedId, setExpandedId] = useState<string | null>(null)
     /** 正在设置的文章：非 null 即打开弹窗，以文章 id 作 key 重建表单 */
     const [settingArticle, setSettingArticle] = useState<WechatArticleSummary | null>(null)
 
-    const queue = issues.filter((issue) => QUEUE_STATUSES.has(issue.status))
-    const history = issues.filter((issue) => !QUEUE_STATUSES.has(issue.status))
+    const queue = news.filter((news) => QUEUE_STATUSES.has(news.status))
+    const history = news.filter((news) => !QUEUE_STATUSES.has(news.status))
 
     const renderBody = (): JSX.Element => {
         if (status === 'loading') {
             return <PushSkeleton />
         }
         if (status === 'error') {
-            return <Empty title="批次读取失败" description={error ?? '请稍后重试'} />
+            return <Empty title="图文读取失败" description={error ?? '请稍后重试'} />
         }
         if (tab === 'quota') {
             return <QuotaPanel quota={quota} quotaError={quotaError} />
@@ -84,23 +86,23 @@ export function WechatPushPage({ account }: WechatPushPageProps): JSX.Element {
             return (
                 <Empty
                     icon={Send}
-                    title={tab === 'queue' ? '没有待推送的批次' : '还没有推送记录'}
+                    title={tab === 'queue' ? '没有待上传的图文' : '还没有上传记录'}
                     description={
                         tab === 'queue'
-                            ? '到仪表盘的批次页新建批次、添加文章，回到这里设置标题与封面后再生成草稿。'
-                            : '成功群发或失败重试过的批次会留在这里，便于回看时间与失败原因。'
+                            ? '到仪表盘的图文页新建图文、添加文章，回到这里设置标题与封面后再上传到素材库。'
+                            : '上传成功或失败重试过的图文会留在这里，便于回看时间与失败原因。'
                     }
                 />
             )
         }
         return (
             <div className="flex w-full flex-col gap-2">
-                {list.map((issue) => (
-                    <IssueRow
-                        key={issue.id}
-                        issue={issue}
-                        isExpanded={expandedId === issue.id}
-                        onToggle={() => setExpandedId((previous) => (previous === issue.id ? null : issue.id))}
+                {list.map((news) => (
+                    <NewsRow
+                        key={news.id}
+                        news={news}
+                        isExpanded={expandedId === news.id}
+                        onToggle={() => setExpandedId((previous) => (previous === news.id ? null : news.id))}
                         onSetting={setSettingArticle}
                     />
                 ))}
@@ -111,8 +113,8 @@ export function WechatPushPage({ account }: WechatPushPageProps): JSX.Element {
     return (
         <AppPage>
             <AppHeader align="start">
-                <AppTitle>推送管理</AppTitle>
-                <AppDescription>{`${account.name} · ${String(issues.length)} 个批次`}</AppDescription>
+                <AppTitle>上传管理</AppTitle>
+                <AppDescription>{`${account.name} · ${String(news.length)} 篇图文`}</AppDescription>
                 <AppMenu>
                     <SegmentedRail
                         items={TAB_OPTIONS}
@@ -161,17 +163,17 @@ export function WechatPushPage({ account }: WechatPushPageProps): JSX.Element {
     )
 }
 
-interface IssueRowProps {
-    issue: WechatIssueSummary
+interface NewsRowProps {
+    news: WechatNewsSummary
     isExpanded: boolean
     onToggle: () => void
     /** 打开某篇文章的设置弹窗 */
     onSetting: (article: WechatArticleSummary) => void
 }
 
-/** 批次行：标题、状态徽标与元信息；展开后列出文章与设置入口 */
-function IssueRow({ issue, isExpanded, onToggle, onSetting }: IssueRowProps): JSX.Element {
-    const isFailed = issue.status === 'failed'
+/** 图文行：标题、状态徽标与元信息；展开后列出文章与设置入口 */
+function NewsRow({ news, isExpanded, onToggle, onSetting }: NewsRowProps): JSX.Element {
+    const isFailed = news.status === 'failed'
     return (
         <Item variant="outline" className="flex-col items-stretch gap-2">
             <div className="flex w-full items-start gap-2">
@@ -188,28 +190,28 @@ function IssueRow({ issue, isExpanded, onToggle, onSetting }: IssueRowProps): JS
                             ) : (
                                 <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                             )}
-                            <span className="block min-w-0 flex-1 truncate">{issue.title}</span>
+                            <span className="block min-w-0 flex-1 truncate">{news.title}</span>
                         </button>
                     </ItemTitle>
                     <ItemDescription className={isFailed ? 'line-clamp-2 text-xs' : 'truncate text-xs'}>
-                        {isFailed && issue.errorHint !== undefined ? issue.errorHint : formatIssueMeta(issue)}
+                        {isFailed && news.errorHint !== undefined ? news.errorHint : formatNewsMeta(news)}
                     </ItemDescription>
                 </ItemContent>
                 <ItemActions className="shrink-0">
-                    <Badge variant={WECHAT_ISSUE_STATUS_VARIANTS[issue.status]}>
-                        {WECHAT_ISSUE_STATUS_LABELS[issue.status]}
+                    <Badge variant={WECHAT_NEWS_STATUS_VARIANTS[news.status]}>
+                        {WECHAT_NEWS_STATUS_LABELS[news.status]}
                     </Badge>
                 </ItemActions>
             </div>
 
             {isExpanded &&
-                (issue.articles.length === 0 ? (
+                (news.articles.length === 0 ? (
                     <p className="rounded-lg border border-dashed px-2 py-3 text-center text-xs text-muted-foreground">
-                        批次里还没有文章，去仪表盘批次页添加或导入。
+                        图文里还没有文章，去仪表盘图文页添加或导入。
                     </p>
                 ) : (
                     <ul className="flex flex-col">
-                        {issue.articles.map((article) => (
+                        {news.articles.map((article) => (
                             <li key={article.id} className="flex items-center gap-1">
                                 <span className="w-4 shrink-0 text-center text-xs text-muted-foreground">
                                     {article.sortIndex}
@@ -255,7 +257,7 @@ function QuotaPanel({
     )
 }
 
-/** 加载骨架：与批次行同高，等待期间不跳动 */
+/** 加载骨架：与图文行同高，等待期间不跳动 */
 function PushSkeleton(): JSX.Element {
     return (
         <div className="flex w-full flex-col gap-2">

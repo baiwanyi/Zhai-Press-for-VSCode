@@ -1,7 +1,7 @@
 /**
- * 留言数据：已推送批次 → 文章 → 留言列表，以及回复、加精、删除三个写操作。
- * 复用约定：批次读 wechat/issues，留言读 wechat/comment/list（网络抖动重试一次），写操作走 comment/{reply,mark,remove}。
- * 关键约束：默认选中首个已推送批次的首篇；草稿态无群发标识不可选；
+ * 留言数据：已群发图文 → 文章 → 留言列表，以及回复、加精、删除三个写操作。
+ * 复用约定：图文读 wechat/issues，留言读 wechat/comment/list（网络抖动重试一次），写操作走 comment/{reply,mark,remove}。
+ * 关键约束：默认选中首个已群发图文的首篇；未群发时没有群发消息标识，不可选；
  * 写后按已加载范围重拉并去重，重拉失败保留成功结果但明确提示；
  * 各请求按序号丢弃迟到响应，续载用同步锁防双入口并发；
  * 写操作的忙状态按留言 id 标记，避免一条留言的提交禁用整页；
@@ -20,8 +20,8 @@ import type {
     WechatCommentSummary,
     WechatCommentSwitchRequest,
     WechatCommentSwitchResult,
-    WechatIssueSummary,
-    WechatIssuesRequest,
+    WechatNewsSummary,
+    WechatNewsRequest,
 } from '@shared/types/wechat'
 import { WECHAT_COMMENT_PAGE_SIZE } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
@@ -40,15 +40,15 @@ function mergeComments(current: WechatCommentSummary[], incoming: WechatCommentS
     return [...current, ...incoming.filter((comment) => !seen.has(comment.id))]
 }
 
-/** 只有已推送且有文章的批次才有留言可查：useMemo 与 loadIssues 共用，避免两处口径漂移 */
-function selectViewableIssues(issues: WechatIssueSummary[]): WechatIssueSummary[] {
-    return issues.filter((issue) => issue.status === 'published' && issue.articles.length > 0)
+/** 只有已群发且有文章的图文才有留言可查：useMemo 与 loadNews 共用，避免两处口径漂移 */
+function selectViewableNews(news: WechatNewsSummary[]): WechatNewsSummary[] {
+    return news.filter((news) => news.publishedAt !== undefined && news.articles.length > 0)
 }
 
 export interface WechatCommentsState {
-    /** 可作为留言筛选对象的批次：仅已推送且有文章 */
-    issues: WechatIssueSummary[]
-    selectedIssueId: string | null
+    /** 可作为留言筛选对象的图文：仅已群发且有文章 */
+    news: WechatNewsSummary[]
+    selectedNewsId: string | null
     selectedSortIndex: number
     comments: WechatCommentSummary[]
     total: number
@@ -59,7 +59,7 @@ export interface WechatCommentsState {
     mutatingCommentId: number | null
     /** 是否正在追加下一页：只标续载，首屏与写操作后的重拉不计入 */
     isLoadingMore: boolean
-    selectIssue: (issueId: string) => void
+    selectNews: (issueId: string) => void
     selectArticle: (sortIndex: number) => void
     reload: () => Promise<void>
     loadMore: () => Promise<void>
@@ -73,8 +73,8 @@ export interface WechatCommentsState {
 }
 
 export function useWechatComments(accountId: string): WechatCommentsState {
-    const [allIssues, setAllIssues] = useState<WechatIssueSummary[]>([])
-    const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
+    const [allNews, setAllNews] = useState<WechatNewsSummary[]>([])
+    const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null)
     const [selectedSortIndex, setSelectedSortIndex] = useState(1)
     const [comments, setComments] = useState<WechatCommentSummary[]>([])
     const [total, setTotal] = useState(0)
@@ -86,54 +86,54 @@ export function useWechatComments(accountId: string): WechatCommentsState {
 
     // 请求序号：切换批次/文章与写后重拉会让在途响应失效，避免旧数据覆盖新视图
     const commentsReloadIdRef = useRef(0)
-    const issuesReloadIdRef = useRef(0)
+    const newsReloadIdRef = useRef(0)
     // 已加载列表与总数的镜像：让 refreshLoaded / loadMore 不随分页状态重建
     const commentsRef = useRef<WechatCommentSummary[]>([])
     const totalRef = useRef(0)
     // 同步锁：哨兵与手动按钮是两条入口，state 更新滞后会放行两次并发续载
     const isLoadingMoreRef = useRef(false)
 
-    /** 只有已推送且有文章的批次才有留言可查 */
-    const issues = useMemo(() => selectViewableIssues(allIssues), [allIssues])
+    /** 只有已群发且有文章的图文才有留言可查 */
+    const news = useMemo(() => selectViewableNews(allNews), [allNews])
 
     // 卸载时让在途请求全部失效，避免组件销毁后仍写入状态
     useEffect(
         () => (): void => {
             commentsReloadIdRef.current += 1
-            issuesReloadIdRef.current += 1
+            newsReloadIdRef.current += 1
         },
         [],
     )
 
     // 首次拿到批次后补默认选中；刷新后旧批次被删除时也要重选，否则会用失效 id 请求并卡在错误态
     useEffect(() => {
-        if (issues.length === 0) {
+        if (news.length === 0) {
             return
         }
-        if (selectedIssueId !== null) {
-            if (issues.some((issue) => issue.id === selectedIssueId)) {
+        if (selectedNewsId !== null) {
+            if (news.some((news) => news.id === selectedNewsId)) {
                 return
             }
-            setSelectedIssueId(null)
+            setSelectedNewsId(null)
             setSelectedSortIndex(1)
             return
         }
-        const [first] = issues
+        const [first] = news
         if (first !== undefined) {
-            setSelectedIssueId(first.id)
+            setSelectedNewsId(first.id)
             setSelectedSortIndex(first.articles[0]?.sortIndex ?? 1)
         }
-    }, [issues, selectedIssueId])
+    }, [news, selectedNewsId])
 
     /** 单页请求：不落状态，由 loadComments（首屏/续载）与 refreshLoaded（写后重拉）各自决定如何合并 */
     const fetchPage = useCallback(
         async (offset: number): Promise<WechatCommentListResult> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return { comments: [], total: 0 }
             }
             const payload: WechatCommentListRequest = {
                 accountId,
-                issueId: selectedIssueId,
+                issueId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 offset,
             }
@@ -147,12 +147,12 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                 return send()
             }
         },
-        [accountId, selectedIssueId, selectedSortIndex],
+        [accountId, selectedNewsId, selectedSortIndex],
     )
 
     const loadComments = useCallback(
         async (offset: number): Promise<void> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 commentsRef.current = []
                 totalRef.current = 0
                 setComments([])
@@ -181,7 +181,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                 setError(toErrorText(cause))
             }
         },
-        [fetchPage, selectedIssueId],
+        [fetchPage, selectedNewsId],
     )
 
     /**
@@ -191,7 +191,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
      * 不把已经成功的写操作改写成失败；每页返回后都校验序号，切换文章时立即丢弃剩余页。
      */
     const refreshLoaded = useCallback(async (): Promise<boolean> => {
-        if (selectedIssueId === null) {
+        if (selectedNewsId === null) {
             return true
         }
         const reloadId = ++commentsReloadIdRef.current
@@ -228,33 +228,33 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             setError(toErrorText(cause))
             return false
         }
-    }, [fetchPage, selectedIssueId])
+    }, [fetchPage, selectedNewsId])
 
     /** 只拉批次列表：与留言分开，避免切换文章时重复请求批次 */
-    const loadIssues = useCallback(async (): Promise<void> => {
-        const reloadId = ++issuesReloadIdRef.current
-        const payload: WechatIssuesRequest = { accountId }
+    const loadNews = useCallback(async (): Promise<void> => {
+        const reloadId = ++newsReloadIdRef.current
+        const payload: WechatNewsRequest = { accountId }
         try {
-            const next = await request<WechatIssueSummary[]>(WECHAT_METHODS.issues, payload)
-            if (reloadId !== issuesReloadIdRef.current) {
+            const next = await request<WechatNewsSummary[]>(WECHAT_METHODS.issues, payload)
+            if (reloadId !== newsReloadIdRef.current) {
                 return
             }
-            const nextIssues = Array.isArray(next) ? next : []
-            setAllIssues(nextIssues)
+            const nextNews = Array.isArray(next) ? next : []
+            setAllNews(nextNews)
             // 没有可查看批次时选中 effect 与留言 effect 都会提前返回，loadComments 永不执行；
             // 必须在这里收尾 loading 并清空旧选中态，否则骨架屏永久不退、旧数据也会残留。
-            if (selectViewableIssues(nextIssues).length === 0) {
+            if (selectViewableNews(nextNews).length === 0) {
                 commentsRef.current = []
                 totalRef.current = 0
                 setComments([])
                 setTotal(0)
-                setSelectedIssueId(null)
+                setSelectedNewsId(null)
                 setSelectedSortIndex(1)
                 setStatus('ready')
                 setError(null)
             }
         } catch (cause) {
-            if (reloadId !== issuesReloadIdRef.current) {
+            if (reloadId !== newsReloadIdRef.current) {
                 return
             }
             setStatus('error')
@@ -264,30 +264,30 @@ export function useWechatComments(accountId: string): WechatCommentsState {
 
     // 进入页面或账号切换时拉批次
     useEffect(() => {
-        void loadIssues()
-    }, [loadIssues])
+        void loadNews()
+    }, [loadNews])
 
     // 选中批次或文章变化时重载首页留言
     useEffect(() => {
-        if (selectedIssueId === null) {
+        if (selectedNewsId === null) {
             return
         }
         void loadComments(0)
-    }, [loadComments, selectedIssueId])
+    }, [loadComments, selectedNewsId])
 
     const reload = useCallback(async (): Promise<void> => {
         setStatus('loading')
-        await loadIssues()
+        await loadNews()
         await loadComments(0)
-    }, [loadComments, loadIssues])
+    }, [loadComments, loadNews])
 
-    const selectIssue = useCallback(
+    const selectNews = useCallback(
         (issueId: string): void => {
-            setSelectedIssueId(issueId)
-            const issue = issues.find((item) => item.id === issueId)
-            setSelectedSortIndex(issue?.articles[0]?.sortIndex ?? 1)
+            setSelectedNewsId(issueId)
+            const target = news.find((item) => item.id === issueId)
+            setSelectedSortIndex(target?.articles[0]?.sortIndex ?? 1)
         },
-        [issues],
+        [news],
     )
 
     const selectArticle = useCallback((sortIndex: number): void => {
@@ -311,7 +311,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
     /** 写操作的公共骨架：校验选中项、按条置忙、调用、按已加载范围刷新并反馈刷新结果 */
     const runWrite = useCallback(
         async (action: () => Promise<unknown>, successText: string, commentId: number | null): Promise<boolean> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return false
             }
             setIsMutating(true)
@@ -330,34 +330,34 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             return isSucceeded
         },
-        [refreshLoaded, selectedIssueId],
+        [refreshLoaded, selectedNewsId],
     )
 
     const reply = useCallback(
         async (commentId: number, content: string): Promise<boolean> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return false
             }
             const payload: WechatCommentReplyRequest = {
                 accountId,
-                issueId: selectedIssueId,
+                issueId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
                 content,
             }
             return runWrite(() => request(WECHAT_METHODS.commentReply, payload, 30_000), '回复成功', commentId)
         },
-        [accountId, runWrite, selectedIssueId, selectedSortIndex],
+        [accountId, runWrite, selectedNewsId, selectedSortIndex],
     )
 
     const mark = useCallback(
         async (commentId: number, elected: boolean): Promise<boolean> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return false
             }
             const payload: WechatCommentMarkRequest = {
                 accountId,
-                issueId: selectedIssueId,
+                issueId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
                 elected,
@@ -368,23 +368,23 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                 commentId,
             )
         },
-        [accountId, runWrite, selectedIssueId, selectedSortIndex],
+        [accountId, runWrite, selectedNewsId, selectedSortIndex],
     )
 
     const remove = useCallback(
         async (commentId: number): Promise<boolean> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return false
             }
             const payload: WechatCommentRemoveRequest = {
                 accountId,
-                issueId: selectedIssueId,
+                issueId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
             }
             return runWrite(() => request(WECHAT_METHODS.commentRemove, payload, 30_000), '留言已删除', commentId)
         },
-        [accountId, runWrite, selectedIssueId, selectedSortIndex],
+        [accountId, runWrite, selectedNewsId, selectedSortIndex],
     )
 
     /**
@@ -393,30 +393,30 @@ export function useWechatComments(accountId: string): WechatCommentsState {
      */
     const switchComment = useCallback(
         async (enabled: boolean): Promise<boolean> => {
-            if (selectedIssueId === null) {
+            if (selectedNewsId === null) {
                 return false
             }
             const payload: WechatCommentSwitchRequest = {
                 accountId,
-                issueId: selectedIssueId,
+                issueId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 enabled,
             }
             setIsMutating(true)
             try {
                 const result = await request<WechatCommentSwitchResult>(WECHAT_METHODS.commentSwitch, payload, 30_000)
-                setAllIssues((previous) =>
-                    previous.map((issue) =>
-                        issue.id === selectedIssueId
+                setAllNews((previous) =>
+                    previous.map((news) =>
+                        news.id === selectedNewsId
                             ? {
-                                  ...issue,
-                                  articles: issue.articles.map((article) =>
+                                  ...news,
+                                  articles: news.articles.map((article) =>
                                       article.sortIndex === selectedSortIndex
                                           ? { ...article, allowComment: result.enabled }
                                           : article,
                                   ),
                               }
-                            : issue,
+                            : news,
                     ),
                 )
                 const actionText = result.enabled ? '已打开评论' : '已关闭评论'
@@ -429,7 +429,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                 setIsMutating(false)
             }
         },
-        [accountId, selectedIssueId, selectedSortIndex],
+        [accountId, selectedNewsId, selectedSortIndex],
     )
 
     /**
@@ -437,10 +437,10 @@ export function useWechatComments(accountId: string): WechatCommentsState {
      * 关键约束：失败用 toast 提示而不是改写列表状态——打开链接失败与留言数据无关。
      */
     const openArticle = useCallback(async (): Promise<boolean> => {
-        if (selectedIssueId === null) {
+        if (selectedNewsId === null) {
             return false
         }
-        const payload: WechatCommentArticleRequest = { accountId, issueId: selectedIssueId }
+        const payload: WechatCommentArticleRequest = { accountId, issueId: selectedNewsId }
         try {
             await request<WechatCommentArticleResult>(WECHAT_METHODS.commentArticle, payload)
             return true
@@ -448,11 +448,11 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             toastError(cause)
             return false
         }
-    }, [accountId, selectedIssueId])
+    }, [accountId, selectedNewsId])
 
     return {
-        issues,
-        selectedIssueId,
+        news,
+        selectedNewsId,
         selectedSortIndex,
         comments,
         total,
@@ -461,7 +461,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
         isMutating,
         mutatingCommentId,
         isLoadingMore,
-        selectIssue,
+        selectNews,
         selectArticle,
         reload,
         loadMore,

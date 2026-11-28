@@ -49,8 +49,8 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
     const visibleComments = useMemo(() => filterComments(state.comments, filter), [state.comments, filter])
 
     /** 当前批次与文章：页头描述、详情的「所属文章」与原文入口共用同一份推导结果 */
-    const selectedIssue = state.issues.find((issue) => issue.id === state.selectedIssueId)
-    const selectedArticle = selectedIssue?.articles.find((article) => article.sortIndex === state.selectedSortIndex)
+    const selectedNews = state.news.find((news) => news.id === state.selectedNewsId)
+    const selectedArticle = selectedNews?.articles.find((article) => article.sortIndex === state.selectedSortIndex)
     const description = readPageDescription(
         accountName,
         selectedArticle === undefined ? null : selectedArticle.title,
@@ -61,7 +61,7 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
             ? '所属文章未知'
             : readArticleLabel(selectedArticle.sortIndex, selectedArticle.title)
     /** 原文入口：平台只回传多图文首篇的链接，第二篇起与旧批次都没有自己的地址 */
-    const canOpenArticle = state.selectedSortIndex === 1 && selectedIssue?.articleUrl !== undefined
+    const canOpenArticle = state.selectedSortIndex === 1 && selectedNews?.articleUrl !== undefined
     /** 评论开关：状态取本地文章元信息，平台没有查询接口；没有选中文章时不显示开关 */
     const isCommentEnabled = selectedArticle?.allowComment ?? null
 
@@ -108,9 +108,9 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
 
     const actions: WechatCommentActions = {
         onChangeFilter: setFilter,
-        onSelectIssue: (issueId) => {
+        onSelectNews: (issueId) => {
             resetTransientState()
-            state.selectIssue(issueId)
+            state.selectNews(issueId)
         },
         onSelectArticle: (sortIndex) => {
             if (sortIndex === state.selectedSortIndex) {
@@ -179,10 +179,10 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
             }
         },
         onToggleComment: (enabled) => {
-            if (selectedIssue === undefined) {
+            if (selectedNews === undefined) {
                 return
             }
-            runWriteOnce(`switch:${selectedIssue.id}:${String(state.selectedSortIndex)}`, async (): Promise<void> => {
+            runWriteOnce(`switch:${selectedNews.id}:${String(state.selectedSortIndex)}`, async (): Promise<void> => {
                 await state.switchComment(enabled)
             })
         },

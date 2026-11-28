@@ -1,15 +1,15 @@
 /**
- * 推送批次与文章的仓储：wechat_issues / wechat_articles 的全部读写。
+ * 本地图文与文章的仓储：wechat_issues / wechat_articles 的全部读写。
  * 复用约定：SQL 全部走 better-sqlite3 预编译语句，批量写入与删除包在事务里；
  * 行列命名由本文件统一映射，调用方不接触 snake_case，也不自行拼装排序号。
- * 关键约束：删除批次必须同事务删掉其文章，避免留下无主正文；删除文章后重排 sort_index，
- * 保证界面上的序号连续（微信侧 articles 数组顺序即推送顺序，空号会让用户误判）；
+ * 关键约束：删除图文必须同事务删掉其文章，避免留下无主正文；删除文章后重排 sort_index，
+ * 保证界面上的序号连续（素材库侧 articles 数组顺序即排列顺序，空号会让用户误判）；
  * article_count 是列表展示用的冗余列，任何增删文章的操作都须同步刷新；
  * dir_path / file_path 由服务层在落盘成功后传入，本文件只管写列，不拼装路径。
  */
 import type Database from 'better-sqlite3'
 
-/** 批次行：字段名与 DDL 一致，仅在仓储内部使用 */
+/** 图文行：字段名与 DDL 一致，仅在仓储内部使用 */
 export interface WechatIssueRow {
     id: string
     account_id: string
@@ -147,7 +147,7 @@ export function syncWechatIssueArticleCount(db: Database.Database, id: string, u
     return count
 }
 
-/** 草稿提交结果回写：成功清空错误、写入 media_id 并推进状态；失败只记错误，状态不动 */
+/** 素材库提交结果回写：成功清空错误、写入 media_id 并推进状态；失败只记错误，状态不动 */
 export interface WechatIssueDraftPatch {
     id: string
     mediaId: string | null
@@ -167,10 +167,14 @@ export function updateWechatIssueDraft(db: Database.Database, patch: WechatIssue
     ).run(patch)
 }
 
-/** 群发结果回写：状态、publish_id、群发消息标识、图文 id、永久链接与失败原因一并落库 */
+/**
+ * 群发结果回写：publish_id、群发消息标识、图文 id、永久链接与失败原因一并落库。
+ * 关键约束：状态机只描述本地草稿与素材库，群发不改 status——不传即保持原值。
+ */
 export interface WechatIssuePublishPatch {
     id: string
-    status: string
+    /** 缺省表示不改状态：群发结果不再影响本地图文状态 */
+    status?: string
     publishId: string | null
     /** 群发消息标识：留言接口按它 + 文章序号定位，缺失时留言分区不可用 */
     msgDataId: string | null
@@ -183,42 +187,26 @@ export interface WechatIssuePublishPatch {
     updatedAt: string
 }
 
-/** 回写群发结果 */
+/** 回写群发结果：status 缺省时保持原值（群发不再改变本地图文状态） */
 export function updateWechatIssuePublish(db: Database.Database, patch: WechatIssuePublishPatch): void {
     db.prepare(
         `UPDATE wechat_issues
-            SET status = @status, publish_id = @publishId, msg_data_id = @msgDataId,
+            SET status = COALESCE(@status, status), publish_id = @publishId, msg_data_id = @msgDataId,
                 article_id = @articleId, article_url = @articleUrl, published_at = @publishedAt,
                 error_code = @errorCode, error_hint = @errorHint, updated_at = @updatedAt
           WHERE id = @id`,
-    ).run(patch)
+    ).run({ ...patch, status: patch.status ?? null })
 }
 
 /**
- * 回收卡在「推送中」的批次：宿主在群发过程中退出时，没有机会回写终态。
- * 关键约束：只按时间判断，不动刚发起几秒的任务；结果未知，故标记失败并提示去后台确认，
- * 而不是乐观地当作已发布（那会让用户以为发出去了）。
- */
-export function recoverStalePushingIssues(db: Database.Database, beforeIso: string, hint: string): number {
-    const result = db
-        .prepare(
-            `UPDATE wechat_issues
-                SET status = 'failed', error_hint = @hint, updated_at = @now
-              WHERE status = 'pushing' AND updated_at < @before`,
-        )
-        .run({ hint, now: new Date().toISOString(), before: beforeIso })
-    return result.changes
-}
-
-/**
- * 读取某账号已成功推送的时间列表：群发额度按自然日 / 自然月统计，
- * 只统计 published 状态，失败与被删除的不占额度。
+ * 读取某账号已群发的时间列表：群发额度按自然日 / 自然月统计，
+ * 以 published_at 为准，未群发与被删除的记录不占额度。
  */
 export function listWechatPublishedTimes(db: Database.Database, accountId: string): string[] {
     const rows = db
         .prepare(
             `SELECT published_at FROM wechat_issues
-              WHERE account_id = ? AND published_at IS NOT NULL AND status = 'published'
+              WHERE account_id = ? AND published_at IS NOT NULL
               ORDER BY published_at DESC`,
         )
         .all(accountId) as { published_at: string }[]

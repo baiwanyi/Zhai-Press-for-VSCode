@@ -5,7 +5,7 @@
  * 图片取永久素材 mediaId，图文取发布后 articleId，小程序取 appid + pagepath + 兜底网页。
  */
 import type {
-    WechatIssueSummary,
+    WechatNewsSummary,
     WechatMaterialSummary,
     WechatMenuButton,
     WechatMenuContent,
@@ -52,8 +52,8 @@ export function isMenuContentComplete(content: WechatMenuContent): boolean {
     return isHttpUrl(content.linkUrl)
 }
 
-/** 图文选择结果的最小契约：与 NewsPicker 回传的批次字段同源 */
-export type NewsSelectItem = Pick<WechatIssueSummary, 'id' | 'title' | 'articleCount' | 'articleId'>
+/** 图文选择结果的最小契约：与 NewsPicker 回传的图文字段同源 */
+export type NewsSelectItem = Pick<WechatNewsSummary, 'id' | 'title' | 'articleCount' | 'articleId'>
 
 /** 图片素材转菜单内容：只取平台下发需要的字段 */
 export function toImageContent(material: WechatMaterialSummary): WechatMenuContent {
@@ -66,14 +66,14 @@ export function toImageContent(material: WechatMaterialSummary): WechatMenuConte
     }
 }
 
-/** 图文批次转菜单内容：articleId 缺省时留空串，由完整性校验拦下 */
-export function toNewsContent(issue: NewsSelectItem): WechatMenuContent {
+/** 图文转菜单内容：articleId 缺省时留空串，由完整性校验拦下 */
+export function toNewsContent(news: NewsSelectItem): WechatMenuContent {
     return {
         kind: 'news',
-        issueId: issue.id,
-        articleId: issue.articleId ?? '',
-        title: issue.title,
-        articleCount: issue.articleCount,
+        issueId: news.id,
+        articleId: news.articleId ?? '',
+        title: news.title,
+        articleCount: news.articleCount,
     }
 }
 

@@ -1,13 +1,15 @@
 /**
- * 推送服务：先把批次渲染成公众号 HTML、补传本地图片素材并提交草稿箱，再按额度正式群发。
+ * 素材库与群发服务：先把本地图文渲染成公众号 HTML、补传本地图片素材并提交到素材库（草稿箱），
+ * 再按额度向素材库发起群发。
  * 复用约定：渲染走 ./render，素材走 ./materialService，草稿与发布接口走 ./client，落库走 db/issueRepository；
- * 批次摘要复用 issueService.detail，避免这里再拼一套「批次 + 文章」的组装口径。
- * 关键约束：正文只从批次目录的 Markdown 文件读取，文件缺失或为空时整批拒绝，不回退库内镜像；
- * 草稿与群发是两个动作——群发需已有 media_id，且受主体权限与「订阅号一天一次、服务号一月四次」约束；
+ * 图文摘要复用 issueService.detail，避免这里再拼一套「图文 + 文章」的组装口径。
+ * 关键约束：正文只从图文目录的 Markdown 文件读取，文件缺失或为空时整档拒绝，不回退库内镜像；
+ * 上传与群发是两个动作——群发需素材库里已有 media_id，且受主体权限与「订阅号一天一次、服务号一月四次」约束；
  * 单张图片不可用只记警告、不中断整篇；没有可用封面时直接拒绝（平台强制要求 thumb_media_id）；
- * 草稿成功写回 media_id 并推进到 ready，失败只回写错误、状态停在 draft；
- * 群发提交成功只代表任务受理，是否发布成功以 freepublish/get 的轮询结果为准，轮询未出结果时保持 pushing；
- * 已推送的批次拒绝重新生成草稿或重复群发，避免同一内容在平台侧堆出多份；
+ * 上传成功写回 media_id 并推进到 uploaded，失败只回写错误、状态停在 draft；
+ * 群发不改变本地图文状态（状态机只描述本地草稿与素材库），只回填群发时间、图文 id 与群发消息标识；
+ * 群发提交成功只代表任务受理，是否发布成功以 freepublish/get 的轮询结果为准；
+ * 已群发过的图文拒绝重新上传或重复群发，避免同一内容在平台侧堆出多份；
  * 群发成功后按文章正文各留一版文档快照（来源 push），留底失败只记日志，不改变推送结论。
  */
 import { logger } from '@modules/common/logger'
@@ -74,9 +76,9 @@ function localMonthKey(date: Date): string {
 }
 
 /**
- * 计算群发额度：按账号类型取周期（日 / 月），统计周期内已成功推送的批次数。
- * 关键约束：只统计 published 状态的记录，失败与被删除的不占额度；
- * reason 在额度用尽时给出恢复时间，正常时说明周期规则，供确认弹窗原样展示。
+ * 计算群发额度：按账号类型取周期（日 / 月），统计周期内已成功群发的图文数。
+ * 关键约束：只统计有 published_at 的记录，失败与被删除的不占额度；
+ * reason 在额度用尽时给出恢复时间，正常时说明周期规则，供界面原样展示。
  */
 export function readPublishQuota(
     accountType: WechatAccountType,
@@ -109,9 +111,9 @@ export class WechatPublishService {
     public constructor(private readonly deps: WechatPublishServiceDeps) {}
 
     /**
-     * 生成草稿：渲染 → 补传图片 → draft/add 或 draft/update → 回写状态。
+     * 上传到素材库：渲染 → 补传图片 → draft/add 或 draft/update → 回写状态。
      * 关键约束：warnings 全部来自非阻断问题（外链图片、体积超限、文件缺失），
-     * 由前端以 warning 级提示展示，不改变「草稿已生成」这个结论。
+     * 由前端以 warning 级提示展示，不改变「已上传素材库」这个结论。
      */
     public async publishDraft(
         issueId: string,
@@ -165,10 +167,10 @@ export class WechatPublishService {
     ): Promise<WechatPublishDraftResult> {
         const issue = findWechatIssue(this.deps.db, issueId)
         if (issue === null) {
-            throw new Error('推送批次不存在，可能已被删除')
+            throw new Error('图文不存在，可能已被删除')
         }
-        if (issue.status === 'published') {
-            throw new Error('该批次已推送，不能重新生成草稿；如需再发一次，请新建批次')
+        if (issue.published_at !== null) {
+            throw new Error('该图文已群发过，不宜再覆盖素材库内容；如需再发一次，请新建图文')
         }
         const account = findWechatAccount(this.deps.db, issue.account_id)
         if (account === null) {
@@ -176,7 +178,7 @@ export class WechatPublishService {
         }
         const articles = listWechatArticles(this.deps.db, issueId)
         if (articles.length === 0) {
-            throw new Error('批次里还没有文章，先添加或导入一篇')
+            throw new Error('图文里还没有文章，先添加或导入一篇')
         }
 
         const warnings = new Set<string>()
@@ -292,13 +294,13 @@ export class WechatPublishService {
         updateWechatIssueDraft(this.deps.db, {
             id: issue.id,
             mediaId: outcome.mediaId,
-            status: 'ready',
+            status: 'uploaded',
             errorCode: null,
             errorHint: null,
             updatedAt: new Date().toISOString(),
         })
         const detail = await this.deps.issues.detail(issue.id)
-        return { issue: detail.issue, warnings: [...warnings] }
+        return { news: detail.news, warnings: [...warnings] }
     }
 
     /** 查询账号当前群发额度：确认弹窗据此展示剩余次数与周期规则 */
@@ -317,8 +319,8 @@ export class WechatPublishService {
     /**
      * 正式群发：提交 freepublish 并轮询结果。
      * 关键约束：本地额度先拦一层（给出可执行恢复时间），平台侧再拦（48001 未认证、45009 超额），
-     * 两层都拦时以平台提示为准；提交成功只代表任务受理，轮询未出结果时保持 pushing，
-     * 不臆断成功或失败，让用户到公众号后台确认。
+     * 两层都拦时以平台提示为准；提交成功只代表任务受理，轮询未出结果时不臆断成功或失败，
+     * 只把标识与时间留给界面，让用户到公众号后台确认；群发不改变本地图文状态。
      */
     public async publish(
         issueId: string,
@@ -336,13 +338,13 @@ export class WechatPublishService {
     ): Promise<WechatPublishResult> {
         const issue = findWechatIssue(this.deps.db, issueId)
         if (issue === null) {
-            throw new Error('推送批次不存在，可能已被删除')
+            throw new Error('图文不存在，可能已被删除')
         }
-        if (issue.status === 'published') {
-            throw new Error('该批次已推送，不能重复群发')
+        if (issue.published_at !== null) {
+            throw new Error('该图文已群发过，不能重复群发')
         }
         if (issue.media_id === null || issue.media_id.length === 0) {
-            throw new Error('请先生成草稿，草稿就绪后才能群发')
+            throw new Error('请先把图文上传到素材库，素材库里有这份图文后才能群发')
         }
         const account = findWechatAccount(this.deps.db, issue.account_id)
         if (account === null) {
@@ -358,20 +360,6 @@ export class WechatPublishService {
         if (appSecret === undefined || appSecret.length === 0) {
             throw new Error('公众号密钥缺失，无法群发')
         }
-
-        const pushingAt = new Date().toISOString()
-        updateWechatIssuePublish(this.deps.db, {
-            id: issue.id,
-            status: 'pushing',
-            publishId: issue.publish_id,
-            msgDataId: issue.msg_data_id,
-            articleId: issue.article_id,
-            articleUrl: null,
-            publishedAt: null,
-            errorCode: null,
-            errorHint: null,
-            updatedAt: pushingAt,
-        })
 
         const tokenOutcome = await this.deps.tokens.getToken({
             accountId: account.id,
@@ -412,7 +400,6 @@ export class WechatPublishService {
                 const articleId = state.articleId ?? issue.article_id
                 updateWechatIssuePublish(this.deps.db, {
                     id: issue.id,
-                    status: 'published',
                     publishId: submit.publishId,
                     // 群发消息标识缺失时保留原值：重复发布不该把已有标识清掉
                     msgDataId: submit.msgDataId ?? issue.msg_data_id,
@@ -427,7 +414,7 @@ export class WechatPublishService {
                 await this.capturePushSnapshots(issue.id)
                 const detail = await this.deps.issues.detail(issue.id)
                 return {
-                    issue: detail.issue,
+                    news: detail.news,
                     ...(state.articleUrl === undefined ? {} : { articleUrl: state.articleUrl }),
                     ...(articleId === null ? {} : { articleId }),
                 }
@@ -445,7 +432,7 @@ export class WechatPublishService {
                 throw new Error(state.message)
             }
             if (!state.ok) {
-                // 查询失败不等于发布失败：任务已受理，保持 pushing 交给后台确认
+                // 查询失败不等于发布失败：任务已受理，标识先留库，结果交给后台确认
                 break
             }
             await new Promise<void>((resolve) => {
@@ -454,13 +441,13 @@ export class WechatPublishService {
         }
 
         const detail = await this.deps.issues.detail(issue.id)
-        return { issue: detail.issue }
+        return { news: detail.news }
     }
 
     /**
-     * 推送留底：按批次内每篇文章的正文文件各留一版，来源标记为 push。
+     * 推送留底：按图文内每篇文章的正文文件各留一版，来源标记为 push。
      * 关键约束：正文路径取 file_path、缺失时退回 source_path；单篇写失败只记日志并继续下一篇，
-     * 任何异常都不会改变已经落库的 published 状态。
+     * 任何异常都不会改变已经落库的群发结果。
      */
     private async capturePushSnapshots(issueId: string): Promise<void> {
         const snapshot = this.deps.snapshot
@@ -485,6 +472,7 @@ export class WechatPublishService {
     /**
      * 回写群发失败：保留 publishId 与 msgDataId 便于到后台核对，
      * errorCode 为 0 表示没有平台错误码（如轮询判定失败但接口本身成功）。
+     * 关键约束：不传 status——群发失败不清掉本地「已上传素材库」的状态。
      */
     private markPublishFailed(
         id: string,
@@ -496,7 +484,6 @@ export class WechatPublishService {
     ): void {
         updateWechatIssuePublish(this.deps.db, {
             id,
-            status: 'failed',
             publishId,
             msgDataId,
             articleId,

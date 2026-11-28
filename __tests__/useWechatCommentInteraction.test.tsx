@@ -40,8 +40,8 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 /** 最小 state 替身：只实现交互 Hook 会读取与调用的字段 */
 function makeState(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
-        issues: [],
-        selectedIssueId: null,
+        news: [],
+        selectedNewsId: null,
         selectedSortIndex: 1,
         comments: [],
         total: 0,
@@ -50,7 +50,7 @@ function makeState(overrides: Record<string, unknown> = {}): Record<string, unkn
         isMutating: false,
         mutatingCommentId: null,
         isLoadingMore: false,
-        selectIssue: vi.fn(),
+        selectNews: vi.fn(),
         selectArticle: vi.fn(),
         reload: vi.fn(() => Promise.resolve()),
         loadMore: vi.fn(() => Promise.resolve()),

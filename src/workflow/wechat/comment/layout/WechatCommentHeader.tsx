@@ -1,12 +1,12 @@
 /**
- * 留言页头：数据源（批次 / 文章）选择、刷新入口与条数说明。
+ * 留言页头：数据源（图文 / 文章）选择、刷新入口与条数说明。
  * 复用约定：外壳取 AppPage 的 Header 族组件，两个下拉统一走 components/OptionSelect，
  * 刷新用 components/Button 的 tooltip 与 aria-label，图标取 lucide。
- * 关键约束：只有已推送且有文章的批次会被父层传入——草稿态没有群发消息标识，列出来只会拿到宿主拒绝；
- * 批次为空时整行下拉不渲染，不给出无法使用的控件；切换批次与文章时由父层同步清空详情与回复草稿。
+ * 关键约束：只有已群发且有文章的图文会被父层传入——未群发时没有群发消息标识，列出来只会拿到宿主拒绝；
+ * 图文为空时整行下拉不渲染，不给出无法使用的控件；切换图文与文章时由父层同步清空详情与回复草稿。
  */
 import { RefreshCw } from 'lucide-react'
-import type { WechatIssueSummary } from '@shared/types/wechat'
+import type { WechatNewsSummary } from '@shared/types/wechat'
 import { AppAction, AppDescription, AppHeader, AppMenu, AppTitle } from '@webview/components/AppPage'
 import { Button } from '@webview/components/Button'
 import { OptionSelect } from '@webview/components/OptionSelect'
@@ -16,23 +16,23 @@ import type { JSX } from 'react'
 interface WechatCommentHeaderProps {
     /** 页头说明：账号与条数口径由 utils/commentText 统一生成 */
     description: string
-    /** 可选批次：父层已过滤为「已推送且有文章」 */
-    issues: WechatIssueSummary[]
-    selectedIssueId: string | null
+    /** 可选图文：父层已过滤为「已群发且有文章」 */
+    news: WechatNewsSummary[]
+    selectedNewsId: string | null
     selectedSortIndex: number
     actions: WechatCommentActions
 }
 
 export function WechatCommentHeader({
     description,
-    issues,
-    selectedIssueId,
+    news,
+    selectedNewsId,
     selectedSortIndex,
     actions,
 }: WechatCommentHeaderProps): JSX.Element {
-    const issueOptions = issues.map((issue) => ({ value: issue.id, label: issue.title }))
-    const selectedIssue = issues.find((issue) => issue.id === selectedIssueId)
-    const articleOptions = (selectedIssue?.articles ?? []).map((article) => ({
+    const newsOptions = news.map((news) => ({ value: news.id, label: news.title }))
+    const selectedNews = news.find((news) => news.id === selectedNewsId)
+    const articleOptions = (selectedNews?.articles ?? []).map((article) => ({
         value: String(article.sortIndex),
         label: `${String(article.sortIndex)}. ${article.title}`,
     }))
@@ -49,13 +49,13 @@ export function WechatCommentHeader({
             <AppDescription className="truncate" title={description}>
                 {description}
             </AppDescription>
-            {issues.length === 0 ? null : (
+            {news.length === 0 ? null : (
                 <AppMenu>
                     <OptionSelect
-                        value={selectedIssueId ?? ''}
-                        options={issueOptions}
-                        onChange={actions.onSelectIssue}
-                        label="批次"
+                        value={selectedNewsId ?? ''}
+                        options={newsOptions}
+                        onChange={actions.onSelectNews}
+                        label="图文"
                         size="sm"
                         className="min-w-0 flex-1"
                     />

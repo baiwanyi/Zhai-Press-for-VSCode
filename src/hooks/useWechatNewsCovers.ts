@@ -1,13 +1,13 @@
 /**
- * 文章封面地址：把批次内每篇文章的本地封面换成 Webview 可加载的 URI。
+ * 文章封面地址：把图文内每篇文章的本地封面换成 Webview 可加载的 URI。
  * 复用约定：路径来自文章的 coverPath（用户指定或导入时带出），转换走宿主 wechat/cover/preview；
- * 结果按路径缓存，批次列表重拉后只对新增路径发请求。
+ * 结果按路径缓存，图文列表重拉后只对新增路径发请求。
  * 关键约束：一张卡片最多渲染 8 篇文章的封面，宿主单次只接受 20 条，故按上限分批并发后合并；
  * 未指定封面或转换失败的文章不在结果里，卡片对该篇回落占位图而不是报错。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WECHAT_COVER_PREVIEW_LIMIT } from '@shared/types/wechat'
-import type { WechatCoverPreviewRequest, WechatCoverPreviewResult, WechatIssueSummary } from '@shared/types/wechat'
+import type { WechatCoverPreviewRequest, WechatCoverPreviewResult, WechatNewsSummary } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
 
@@ -20,12 +20,12 @@ function toChunks(paths: readonly string[]): string[][] {
     return chunks
 }
 
-export function useWechatIssueCovers(issues: WechatIssueSummary[]): Record<string, string> {
+export function useWechatNewsCovers(news: WechatNewsSummary[]): Record<string, string> {
     /** 收集全批次文章的封面路径并去重：顺序稳定，便于作为 effect 依赖 */
     const paths = useMemo(() => {
         const collected: string[] = []
-        for (const issue of issues) {
-            for (const article of issue.articles) {
+        for (const item of news) {
+            for (const article of item.articles) {
                 const coverPath = article.coverPath
                 if (coverPath !== undefined && coverPath.length > 0 && !collected.includes(coverPath)) {
                     collected.push(coverPath)
@@ -33,7 +33,7 @@ export function useWechatIssueCovers(issues: WechatIssueSummary[]): Record<strin
             }
         }
         return collected
-    }, [issues])
+    }, [news])
 
     const [uris, setUris] = useState<Record<string, string>>({})
     const cacheRef = useRef<Record<string, string>>({})

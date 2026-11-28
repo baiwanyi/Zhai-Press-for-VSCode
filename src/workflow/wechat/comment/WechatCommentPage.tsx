@@ -29,13 +29,13 @@ export function WechatCommentPage({ account }: WechatCommentPageProps): JSX.Elem
             <AppPage>
                 <WechatCommentHeader
                     description={view.description}
-                    issues={state.issues}
-                    selectedIssueId={state.selectedIssueId}
+                    news={state.news}
+                    selectedNewsId={state.selectedNewsId}
                     selectedSortIndex={state.selectedSortIndex}
                     actions={view.actions}
                 />
                 <AppContent isScrollable>
-                    {state.issues.length === 0 ? null : (
+                    {state.news.length === 0 ? null : (
                         <WechatCommentFilters
                             filter={view.filter}
                             counts={view.counts}
@@ -53,7 +53,7 @@ export function WechatCommentPage({ account }: WechatCommentPageProps): JSX.Elem
                         total={state.total}
                         status={state.status}
                         error={state.error}
-                        hasIssue={state.issues.length > 0}
+                        hasNews={state.news.length > 0}
                         hasMore={view.hasMore}
                         isLoadingMore={state.isLoadingMore}
                         sentinelRef={view.sentinelRef}

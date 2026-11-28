@@ -1,21 +1,19 @@
 /**
  * 公众号层装配：把 wechat.db、密钥、Token 缓存、各业务服务与路由收成一份依赖包。
  * 复用约定：鉴权失败统一经 createWechatAuthFailureHandler 落库，再用 EventEmitter 广播给两个面板，
- * 订阅方不必在装配完成后手工登记回调；批次服务复用索引库做导入源校验。
- * 关键约束：库必须在此刻打开——「推送中」批次回收要先于任何业务读写完成，惰性打开会让回收时机
+ * 订阅方不必在装配完成后手工登记回调；图文服务复用索引库做导入源校验。
+ * 关键约束：库必须在此刻打开——历史状态迁移要先于任何业务读写完成，惰性打开会让迁移时机
  * 随面板打开漂移；本层创建的监听、广播器一律登记到 context.subscriptions。
  */
 import * as vscode from 'vscode'
 import { runWithLoggedFailure } from '@modules/common/asyncTask'
 import { resolveStorageRoot } from '@modules/common/config'
-import { logger } from '@modules/common/logger'
 import { openInSimpleBrowser } from '@modules/common/simpleBrowser'
 import { WechatAccountService } from '@modules/wechat/accountService'
 import { createWechatAuthFailureHandler, type WechatAuthFailureListener } from '@modules/wechat/authFailureHandler'
 import { WechatCommentService } from '@modules/wechat/commentService'
 import { createWechatSecretStore } from '@modules/wechat/credentials'
 import { openWechatDatabase } from '@modules/wechat/db/connection'
-import { recoverStalePushingIssues } from '@modules/wechat/db/issueRepository'
 import { WechatFanService } from '@modules/wechat/fanService'
 import { WechatFanSyncService } from '@modules/wechat/fanSyncService'
 import { WechatFanWriteService } from '@modules/wechat/fanWriteService'
@@ -31,9 +29,6 @@ import { WechatTokenService } from '@modules/wechat/tokenService'
 import { WechatRoutes } from '@modules/wechat/wechatRoutes'
 import type { WechatAccountAuthFailureEvent } from '@shared/types/wechat'
 import type Database from 'better-sqlite3'
-
-/** 群发卡在「推送中」的回收阈值：群发轮询最长约 8 秒，留足余量给慢网，超过基本可判定为宿主中途退出 */
-const STALE_PUSHING_WINDOW_MS = 10 * 60 * 1000
 
 /** 装配依赖：公众号层只依赖扩展上下文、缓存目录、索引库与推送留底能力 */
 export interface WechatLayerDeps {
@@ -53,20 +48,11 @@ export interface WechatLayer {
     onAuthFailure: (listener: WechatAuthFailureListener) => vscode.Disposable
 }
 
-/** 装配公众号层：打开库、回收卡死批次、串起账号 / 批次 / 素材 / 发布与四个运营服务 */
+/** 装配公众号层：打开库、串起账号 / 图文 / 素材 / 发布与四个运营服务 */
 export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     const { context, cacheRoot, indexDb, snapshot, onAccountRemoved } = deps
     const wechatDb = openWechatDatabase(cacheRoot)
     context.subscriptions.push({ dispose: () => wechatDb.close() })
-    // 群发过程中退出会把批次卡在「推送中」：超过阈值的启动时回收为失败并提示去后台确认
-    const stalePushing = recoverStalePushingIssues(
-        wechatDb,
-        new Date(Date.now() - STALE_PUSHING_WINDOW_MS).toISOString(),
-        '宿主在群发过程中退出，发布结果未知：请到公众号后台确认是否已发布',
-    )
-    if (stalePushing > 0) {
-        logger.info(`公众号：回收 ${String(stalePushing)} 个卡在推送中的批次`)
-    }
     // 密钥与 Token 缓存全模块共用一份：账号鉴权与素材上传走同一把 Token，避免各自刷新互相失效
     const secrets = createWechatSecretStore(context.secrets)
     // 鉴权失败的广播出口：面板拿到本层后订阅（账号测试、素材上传、草稿提交与群发都经过它）

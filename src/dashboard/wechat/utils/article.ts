@@ -7,7 +7,7 @@ import type {
     WechatAccountSummary,
     WechatArticleSourceKind,
     WechatArticleSummary,
-    WechatIssueSummary,
+    WechatNewsSummary,
 } from '@shared/types/wechat'
 
 /** 文章正文来源文案 */
@@ -27,12 +27,12 @@ export function formatArticleMeta(article: WechatArticleSummary): string {
  * 文章设置弹窗的作者默认值：账号默认作者优先，其次列表里最近一篇填过作者的文章。
  * 关键约束：只作为弹窗初始值，不落库也不参与校验，用户改完即按文章各自保存。
  */
-export function readDefaultArticleAuthor(account: WechatAccountSummary | null, issues: WechatIssueSummary[]): string {
+export function readDefaultArticleAuthor(account: WechatAccountSummary | null, news: WechatNewsSummary[]): string {
     if (account !== null && account.defaultAuthor !== undefined && account.defaultAuthor.length > 0) {
         return account.defaultAuthor
     }
-    for (const issue of issues) {
-        for (const article of issue.articles) {
+    for (const item of news) {
+        for (const article of item.articles) {
             if (article.author !== undefined && article.author.length > 0) {
                 return article.author
             }

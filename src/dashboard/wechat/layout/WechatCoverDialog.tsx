@@ -1,6 +1,6 @@
 /**
  * 封面弹窗：在 Popover 选图面板里切换生图 / 在线图库 / 上传图片，挑中一张后按公众号首图比例（2.35:1）
- * 裁剪，再保存到当前批次目录的 images/ 下。
+ * 裁剪，再保存到当前图文目录的 images/ 下。
  * 复用约定：主弹层取 @webview/components/Dialog，选图面板取 components/ImagePickerTabs（标签区直接内嵌），上传入口取 ImageUploadButton，
  * 缩略图取 components/Image，空态与加载态取 blocks/Empty，缩放缓动取 @components/ui 的 slider；
  * 候选列表来自 useImagePickerSources（生图走 media/list、在线图库走 stock/downloaded、上传走 upload/list），

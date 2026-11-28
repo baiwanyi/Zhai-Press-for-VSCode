@@ -23,7 +23,7 @@ function resolveOwner(usage: MediaUsageItem): Pick<MediaOwner, 'type' | 'id' | '
         return { type: 'note', id: usage.refPath, label: usage.refTitle ?? fileName(usage.refPath) }
     }
     if (usage.refType === 'article') {
-        const batch = segments[WECHAT_BATCH_INDEX] ?? usage.refTitle ?? '未命名批次'
+        const batch = segments[WECHAT_BATCH_INDEX] ?? usage.refTitle ?? '未命名图文'
         return {
             type: 'wechat',
             id: segments.slice(0, WECHAT_BATCH_INDEX + 1).join('/'),

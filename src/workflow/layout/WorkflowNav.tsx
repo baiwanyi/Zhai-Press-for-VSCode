@@ -65,7 +65,7 @@ const SECTION_META: Readonly<Record<WorkflowSection, SectionMeta>> = {
     comment: { label: '留言管理', icon: <MessageSquare className="size-6" /> },
     // 与写作管理的「角色」区分：这里指公众号粉丝，图标刻意不用 Users
     fans: { label: '用户管理', icon: <UserRound className="size-6" /> },
-    push: { label: '推送管理', icon: <Send className="size-6" /> },
+    push: { label: '上传管理', icon: <Send className="size-6" /> },
     media: { label: '媒体', icon: <ImageIcon className="size-6" /> },
     upload: { label: '上传', icon: <CloudUpload className="size-6" /> },
     // 品牌图标取自 resources/icons/unsplash.svg，内联以跟随活动栏前景色

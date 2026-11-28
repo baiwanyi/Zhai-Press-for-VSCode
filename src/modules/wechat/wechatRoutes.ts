@@ -22,8 +22,8 @@ import {
     isWechatArticleQuickCreateRequest,
     isWechatArticleRemoveRequest,
     isWechatArticleUpdateRequest,
-    isWechatIssueCreateRequest,
-    isWechatIssueDetailRequest,
+    isWechatNewsCreateRequest,
+    isWechatNewsDetailRequest,
     isWechatCommentArticleRequest,
     isWechatCommentListRequest,
     isWechatCommentMarkRequest,
@@ -43,10 +43,10 @@ import {
     isWechatFanTagRemoveRequest,
     isWechatFanTagRenameRequest,
     isWechatFanTagsRequest,
-    isWechatIssueRemoveRequest,
-    isWechatIssuesMergeRequest,
-    isWechatIssuesRemoveBatchRequest,
-    isWechatIssuesRequest,
+    isWechatNewsRemoveRequest,
+    isWechatNewsMergeRequest,
+    isWechatNewsRemoveBatchRequest,
+    isWechatNewsRequest,
     isWechatMaterialImportRequest,
     isWechatMaterialListRequest,
     isWechatMaterialRemoveRequest,
@@ -159,13 +159,13 @@ export class WechatRoutes {
                 return this.deps.accounts.select(payload.id)
             }
             case WECHAT_METHODS.issues: {
-                if (!isWechatIssuesRequest(payload)) {
+                if (!isWechatNewsRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.issues} 参数非法：accountId 须为合法账号标识`)
                 }
                 return this.deps.issues.list(payload.accountId)
             }
             case WECHAT_METHODS.issuesMerge: {
-                if (!isWechatIssuesMergeRequest(payload)) {
+                if (!isWechatNewsMergeRequest(payload)) {
                     throw new Error(
                         `${WECHAT_METHODS.issuesMerge} 参数非法：ids 须为 1~20 个合法批次标识，targetId 须合法且不在 ids 内`,
                     )
@@ -173,25 +173,25 @@ export class WechatRoutes {
                 return this.deps.issues.merge(payload)
             }
             case WECHAT_METHODS.issuesRemoveBatch: {
-                if (!isWechatIssuesRemoveBatchRequest(payload)) {
+                if (!isWechatNewsRemoveBatchRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.issuesRemoveBatch} 参数非法：ids 须为 1~50 个合法批次标识`)
                 }
                 return this.deps.issues.removeMany(payload.ids)
             }
             case WECHAT_METHODS.issueCreate: {
-                if (!isWechatIssueCreateRequest(payload)) {
+                if (!isWechatNewsCreateRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.issueCreate} 参数非法：accountId 须合法，title 为可选字符串`)
                 }
                 return this.deps.issues.create(payload)
             }
             case WECHAT_METHODS.issueDetail: {
-                if (!isWechatIssueDetailRequest(payload)) {
+                if (!isWechatNewsDetailRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.issueDetail} 参数非法：id 须为合法批次标识`)
                 }
                 return this.deps.issues.detail(payload.id)
             }
             case WECHAT_METHODS.issueRemove: {
-                if (!isWechatIssueRemoveRequest(payload)) {
+                if (!isWechatNewsRemoveRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.issueRemove} 参数非法：id 须为合法批次标识`)
                 }
                 return this.deps.issues.remove(payload.id)

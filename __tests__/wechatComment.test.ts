@@ -20,26 +20,26 @@ import {
     isWechatCommentSwitchRequest,
     WECHAT_COMMENT_CONTENT_MAX,
     WECHAT_COMMENT_PAGE_SIZE,
-    WECHAT_ISSUE_ARTICLE_LIMIT,
+    WECHAT_NEWS_ARTICLE_LIMIT,
 } from '../src/shared/types/wechat'
 
 const ACCOUNT_ID = 'acc-1a2b3c4d5e'
-const ISSUE_ID = 'iss-1a2b3c4d5e'
+const NEWS_ID = 'iss-1a2b3c4d5e'
 
 /** 构造合法的目标三元组 */
 function target(partial: Record<string, unknown> = {}): Record<string, unknown> {
-    return { accountId: ACCOUNT_ID, issueId: ISSUE_ID, sortIndex: 1, ...partial }
+    return { accountId: ACCOUNT_ID, issueId: NEWS_ID, sortIndex: 1, ...partial }
 }
 
 describe('isWechatCommentListRequest', () => {
     it('接受合法的账号、批次与序号', () => {
         expect(isWechatCommentListRequest(target())).toBe(true)
-        expect(isWechatCommentListRequest(target({ sortIndex: WECHAT_ISSUE_ARTICLE_LIMIT }))).toBe(true)
+        expect(isWechatCommentListRequest(target({ sortIndex: WECHAT_NEWS_ARTICLE_LIMIT }))).toBe(true)
     })
 
     it('序号从 1 开始，0 与超上限都拒绝', () => {
         expect(isWechatCommentListRequest(target({ sortIndex: 0 }))).toBe(false)
-        expect(isWechatCommentListRequest(target({ sortIndex: WECHAT_ISSUE_ARTICLE_LIMIT + 1 }))).toBe(false)
+        expect(isWechatCommentListRequest(target({ sortIndex: WECHAT_NEWS_ARTICLE_LIMIT + 1 }))).toBe(false)
         expect(isWechatCommentListRequest(target({ sortIndex: 1.5 }))).toBe(false)
     })
 
@@ -99,7 +99,7 @@ describe('isWechatCommentRemoveRequest', () => {
 
 describe('isWechatCommentArticleRequest', () => {
     it('只要求账号与批次合法', () => {
-        expect(isWechatCommentArticleRequest({ accountId: ACCOUNT_ID, issueId: ISSUE_ID })).toBe(true)
+        expect(isWechatCommentArticleRequest({ accountId: ACCOUNT_ID, issueId: NEWS_ID })).toBe(true)
         // 原文按批次定位，不关心文章序号：这里多带的字段不影响判定
         expect(isWechatCommentArticleRequest(target())).toBe(true)
     })
@@ -107,7 +107,7 @@ describe('isWechatCommentArticleRequest', () => {
     it('缺字段或 id 非法时拒绝', () => {
         expect(isWechatCommentArticleRequest({ accountId: ACCOUNT_ID })).toBe(false)
         expect(isWechatCommentArticleRequest({ accountId: ACCOUNT_ID, issueId: 'iss/../x' })).toBe(false)
-        expect(isWechatCommentArticleRequest({ accountId: 'ACC-1', issueId: ISSUE_ID })).toBe(false)
+        expect(isWechatCommentArticleRequest({ accountId: 'ACC-1', issueId: NEWS_ID })).toBe(false)
         expect(isWechatCommentArticleRequest(null)).toBe(false)
     })
 })
@@ -126,7 +126,7 @@ describe('isWechatCommentSwitchRequest', () => {
 
     it('目标非法时拒绝', () => {
         expect(
-            isWechatCommentSwitchRequest({ accountId: ACCOUNT_ID, issueId: ISSUE_ID, sortIndex: 0, enabled: true }),
+            isWechatCommentSwitchRequest({ accountId: ACCOUNT_ID, issueId: NEWS_ID, sortIndex: 0, enabled: true }),
         ).toBe(false)
         expect(isWechatCommentSwitchRequest(null)).toBe(false)
     })

@@ -1,19 +1,20 @@
 /**
- * 公众号账号页（#/wechat/{accountId}）：账号名与状态、推送批次列表、批次内文章的增删与导入。
+ * 公众号账号页（#/wechat/{accountId}）：账号名与状态、本地草稿图文列表、图文内文章的增删与导入。
  * 复用约定：外壳取 components/AppPage（页头/页脚由 layout/WechatPostHeader、WechatPostFooter 承担），
- * 数据取 hooks/useWechatAccounts 与 hooks/useWechatIssues，筛选分页取 useWechatIssueQuery，
- * 弹窗编排取 useWechatContentDialogs / useWechatAccountDialogs / useWechatPublishConfirm，
+ * 数据取 hooks/useWechatAccounts 与 hooks/useWechatNews，筛选分页取 useWechatNewsQuery，
+ * 弹窗编排取 useWechatContentDialogs / useWechatAccountDialogs，
  * 弹窗状态由本页与 hooks 持有，渲染统一交给 layout/WechatPostDialogs。
  * 关键约束：本页只做数据装配与布局，不承载筛选状态，也不拼装展示文案（口径在 wechat/utils）；
+ * 这里管理的是本地草稿图文：上传到素材库后由素材库群发，本页因此不发起群发动作；
  * 工作流区的公众号感知只在本页成立：按路径 accountId 设置宿主当前账号，菜单项因此归属到该公众号；
  * 本页按 accountId 从账号快照中定位，切换账号由路由外壳重新挂载（key 为 accountId）；
- * 新建批次、添加文章与导入都不弹表单，宿主直接建目录/文件并打开编辑器；
+ * 新建图文、添加文章与导入都不弹表单，宿主直接建目录/文件并打开编辑器；
  * 账号不存在（被删除或 hash 手改）与账号读取失败都要给出可执行出口，不渲染空白页。
  */
 import { Send } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Spinner } from '@components/ui/spinner'
-import type { WechatAccountSummary, WechatArticleSummary, WechatIssueSummary } from '@shared/types/wechat'
+import type { WechatAccountSummary, WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
 import { Empty } from '@webview/blocks/Empty'
 import { LoadMoreButton } from '@webview/blocks/LoadMoreButton'
 import { LoadMoreSentinel } from '@webview/blocks/LoadMoreSentinel'
@@ -24,11 +25,10 @@ import { useScrollSentinel } from '@webview/hooks/useScrollSentinel'
 import { useWechatAccountDialogs } from './hooks/useWechatAccountDialogs'
 import { useWechatAccounts } from './hooks/useWechatAccounts'
 import { useWechatContentDialogs } from './hooks/useWechatContentDialogs'
-import { useWechatIssueQuery } from './hooks/useWechatIssueQuery'
-import { useWechatIssues } from './hooks/useWechatIssues'
 import { useWechatModuleSync } from './hooks/useWechatModuleSync'
-import { useWechatPublishConfirm } from './hooks/useWechatPublishConfirm'
-import { WechatIssueList } from './layout/WechatIssueList'
+import { useWechatNews } from './hooks/useWechatNews'
+import { useWechatNewsQuery } from './hooks/useWechatNewsQuery'
+import { WechatNewsList } from './layout/WechatNewsList'
 import { WechatPostDialogs } from './layout/WechatPostDialogs'
 import { WechatPostFooter } from './layout/WechatPostFooter'
 import { WechatPostHeader } from './layout/WechatPostHeader'
@@ -73,13 +73,13 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
     }, [account, accountId, accountStatus, selectedId, selectAccount])
 
     const {
-        issues,
-        status: issueStatus,
-        error: issueError,
-        isMutating: isIssueMutating,
-        reload: reloadIssues,
-        createIssue,
-        removeIssue,
+        news,
+        status: newsStatus,
+        error: newsError,
+        isMutating: isNewsMutating,
+        reload: reloadNews,
+        createNews,
+        removeNews,
         quickCreateArticle,
         openArticle,
         moveArticle,
@@ -89,20 +89,18 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         removeArticle,
         importArticle,
         publishDraft,
-        publish,
         publishProgress,
-        loadQuota,
         openBackend,
-    } = useWechatIssues(accountId)
+    } = useWechatNews(accountId)
 
-    const query = useWechatIssueQuery(issues)
-    // 批次是本地分批渲染、没有在途请求，哨兵只承担滚动续载，转圈恒为隐形占位
-    const issueSentinelRef = useScrollSentinel({
+    const query = useWechatNewsQuery(news)
+    // 图文是本地分批渲染、没有在途请求，哨兵只承担滚动续载，转圈恒为隐形占位
+    const newsSentinelRef = useScrollSentinel({
         hasMore: query.hasMore,
         onLoadMore: query.loadMore,
-        observeKey: query.renderIssues.length,
+        observeKey: query.renderNews.length,
     })
-    const content = useWechatContentDialogs({ updateArticleMeta, saveArticleCover, removeArticle, removeIssue })
+    const content = useWechatContentDialogs({ updateArticleMeta, saveArticleCover, removeArticle, removeNews })
     const accountDialogs = useWechatAccountDialogs({
         accountId,
         onRemoved,
@@ -110,7 +108,6 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         saveCredentials,
         removeAccount,
     })
-    const publishConfirm = useWechatPublishConfirm({ accountName: account?.name ?? '', loadQuota, publish })
     /** 关注二维码目标账号：非 null 即打开弹窗，切换账号由路由外壳重挂载本页 */
     const [qrcodeAccount, setQrcodeAccount] = useState<WechatAccountSummary | null>(null)
     const closeQrcode = useCallback((): void => {
@@ -118,25 +115,25 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
     }, [])
 
     /** 作者默认值：账号设置优先，其次是列表里最近一篇填过作者的文章，取值口径在 wechat/utils */
-    const defaultArticleAuthor = useMemo(() => readDefaultArticleAuthor(account, issues), [account, issues])
+    const defaultArticleAuthor = useMemo(() => readDefaultArticleAuthor(account, news), [account, news])
 
-    /** 新建批次：宿主按默认命名直接建好目录，不弹表单 */
-    const handleCreateIssue = useCallback((): void => {
-        void createIssue()
-    }, [createIssue])
+    /** 新建图文：宿主按默认命名直接建好目录，不弹表单 */
+    const handleCreateNews = useCallback((): void => {
+        void createNews()
+    }, [createNews])
 
     /** 添加文章：宿主直接建 md 文件并打开编辑器，标题与封面等元信息随后在工作流面板设置 */
     const handleAddArticle = useCallback(
-        (issue: WechatIssueSummary): void => {
-            void quickCreateArticle(issue.id)
+        (news: WechatNewsSummary): void => {
+            void quickCreateArticle(news.id)
         },
         [quickCreateArticle],
     )
 
-    /** 导入即进入二次编辑：源内容已复制成批次副本，直接打开该文件代替弹窗 */
+    /** 导入即进入二次编辑：源内容已复制成图文目录内的副本，直接打开该文件代替弹窗 */
     const handleImportArticle = useCallback(
-        async (issue: WechatIssueSummary, sourceKind: 'note' | 'press'): Promise<void> => {
-            const detail = await importArticle(issue.id, sourceKind)
+        async (news: WechatNewsSummary, sourceKind: 'note' | 'press'): Promise<void> => {
+            const detail = await importArticle(news.id, sourceKind)
             if (detail !== null) {
                 await openArticle(detail.id)
             }
@@ -144,7 +141,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         [importArticle, openArticle],
     )
 
-    /** 打开文章：正文在批次文件里维护，点击文章行即打开该文档 */
+    /** 打开文章：正文在图文目录的 md 里维护，点击文章行即打开该文档 */
     const handleOpenArticle = useCallback(
         (article: WechatArticleSummary): void => {
             void openArticle(article.id)
@@ -152,7 +149,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         [openArticle],
     )
 
-    /** 封面地址：只认当前渲染批次的取图结果，缺失项返回 undefined 由弹窗回落占位 */
+    /** 封面地址：只认当前渲染图文的取图结果，缺失项返回 undefined 由弹窗回落占位 */
     const coverUriOf = useCallback(
         (article: WechatArticleSummary): string | undefined =>
             article.coverPath === undefined ? undefined : query.covers[article.coverPath],
@@ -203,7 +200,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                     onSortChange={query.setSort}
                 />
                 <AppContent isScrollable>
-                    {/* 推送阶段：宿主分阶段播报，动作结束后由 hook 清空 */}
+                    {/* 上传阶段：宿主分阶段播报，动作结束后由 hook 清空 */}
                     {publishProgress !== null && (
                         <Alert
                             title={publishProgress.message}
@@ -211,29 +208,28 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                             className="mb-2 shrink-0"
                         />
                     )}
-                    <WechatIssueList
-                        issues={query.renderIssues}
-                        status={issueStatus}
-                        error={issueError}
-                        isBusy={isIssueMutating}
+                    <WechatNewsList
+                        news={query.renderNews}
+                        status={newsStatus}
+                        error={newsError}
+                        isBusy={isNewsMutating}
                         covers={query.covers}
                         isFiltered={query.filter !== 'all'}
                         onClearFilter={() => query.setFilter('all')}
-                        onAdd={handleCreateIssue}
-                        onRetry={() => void reloadIssues()}
+                        onAdd={handleCreateNews}
+                        onRetry={() => void reloadNews()}
                         onAddArticle={handleAddArticle}
-                        onImport={(issue, sourceKind) => void handleImportArticle(issue, sourceKind)}
+                        onImport={(news, sourceKind) => void handleImportArticle(news, sourceKind)}
                         onOpenArticle={handleOpenArticle}
                         onOpenArticleSetting={content.meta.open}
                         onPickCover={content.cover.open}
                         onMoveArticle={(article, direction) => void moveArticle(article.id, direction)}
-                        onRemoveArticle={(issue, article) => content.articleRemove.request(article)}
-                        onRemoveIssue={content.issueRemove.request}
-                        onPublishDraft={(issue) => void publishDraft(issue.id)}
-                        onPublish={publishConfirm.request}
+                        onRemoveArticle={(news, article) => content.articleRemove.request(article)}
+                        onRemoveNews={content.newsRemove.request}
+                        onUploadNews={(news) => void publishDraft(news.id)}
                         onOpenBackend={() => void openBackend()}
                     />
-                    {query.hasMore ? <LoadMoreSentinel sentinelRef={issueSentinelRef} isLoading={false} /> : null}
+                    {query.hasMore ? <LoadMoreSentinel sentinelRef={newsSentinelRef} isLoading={false} /> : null}
                     {/* 哨兵负责滚动续载，按钮留作手动兜底 */}
                     {query.hasMore ? (
                         <LoadMoreButton
@@ -247,24 +243,23 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                 </AppContent>
                 <WechatPostFooter
                     account={account}
-                    isBusy={isIssueMutating}
+                    isBusy={isNewsMutating}
                     isAccountBusy={isAccountMutating}
                     onOpenAccountSettings={accountDialogs.edit.open}
                     onOpenCredentials={accountDialogs.credentials.open}
                     onTestAccount={() => void testAccount(accountId)}
                     onShowQrcode={() => setQrcodeAccount(account)}
                     onOpenAccountRemove={accountDialogs.remove.open}
-                    onCreateIssue={handleCreateIssue}
+                    onCreateNews={handleCreateNews}
                 />
             </AppPage>
 
             <WechatPostDialogs
                 content={content}
                 accountDialogs={accountDialogs}
-                publish={publishConfirm}
                 account={account}
                 defaultAuthor={defaultArticleAuthor}
-                isBusy={isIssueMutating}
+                isBusy={isNewsMutating}
                 isAccountBusy={isAccountMutating}
                 coverUriOf={coverUriOf}
                 onReadCoverSource={readCoverSource}

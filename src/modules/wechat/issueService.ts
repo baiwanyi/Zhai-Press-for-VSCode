@@ -1,15 +1,15 @@
-/**
- * 推送批次服务：批次与文章的增删改查、从笔记/作品文档导入，是公众号批次侧的唯一编排层。
+﻿/**
+ * 本地图文服务：图文与文章的增删改查、从笔记/作品文档导入，是公众号图文侧的唯一编排层。
  * 复用约定：落库走 db/issueRepository，正文与图片文件读写走 ./issueDocument，源文档的标题与字数解析复用
  * common/db/fileMeta 的 parseTitle / countWords / contentHash，
  * 图片地址定位复用 materialService 的 locateWechatImage，路径构造与校验复用 common/storagePath 与 config。
- * 关键约束：批次最多 8 篇、正文最多 2 万字（平台上限），超出直接拒绝并给出可执行提示；
- * 新建与导入都先把正文写进批次目录（wechat/{appid}/post/{时间戳}/）再落库，发布只读文件，库内 body 只是镜像；
+ * 关键约束：图文最多 8 篇、正文最多 2 万字（平台上限），超出直接拒绝并给出可执行提示；
+ * 新建与导入都先把正文写进图文目录（wechat/{appid}/post/{时间戳}/）再落库，发布只读文件，库内 body 只是镜像；
  * 文章文件与笔记同构——标题由正文首个一级标题承载、文件名跟随标题，库内 title 与 file_path 随之同步；
  * 导入不接收前端传入的路径——源文件由宿主弹出选择器、回查索引库后再读盘，从源头排除任意文件读取；
- * 导入时把正文引用的本地图片复制到批次 images/ 并把引用改写成相对批次文件的写法，使副本自包含；
- * 封面由前端裁好后以 data URI 回传，宿主只负责写入批次 images/ 并回写 cover_path；
- * 任何增删文章的操作都要同步批次 article_count 与 updated_at，否则列表显示与实际不一致。
+ * 导入时把正文引用的本地图片复制到图文 images/ 并把引用改写成相对图文文件的写法，使副本自包含；
+ * 封面由前端裁好后以 data URI 回传，宿主只负责写入图文 images/ 并回写 cover_path；
+ * 任何增删文章的操作都要同步图文 article_count 与 updated_at，否则列表显示与实际不一致。
  */
 import { randomUUID } from 'node:crypto'
 import * as path from 'node:path'
@@ -26,8 +26,8 @@ import {
     readWechatArticleTitle,
     WECHAT_ARTICLE_BODY_MAX,
     WECHAT_COVER_IMAGE_MAX_BYTES,
-    WECHAT_ISSUE_ARTICLE_LIMIT,
-    WECHAT_ISSUE_TITLE_MAX,
+    WECHAT_NEWS_ARTICLE_LIMIT,
+    WECHAT_NEWS_TITLE_MAX,
     type WechatArticleCoverRequest,
     type WechatArticleCreateRequest,
     type WechatArticleCreateResult,
@@ -45,15 +45,15 @@ import {
     type WechatCoverPickResult,
     type WechatCoverSourceRequest,
     type WechatCoverSourceResult,
-    type WechatIssueCreateRequest,
-    type WechatIssueCreateResult,
-    type WechatIssueDetailResult,
-    type WechatIssueRemoveResult,
-    type WechatIssuesMergeRequest,
-    type WechatIssuesMergeResult,
-    type WechatIssuesRemoveBatchResult,
-    type WechatIssueStatus,
-    type WechatIssueSummary,
+    type WechatNewsCreateRequest,
+    type WechatNewsCreateResult,
+    type WechatNewsDetailResult,
+    type WechatNewsRemoveResult,
+    type WechatNewsMergeRequest,
+    type WechatNewsMergeResult,
+    type WechatNewsRemoveBatchResult,
+    type WechatNewsStatus,
+    type WechatNewsSummary,
 } from '@shared/types/wechat'
 import { isZhaiPath, readZhaiRelativePath } from '@shared/utils/zhaiPath'
 import { findWechatAccount } from './db/accountRepository'
@@ -124,21 +124,27 @@ const COVER_DATA_URL_PATTERN = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/
 /** 正文图片语法：与 mediaReferenceService 的识别口径一致，改写时保留 alt 与 title */
 const BODY_IMAGE_PATTERN = /!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(\s+(?:"[^"]*"|'[^']*'))?\s*\)/gu
 
-/** 批次图片同名时的追加序号上限：超过说明目录已被塞满，交由用户整理 */
+/** 图文内图片同名时的追加序号上限：超过说明目录已被塞满，交由用户整理 */
 const IMAGE_NAME_SUFFIX_LIMIT = 100
 
-/** 批次标题缺省前缀：新建时拼上日期，用户随后可改 */
-const DEFAULT_ISSUE_TITLE_PREFIX = '未命名批次'
+/** 图文标题缺省前缀：新建时拼上日期，用户随后可改 */
+const DEFAULT_ISSUE_TITLE_PREFIX = '未命名图文'
 
-/** 收窄库内状态：脏数据按草稿处理，避免前端拿到未知状态 */
-function readIssueStatus(value: string): WechatIssueStatus {
+/**
+ * 收窄库内状态：脏数据按草稿处理，避免前端拿到未知状态。
+ * 关键约束：ready / scheduled / pushing / published 是收窄前的旧值，都表示内容已进素材库，
+ * 迁移之外再兜一层，避免旧库被外部工具改回旧值时界面拿不到合法状态。
+ */
+function readIssueStatus(value: string): WechatNewsStatus {
     switch (value) {
+        case 'uploaded':
+        case 'failed':
+            return value
         case 'ready':
         case 'scheduled':
         case 'pushing':
         case 'published':
-        case 'failed':
-            return value
+            return 'uploaded'
         default:
             return 'draft'
     }
@@ -149,7 +155,7 @@ function readArticleSourceKind(value: string): 'manual' | 'note' | 'press' {
     return value === 'note' || value === 'press' ? value : 'manual'
 }
 
-/** 行 → 文章摘要：列表不返回正文，只带字数、来源与批次内文件路径 */
+/** 行 → 文章摘要：列表不返回正文，只带字数、来源与图文内文件路径 */
 function toArticleSummary(row: WechatArticleRow): WechatArticleSummary {
     return {
         id: row.id,
@@ -183,7 +189,7 @@ function normalizeImageUrl(raw: string): string {
 
 /**
  * 解析裁剪结果：返回字节与落盘扩展名。
- * 关键约束：格式与体积都在这里拦下，避免把非图片或超大内容写进批次目录。
+ * 关键约束：格式与体积都在这里拦下，避免把非图片或超大内容写进图文目录。
  */
 function parseCoverDataUrl(dataUrl: string): { bytes: Buffer; extension: string } {
     const matched = COVER_DATA_URL_PATTERN.exec(dataUrl.trim())
@@ -201,7 +207,7 @@ function parseCoverDataUrl(dataUrl: string): { bytes: Buffer; extension: string 
     return { bytes, extension: matched[1] === 'image/png' ? '.png' : '.jpg' }
 }
 
-/** 分配批次图片文件名：同名按「主干 2.扩展名」顺延，并把结果登记进已占用集合 */
+/** 分配图文内图片的文件名：同名按「主干 2.扩展名」顺延，并把结果登记进已占用集合 */
 function allocateImageName(fileName: string, taken: Set<string>): string {
     if (!taken.has(fileName.toLowerCase())) {
         taken.add(fileName.toLowerCase())
@@ -217,7 +223,7 @@ function allocateImageName(fileName: string, taken: Set<string>): string {
             return candidate
         }
     }
-    throw new Error(`批次图片过多（${fileName}），请先整理批次目录后再导入`)
+    throw new Error(`图文内图片过多（${fileName}），请先整理图文目录后再导入`)
 }
 
 /** 改写图片语法里的地址部分：从末尾的 `](` 之后定位，避免命中 alt 里的同名字符串 */
@@ -233,8 +239,8 @@ function replaceImageUrl(syntax: string, raw: string, next: string): string {
 export class WechatIssueService {
     public constructor(private readonly deps: WechatIssueServiceDeps) {}
 
-    /** 列出某账号的批次：文章摘要一次取全后按批次分组，避免逐批次查询 */
-    public list(accountId: string): WechatIssueSummary[] {
+    /** 列出某账号的图文：文章摘要一次取全后按图文分组，避免逐图文查询 */
+    public list(accountId: string): WechatNewsSummary[] {
         this.requireAccount(accountId)
         const issues = listWechatIssues(this.deps.db, accountId)
         const articles = listWechatArticlesByIssues(
@@ -251,11 +257,11 @@ export class WechatIssueService {
     }
 
     /**
-     * 新建空批次：标题缺省为「未命名批次 · 月-日」，同时按当前时分建好批次目录。
-     * 关键约束：目录先落盘再写库，建目录失败时不会留下一个「有批次但没有目录」的空壳；
-     * 账号还没有 AppID（只填了账号设置、没配密钥）时拒绝建批次——目录名就是 AppID，缺了无法定位。
+     * 新建空图文：标题缺省为「未命名图文 · 月-日」，同时按当前时分建好图文目录。
+     * 关键约束：目录先落盘再写库，建目录失败时不会留下一个「有图文但没有目录」的空壳；
+     * 账号还没有 AppID（只填了账号设置、没配密钥）时拒绝建图文——目录名就是 AppID，缺了无法定位。
      */
-    public async create(request: WechatIssueCreateRequest): Promise<WechatIssueCreateResult> {
+    public async create(request: WechatNewsCreateRequest): Promise<WechatNewsCreateResult> {
         const account = this.requireAccount(request.accountId)
         if (account.app_id.length === 0) {
             throw new Error('该账号还没有 AppID，请先在账号页的「密钥设置」里填写 AppID 与 AppSecret')
@@ -268,41 +274,41 @@ export class WechatIssueService {
         insertWechatIssue(this.deps.db, {
             id,
             accountId: request.accountId,
-            title: title.slice(0, WECHAT_ISSUE_TITLE_MAX),
+            title: title.slice(0, WECHAT_NEWS_TITLE_MAX),
             status: 'draft',
             createdAt: now.toISOString(),
             dirPath,
         })
         const row = findWechatIssue(this.deps.db, id)
         if (row === null) {
-            throw new Error('批次创建后未能读取，请重试')
+            throw new Error('图文创建后未能读取，请重试')
         }
-        return { issue: this.toIssueSummary(row, []) }
+        return { news: this.toIssueSummary(row, []) }
     }
 
     /**
-     * 批次详情：编辑弹窗据此回填正文。
-     * 关键约束：正文以批次文件为准——用户可能在编辑器里直接改过 md，
+     * 图文详情：编辑弹窗据此回填正文。
+     * 关键约束：正文以图文文件为准——用户可能在编辑器里直接改过 md，
      * 若回填库内镜像，弹窗保存就会把文件改动覆盖掉；文件读不到时才退回镜像。
      */
-    public async detail(id: string): Promise<WechatIssueDetailResult> {
+    public async detail(id: string): Promise<WechatNewsDetailResult> {
         const issue = this.requireIssue(id)
         const rows = listWechatArticles(this.deps.db, id)
         const articles = await Promise.all(rows.map((row) => this.toArticleDetailFromFile(row)))
         return {
-            issue: this.toIssueSummary(issue, rows.map(toArticleSummary)),
+            news: this.toIssueSummary(issue, rows.map(toArticleSummary)),
             articles,
         }
     }
 
     /**
-     * 读取发布用标题与正文：只认批次目录里的 Markdown 文件，标题取正文首个一级标题。
+     * 读取发布用标题与正文：只认图文目录里的 Markdown 文件，标题取正文首个一级标题。
      * 关键约束：没有文件路径的旧文章必须先在编辑器里保存一次，否则会发出与文件不一致的内容；
      * 文件标题与库内不一致时以文件为准并回写库，保证列表展示与发布结果同源。
      */
     public async readArticleContent(article: WechatArticleRow): Promise<{ title: string; body: string }> {
         if (article.file_path === null || article.file_path.length === 0) {
-            throw new Error(`《${article.title}》还没有批次正文文件，请打开文章保存一次后再发布`)
+            throw new Error(`《${article.title}》还没有图文正文文件，请打开文章保存一次后再发布`)
         }
         const doc = await readWechatArticleForPublish(resolveStorageRoot(), article.file_path, article.title)
         if (doc.title !== article.title) {
@@ -312,10 +318,10 @@ export class WechatIssueService {
     }
 
     /**
-     * 删除批次：连同文章与批次目录一并删除，不可撤销。
-     * 关键约束：先删库再删目录——目录删不掉只留一份残留文件，不至于出现「目录没了但批次还在」。
+     * 删除图文：连同文章与图文目录一并删除，不可撤销。
+     * 关键约束：先删库再删目录——目录删不掉只留一份残留文件，不至于出现「目录没了但图文还在」。
      */
-    public async remove(id: string): Promise<WechatIssueRemoveResult> {
+    public async remove(id: string): Promise<WechatNewsRemoveResult> {
         const issue = this.requireIssue(id)
         deleteWechatIssue(this.deps.db, id)
         await this.removeIssueDirectory(issue)
@@ -323,17 +329,17 @@ export class WechatIssueService {
     }
 
     /**
-     * 批量删除批次：只允许草稿与推送失败两条状态。
+     * 批量删除图文：只允许草稿与上传失败两条状态。
      * 关键约束：先整体校验再删——部分成功会让用户不知道哪几个没删掉；
-     * 已推送的必须去平台后台删（本地删了平台还在，反而更难核对），推送中的同理拒绝。
+     * 已上传素材库的必须去平台素材库删（本地删了平台还在，反而更难核对）。
      */
-    public async removeMany(ids: string[]): Promise<WechatIssuesRemoveBatchResult> {
+    public async removeMany(ids: string[]): Promise<WechatNewsRemoveBatchResult> {
         const blocked: string[] = []
         const removable: WechatIssueRow[] = []
         for (const id of ids) {
             const row = findWechatIssue(this.deps.db, id)
             if (row === null) {
-                blocked.push('已被删除的批次')
+                blocked.push('已被删除的图文')
                 continue
             }
             if (row.status !== 'draft' && row.status !== 'failed') {
@@ -343,9 +349,9 @@ export class WechatIssueService {
             removable.push(row)
         }
         if (blocked.length > 0) {
-            throw new Error(`只能删除草稿或推送失败的批次，以下批次不可删除：${blocked.join('、')}`)
+            throw new Error(`只能删除草稿或上传失败的图文，以下图文不可删除：${blocked.join('、')}`)
         }
-        // 单个 deleteWechatIssue 内部已按批次开事务（同事务删掉文章），这里逐条调用即可
+        // 单个 deleteWechatIssue 内部已按图文开事务（同事务删掉文章），这里逐条调用即可
         for (const row of removable) {
             deleteWechatIssue(this.deps.db, row.id)
             await this.removeIssueDirectory(row)
@@ -354,24 +360,24 @@ export class WechatIssueService {
     }
 
     /**
-     * 合并批次：把源批次的文章并入目标批次，随后删除空掉的源批次。
-     * 关键约束：只允许合并草稿——已生成草稿的批次内容已进平台草稿箱，再往里加文章会让本地与平台不一致；
-     * 先整体校验（存在、状态、篇数上限）再在一个事务里搬文章并删源批次，避免「搬了一半」；
-     * 顺序号接在目标批次末尾：微信侧 articles 顺序就是推送顺序，直接沿用源批次原序号会打乱目标顺序。
+     * 合并图文：把源图文的文章并入目标图文，随后删除空掉的源图文。
+     * 关键约束：只允许合并草稿——已上传素材库的内容已经进了平台草稿箱，再往里加文章会让本地与平台不一致；
+     * 先整体校验（存在、状态、篇数上限）再在一个事务里搬文章并删源图文，避免「搬了一半」；
+     * 顺序号接在目标图文末尾：素材库侧 articles 顺序就是排列顺序，直接沿用源图文原序号会打乱目标顺序。
      */
-    public async merge(request: WechatIssuesMergeRequest): Promise<WechatIssuesMergeResult> {
+    public async merge(request: WechatNewsMergeRequest): Promise<WechatNewsMergeResult> {
         const target = findWechatIssue(this.deps.db, request.targetId)
         if (target === null) {
-            throw new Error('目标批次不存在，可能已被删除')
+            throw new Error('目标图文不存在，可能已被删除')
         }
         if (target.status !== 'draft') {
-            throw new Error('只能并入草稿状态的批次：草稿已就绪的批次内容已经进了平台草稿箱')
+            throw new Error('只能并入草稿状态的图文：已上传素材库的图文内容已经进了平台草稿箱')
         }
 
         const sources = request.ids.map((id) => {
             const row = findWechatIssue(this.deps.db, id)
             if (row === null) {
-                throw new Error('部分批次已被删除，请刷新后重试')
+                throw new Error('部分图文已被删除，请刷新后重试')
             }
             if (row.status !== 'draft') {
                 throw new Error(`《${row.title}》不是草稿状态，不能合并`)
@@ -382,18 +388,18 @@ export class WechatIssueService {
         const targetCount = listWechatArticles(this.deps.db, target.id).length
         const movedCount = sources.reduce((sum, row) => sum + listWechatArticles(this.deps.db, row.id).length, 0)
         if (movedCount === 0) {
-            throw new Error('所选批次里没有文章，无需合并')
+            throw new Error('所选图文里没有文章，无需合并')
         }
-        if (targetCount + movedCount > WECHAT_ISSUE_ARTICLE_LIMIT) {
+        if (targetCount + movedCount > WECHAT_NEWS_ARTICLE_LIMIT) {
             throw new Error(
-                `合并后共 ${String(targetCount + movedCount)} 篇，超过单次群发 ${String(WECHAT_ISSUE_ARTICLE_LIMIT)} 篇上限`,
+                `合并后共 ${String(targetCount + movedCount)} 篇，超过单次群发 ${String(WECHAT_NEWS_ARTICLE_LIMIT)} 篇上限`,
             )
         }
 
         /**
-         * 文件先搬到目标批次目录、再搬库、最后删源文件：
-         * 事务失败时源批次与源文件都还在，目标目录最多留一份没人引用的副本。
-         * 正文引用的图片随文章一起搬：源批次目录随后会被删除，相对引用必须重新落到目标批次 images/。
+         * 文件先搬到目标图文目录、再搬库、最后删源文件：
+         * 事务失败时源图文与源文件都还在，目标目录最多留一份没人引用的副本。
+         * 正文引用的图片随文章一起搬：源图文目录随后会被删除，相对引用必须重新落到目标图文 images/。
          */
         const root = resolveStorageRoot()
         const targetDir = await this.ensureIssueDirectory(target)
@@ -442,12 +448,12 @@ export class WechatIssueService {
         }
 
         const detail = await this.detail(target.id)
-        return { issue: detail.issue, movedCount }
+        return { news: detail.news, movedCount }
     }
 
     /**
      * 手写文章：正文可为空（先占位再补写）。
-     * 关键约束：先按标题在批次目录建好 md 文件，再落库；文件写不进去就不留一条「没有正文文件」的记录。
+     * 关键约束：先按标题在图文目录建好 md 文件，再落库；文件写不进去就不留一条「没有正文文件」的记录。
      */
     public async createArticle(request: WechatArticleCreateRequest): Promise<WechatArticleCreateResult> {
         const issue = this.requireIssue(request.issueId)
@@ -508,7 +514,7 @@ export class WechatIssueService {
 
     /**
      * 更新文章：来源不变，只改可编辑字段。
-     * 关键约束：新内容先写进批次文件再改库——写盘失败时库里仍是上一次能发布的内容；
+     * 关键约束：新内容先写进图文文件再改库——写盘失败时库里仍是上一次能发布的内容；
      * 旧文章（没有文件路径）在首次保存时补建文件，文件名沿用当前标题。
      */
     public async updateArticle(request: WechatArticleUpdateRequest): Promise<WechatArticleUpdateResult> {
@@ -547,7 +553,7 @@ export class WechatIssueService {
 
     /**
      * 只改元信息：标题、作者、摘要、封面与留言开关（工作流面板的文章设置）。
-     * 关键约束：正文以批次文件为准，改标题时把文件里的正文原样保留并重写一级标题，
+     * 关键约束：正文以图文文件为准，改标题时把文件里的正文原样保留并重写一级标题，
      * 随后让文件名跟随标题；用库内镜像写回会覆盖用户在编辑器里的改动，文件缺失时先按镜像补建；
      * title 缺省表示不改标题，沿用库内值——仪表盘的文章设置只改作者/摘要/留言，
      * 回传列表快照里的旧标题会在并行编辑后把新标题与文件名改回去。
@@ -589,20 +595,17 @@ export class WechatIssueService {
     }
 
     /**
-     * 调整文章顺序：顺序号即推送顺序，上移/下移只与相邻一篇交换。
-     * 关键约束：已推送或推送中的批次拒绝调序（内容已固定）；首项上移、末项下移也拒绝，
-     * 前端虽已置灰，宿主仍需自校验，避免绕过界面直接调用时写出重复序号。
+     * 调整文章顺序：顺序号即素材库图文里的排列顺序，上移/下移只与相邻一篇交换。
+     * 关键约束：已上传素材库的图文仍可调序，但改动只落在本地，需重新上传才会同步到素材库；
+     * 首项上移、末项下移拒绝，前端虽已置灰，宿主仍需自校验，避免绕过界面直接调用时写出重复序号。
      */
     public moveArticle(request: WechatArticleMoveRequest): WechatArticleMoveResult {
         const article = this.requireArticle(request.id)
         const issue = this.requireIssue(article.issue_id)
-        if (issue.status === 'published' || issue.status === 'pushing') {
-            throw new Error('已推送或推送中的批次不能再调整文章顺序')
-        }
         const articles = listWechatArticles(this.deps.db, issue.id)
         const index = articles.findIndex((item) => item.id === article.id)
         if (index < 0) {
-            throw new Error('文章已不在该批次，请刷新后重试')
+            throw new Error('文章已不在该图文，请刷新后重试')
         }
         const target = request.direction === 'up' ? index - 1 : index + 1
         if (target < 0) {
@@ -621,7 +624,7 @@ export class WechatIssueService {
     }
 
     /**
-     * 删除文章：先删批次文件再删库，文件删不掉时不改库，避免留下无主正文。
+     * 删除文章：先删图文文件再删库，文件删不掉时不改库，避免留下无主正文。
      * 关键约束：删除后重排剩余序号（1..n），因此删掉第一篇时原第二篇顺延顶上主图位。
      */
     public async removeArticle(id: string): Promise<WechatArticleRemoveResult> {
@@ -697,7 +700,7 @@ export class WechatIssueService {
 
     /**
      * 保存裁剪后的封面：前端已按封面比例合成 jpeg/png 的 data URI，宿主只负责落盘与回写。
-     * 关键约束：文件名固定为批次目录 images/cover-{文章 id}.jpg，同一篇重复裁剪直接覆盖，
+     * 关键约束：文件名固定为图文目录 images/cover-{文章 id}.jpg，同一篇重复裁剪直接覆盖，
      * 不会堆积孤儿图片；先写文件再改库，写盘失败时列表仍指向上一张可用封面。
      */
     public async saveArticleCover(request: WechatArticleCoverRequest): Promise<WechatArticleUpdateResult> {
@@ -729,7 +732,7 @@ export class WechatIssueService {
             canSelectMany: false,
             defaultUri: buildStorageUri(root, [moduleDir]),
             filters: { Markdown: ['md'] },
-            openLabel: '导入到批次',
+            openLabel: '导入到图文',
             title: request.sourceKind === 'note' ? '选择要导入的笔记' : '选择要导入的作品文档',
         })
         const [uri] = picked ?? []
@@ -755,10 +758,10 @@ export class WechatIssueService {
         this.assertBodyLength(normalizedBody)
 
         /**
-         * 复制而不是引用源文档：批次目录里的副本才是可改写的发布稿，
+         * 复制而不是引用源文档：图文目录里的副本才是可改写的发布稿，
          * 之后在弹窗里的二次编辑只影响副本，源笔记/作品保持原样。
-         * 正文引用的本地图片同样复制进批次 images/，并把引用改成相对批次文件的写法，
-         * 让副本自包含——源笔记被移动或删除后，批次里的图片仍然可以发布。
+         * 正文引用的本地图片同样复制进图文 images/，并把引用改成相对图文文件的写法，
+         * 让副本自包含——源笔记被移动或删除后，图文里的图片仍然可以发布。
          */
         const bodyWithImages = await this.copyBodyImages(issue, relativePath, normalizedBody)
         this.assertBodyLength(bodyWithImages)
@@ -780,7 +783,7 @@ export class WechatIssueService {
     }
 
     /**
-     * 复制正文图片：把本地图片来源落到批次 images/ 下，返回改写后的正文。
+     * 复制正文图片：把本地图片来源落到图文 images/ 下，返回改写后的正文。
      * 关键约束：外链与 data URI 原样保留（无法也不必落地）；源图不在存储根内或读取失败时保留原写法并记日志，
      * 单张图失败不阻断导入；同一地址在一篇里只处理一次，重复引用共用同一份副本。
      */
@@ -826,7 +829,7 @@ export class WechatIssueService {
         return `${result}${body.slice(cursor)}`
     }
 
-    /** 复制单张正文图片：返回新的引用写法（相对批次文件），无法复制时返回 null 交由调用方保留原样 */
+    /** 复制单张正文图片：返回新的引用写法（相对图文文件），无法复制时返回 null 交由调用方保留原样 */
     private async copyBodyImage(
         root: vscode.Uri,
         sourceDocPath: string,
@@ -872,7 +875,7 @@ export class WechatIssueService {
         return location.kind === 'local' ? location.filePath : null
     }
 
-    /** 插入文章并同步批次计数，返回新文章 id */
+    /** 插入文章并同步图文计数，返回新文章 id */
     private insertArticle(input: {
         issueId: string
         title: string
@@ -905,8 +908,8 @@ export class WechatIssueService {
         return id
     }
 
-    /** 行 → 批次摘要：文章数取实际条数，冗余列仅作校验外的兜底 */
-    private toIssueSummary(issue: WechatIssueRow, articles: WechatArticleSummary[]): WechatIssueSummary {
+    /** 行 → 图文摘要：文章数取实际条数，冗余列仅作校验外的兜底 */
+    private toIssueSummary(issue: WechatIssueRow, articles: WechatArticleSummary[]): WechatNewsSummary {
         return {
             id: issue.id,
             accountId: issue.account_id,
@@ -923,7 +926,7 @@ export class WechatIssueService {
         }
     }
 
-    /** 校验账号存在：批次挂在账号下，账号被删后不能再建批次 */
+    /** 校验账号存在：图文挂在账号下，账号被删后不能再建图文 */
     private requireAccount(accountId: string): WechatAccountRow {
         const row = findWechatAccount(this.deps.db, accountId)
         if (row === null) {
@@ -932,11 +935,11 @@ export class WechatIssueService {
         return row
     }
 
-    /** 取批次行，不存在即抛错 */
+    /** 取图文行，不存在即抛错 */
     private requireIssue(id: string): WechatIssueRow {
         const row = findWechatIssue(this.deps.db, id)
         if (row === null) {
-            throw new Error('推送批次不存在，可能已被删除')
+            throw new Error('推送图文不存在，可能已被删除')
         }
         return row
     }
@@ -955,7 +958,7 @@ export class WechatIssueService {
         return toArticleDetail(this.requireArticle(id))
     }
 
-    /** 行 → 详情：有批次文件时用文件正文覆盖镜像，文件缺失或不可读时沿用镜像 */
+    /** 行 → 详情：有图文文件时用文件正文覆盖镜像，文件缺失或不可读时沿用镜像 */
     private async toArticleDetailFromFile(row: WechatArticleRow): Promise<WechatArticleDetail> {
         const detail = toArticleDetail(row)
         if (row.file_path === null || row.file_path.length === 0) {
@@ -965,10 +968,10 @@ export class WechatIssueService {
         return doc === null ? detail : { ...detail, body: doc.body }
     }
 
-    /** 校验批次容量：平台一次群发最多 8 篇 */
+    /** 校验图文容量：平台一次群发最多 8 篇 */
     private assertArticleCapacity(issueId: string): void {
-        if (readWechatArticleCount(this.deps.db, issueId) >= WECHAT_ISSUE_ARTICLE_LIMIT) {
-            throw new Error(`一次推送最多 ${String(WECHAT_ISSUE_ARTICLE_LIMIT)} 篇，请先移除一篇再添加`)
+        if (readWechatArticleCount(this.deps.db, issueId) >= WECHAT_NEWS_ARTICLE_LIMIT) {
+            throw new Error(`一次推送最多 ${String(WECHAT_NEWS_ARTICLE_LIMIT)} 篇，请先移除一篇再添加`)
         }
     }
 
@@ -997,8 +1000,8 @@ export class WechatIssueService {
     }
 
     /**
-     * 取批次目录：旧批次（建库时还没有目录）按创建时间补建并回写，
-     * 保证同一批次的所有正文文件始终落在同一个目录里。
+     * 取图文目录：旧图文（建库时还没有目录）按创建时间补建并回写，
+     * 保证同一图文的所有正文文件始终落在同一个目录里。
      */
     private async ensureIssueDirectory(issue: WechatIssueRow): Promise<string> {
         if (issue.dir_path !== null && issue.dir_path.length > 0) {
@@ -1077,7 +1080,7 @@ export class WechatIssueService {
         return targetPath
     }
 
-    /** 删除批次目录：库已删，目录删不掉只记日志，不影响后续操作 */
+    /** 删除图文目录：库已删，目录删不掉只记日志，不影响后续操作 */
     private async removeIssueDirectory(issue: WechatIssueRow): Promise<void> {
         if (issue.dir_path === null || issue.dir_path.length === 0) {
             return

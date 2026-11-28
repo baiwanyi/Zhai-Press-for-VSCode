@@ -79,7 +79,7 @@ const WECHAT_POST_PATH_PATTERN = /^wechat\/([^/]+)\/post\//
 
 /**
  * 从文档路径解析公众号 AppID：只认 wechat/{appid}/post/ 下的文档，其余返回 null。
- * 关键约束：AppID 是账号在存储根目录里的唯一标识，仪表盘据此把当前文档跟到对应账号的批次列表；
+ * 关键约束：AppID 是账号在存储根目录里的唯一标识，仪表盘据此把当前文档跟到对应账号的图文列表；
  * 只做字符串解析，不校验账号是否存在，找不到账号的判定交给调用方。
  */
 export function readWechatAppId(activePath: string | null): string | null {
@@ -92,7 +92,7 @@ export function readWechatAppId(activePath: string | null): string | null {
 
 /**
  * 页内路由：概览首页、回收站、作品列表、作品详情（携带相对存储根的 dirPath）、
- * 公众号账号列表与某账号下的推送批次列表。
+ * 公众号账号列表与某账号下的图文列表。
  */
 export type DashboardRoute =
     | { name: 'home' }
@@ -133,7 +133,7 @@ export function createWechatRoute(): DashboardRoute {
     return { name: 'wechat' }
 }
 
-/** 公众号推送批次列表页路由 */
+/** 公众号图文列表页路由 */
 export function createWechatAccountRoute(accountId: string): DashboardRoute {
     return { name: 'wechatAccount', accountId }
 }
