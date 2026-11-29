@@ -9,6 +9,8 @@
 import { Plus } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { WechatAccountSummary } from '@shared/types/wechat'
+import { request } from '@shared/utils/bridge'
+import { toastError } from '@shared/utils/error'
 import { AlertDialog } from '@webview/components/AlertDialog'
 import { AppContent, AppDescription, AppFooter, AppHeader, AppPage, AppTitle } from '@webview/components/AppPage'
 import { Button } from '@webview/components/Button'
@@ -68,10 +70,13 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
         accountDialog.open()
     }, [accountDialog])
 
-    const openEdit = useCallback((account: WechatAccountSummary): void => {
-        setDialogAccount(account)
-        accountDialog.open()
-    }, [accountDialog])
+    const openEdit = useCallback(
+        (account: WechatAccountSummary): void => {
+            setDialogAccount(account)
+            accountDialog.open()
+        },
+        [accountDialog],
+    )
 
     /** 提交成功后关闭弹窗；失败保持打开，让用户就地修正输入 */
     const handleSubmit = useCallback(
@@ -89,10 +94,13 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
     )
 
     /** 打开密钥设置：换 key 重挂载，AppID 回填当前值、AppSecret 每次都从空开始 */
-    const openCredentials = useCallback((account: WechatAccountSummary): void => {
-        setSecretTarget(account)
-        secretDialog.open()
-    }, [secretDialog])
+    const openCredentials = useCallback(
+        (account: WechatAccountSummary): void => {
+            setSecretTarget(account)
+            secretDialog.open()
+        },
+        [secretDialog],
+    )
 
     /** 保存凭据：成功后关闭弹窗，失败保留让用户就地修正 */
     const handleCredentialsSubmit = useCallback(
@@ -123,6 +131,11 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
         void reload()
     }, [reload])
 
+    /** 打开公众号后台：固定页标识交给宿主在内置浏览器打开，失败只提示、不影响列表 */
+    const handleOpenBackend = useCallback((): void => {
+        void request('host/openExternal', 'wechatMp').catch(toastError)
+    }, [])
+
     return (
         <>
             <AppPage>
@@ -145,6 +158,7 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
                         onEditCredentials={openCredentials}
                         onTest={(id) => void testAccount(id)}
                         onShowQrcode={setQrcodeTarget}
+                        onOpenBackend={handleOpenBackend}
                         onRemove={setPendingRemove}
                         onRetry={handleRetry}
                     />

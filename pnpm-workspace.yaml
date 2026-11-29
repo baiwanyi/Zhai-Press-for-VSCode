@@ -10,3 +10,5 @@ allowBuilds:
     # keytar 是已弃用的原生模块（Node 26 下无法编译），且仅用于 vsce 登录态存储，禁用不影响 package
     keytar: false
     unrs-resolver: true
+minimumReleaseAgeExclude:
+  - lucide-react@1.84.0

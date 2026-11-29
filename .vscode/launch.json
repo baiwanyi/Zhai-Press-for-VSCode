@@ -9,7 +9,7 @@
             "name": "运行扩展",
             "type": "extensionHost",
             "request": "launch",
-            "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+            "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--folder-uri=${workspaceFolder}"],
             "outFiles": ["${workspaceFolder}/dist/**/*.js"],
             "preLaunchTask": "compile",
             "sourceMaps": true,
@@ -20,7 +20,7 @@
             "name": "运行扩展（跳过编译）",
             "type": "extensionHost",
             "request": "launch",
-            "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+            "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--folder-uri=${workspaceFolder}"],
             "outFiles": ["${workspaceFolder}/dist/**/*.js"],
             "sourceMaps": true,
             "skipFiles": ["<node_internals>/**"]

@@ -237,9 +237,11 @@ export function resolvePromptRoot(): vscode.Uri {
 
 /**
  * 解析索引缓存目录 URI：取全局存储目录的兄弟目录，使文件夹名固定为 zhai.vscode。
+ * 复用 normalizeRootPath 统一盘符口径——正斜杠写法在跨平台 path.join 或某些宿主下会产出无前导斜杠的相对 Uri，
+ * 被 workspace.fs 以「无法解析具有相对文件路径的文件系统提供程序」拒绝；盘符小写同时满足 webview 资源白名单比对。
  * 关键约束：不直接使用传入的 globalStorageUri 本身（其名由 publisher.name 决定，改扩展标识会连带迁移旧目录），
  * 目录位于文档存储根之外，删除后索引由自检自愈重建，不影响用户的 Markdown 资料。
  */
 export function resolveCacheRoot(globalStorageUri: vscode.Uri): vscode.Uri {
-    return vscode.Uri.file(path.join(globalStorageUri.fsPath, '..', CACHE_DIR_NAME))
+    return vscode.Uri.file(normalizeRootPath(path.join(globalStorageUri.fsPath, '..', CACHE_DIR_NAME)))
 }

@@ -36,6 +36,8 @@ interface WechatAccountItemProps {
     onTest: (id: string) => void
     /** 打开关注二维码：弹窗由列表页持有 */
     onShowQrcode: (account: WechatAccountSummary) => void
+    /** 打开公众号后台：由行内账号菜单触发 */
+    onOpenBackend: () => void
     onRemove: (account: WechatAccountSummary) => void
 }
 
@@ -48,6 +50,7 @@ export function WechatAccountItem({
     onEditCredentials,
     onTest,
     onShowQrcode,
+    onOpenBackend,
     onRemove,
 }: WechatAccountItemProps): JSX.Element {
     const isAbnormal = account.status !== 'connected'
@@ -114,6 +117,7 @@ export function WechatAccountItem({
                     shouldStopPropagation
                     onTest={() => onTest(account.id)}
                     onShowQrcode={() => onShowQrcode(account)}
+                    onOpenBackend={onOpenBackend}
                     onEdit={() => onEdit(account)}
                     onEditCredentials={() => onEditCredentials(account)}
                     onRemove={() => onRemove(account)}

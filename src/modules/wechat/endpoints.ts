@@ -60,10 +60,12 @@ export const INTERFACE_SUMMARY_HOUR_ENDPOINT = `${WECHAT_API_ORIGIN}/datacube/ge
 /** 素材端点 */
 export const MATERIAL_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/material/add_material`
 export const MATERIAL_DELETE_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/material/del_material`
+export const MATERIAL_GET_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/material/get_material`
 
 /** 草稿与发布端点 */
 export const DRAFT_ADD_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/draft/add`
 export const DRAFT_UPDATE_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/draft/update`
+export const DRAFT_BATCHGET_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/draft/batchget`
 export const FREEPUBLISH_SUBMIT_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/freepublish/submit`
 export const FREEPUBLISH_GET_ENDPOINT = `${WECHAT_API_ORIGIN}/cgi-bin/freepublish/get`
 

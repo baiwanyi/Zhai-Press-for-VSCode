@@ -100,12 +100,24 @@ export const WECHAT_METHODS = {
     issuesMerge: 'wechat/issues/merge',
     /** 批次批量删除 */
     issuesRemoveBatch: 'wechat/issues/removeBatch',
-    /** 素材：导入 */
-    materialImport: 'wechat/material/import',
     /** 素材：列表 */
     materialList: 'wechat/material/list',
     /** 素材：删除 */
     materialRemove: 'wechat/material/remove',
+    /** 素材：按路径上传图片为永久素材 */
+    materialUpload: 'wechat/material/upload',
+    /** 素材：按本地 id 取图片并内联为 data URI */
+    materialPreview: 'wechat/material/preview',
+    /** 素材：按本地 id 在内置浏览器打开图片地址 */
+    materialOpen: 'wechat/material/open',
+    /** 素材库图文：列表 */
+    materialNewsList: 'wechat/material/news/list',
+    /** 素材库图文：内置浏览器打开 */
+    materialNewsOpen: 'wechat/material/news/open',
+    /** 素材库图文：群发 */
+    materialNewsPublish: 'wechat/material/news/publish',
+    /** 素材库图文：二维码 */
+    materialNewsQrcode: 'wechat/material/news/qrcode',
     /** 菜单：读取 */
     menuGet: 'wechat/menu/get',
     /** 菜单：保存 */

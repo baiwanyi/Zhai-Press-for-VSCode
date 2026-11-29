@@ -255,7 +255,7 @@ export function WorkflowMedia({ context }: WorkflowMediaProps): JSX.Element {
         <>
             <AppPage>
                 <AppHeader>
-                    <AppTitle>媒体</AppTitle>
+                    <AppTitle>生图</AppTitle>
                     <AppAction>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>

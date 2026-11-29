@@ -7,7 +7,7 @@
  * 导入返回 imported: false 表示用户取消选择，静默结束、不弹提示；
  * 封面裁剪分两步：readCoverSource 把选中的图源读成 data URI 供 canvas 使用、
  * saveArticleCover 回传裁剪结果落到图文目录 images/，原图与结果都不落前端仓库；
- * publishDraft 只把本地草稿上传到素材库，群发由素材库发起，本层不主动调用 publish；
+ * publishDraft 只把本地草稿上传到永久素材（素材库），群发由素材库发起，本层不主动调用 publish；
  * 写操作进行中置 isMutating，页面据此禁用入口，避免图文内并发写入导致序号错乱。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -323,9 +323,9 @@ export function useWechatNews(accountId: string): WechatNewsState {
     )
 
     /**
-     * 上传到素材库：把本地草稿渲染成图文写入公众号草稿箱，补传正文图片也在宿主完成，
+     * 上传到永久素材：把本地草稿渲染成图文写入公众号素材库（草稿箱），补传正文图片也在宿主完成，
      * 可能耗时数十秒，故单独放宽超时。
-     * 关键约束：这里只负责上传，群发必须到素材库发起；非阻断提示（外链图片、文件缺失）
+     * 关键约束：这里只负责上传，群发必须到工作流的素材管理里发起；非阻断提示（外链图片、文件缺失）
      * 用 warning 展示，成功结论不受影响。
      */
     const publishDraft = useCallback(
@@ -343,7 +343,7 @@ export function useWechatNews(accountId: string): WechatNewsState {
             if (result === undefined) {
                 return false
             }
-            toast.success('已上传到素材库，可到公众号后台的素材库里群发')
+            toast.success('已上传到永久素材，可到工作流的「素材管理」里群发')
             const [first] = result.warnings
             if (first !== undefined) {
                 const extra = result.warnings.length > 1 ? `（另有 ${String(result.warnings.length - 1)} 项提示）` : ''

@@ -4,7 +4,8 @@
  * 查询类接口平台只提供 GET，这里补一个同口径的 getWechatJson；错误码文案复用 client 的错误表。
  * 关键约束：本层只做「发请求 + 收窄报文」，不写库、不拼装业务提示；
  * 报文里的字段名保持平台原样，转换成本模块类型的工作交给调用方服务，便于对照官方文档排查；
- * 二维码图片下载后内联为 data URI，只放行平台返回的 jpeg/png 并限制体积。
+ * 图片下载后内联为 data URI，只放行平台返回的 jpeg/png 并限制体积；
+ * 素材图只允许微信图床域名，避免宿主被当作任意 URL 下载器。
  */
 import { randomUUID } from 'node:crypto'
 import type { WechatMenuButton } from '@shared/types/wechat'
@@ -18,6 +19,7 @@ import {
 import {
     COMMENT_CLOSE_ENDPOINT,
     COMMENT_DELETE_ENDPOINT,
+    DRAFT_BATCHGET_ENDPOINT,
     COMMENT_LIST_ENDPOINT,
     COMMENT_MARK_ENDPOINT,
     COMMENT_OPEN_ENDPOINT,
@@ -25,6 +27,7 @@ import {
     COMMENT_REPLY_ENDPOINT,
     COMMENT_UNMARK_ENDPOINT,
     MATERIAL_DELETE_ENDPOINT,
+    MATERIAL_GET_ENDPOINT,
     MENU_CREATE_ENDPOINT,
     MENU_DELETE_ENDPOINT,
     MENU_GET_ENDPOINT,
@@ -48,6 +51,12 @@ import {
 
 /** 二维码图片体积上限：平台返回的是小尺寸图，超限按异常处理 */
 const QRCODE_MAX_BYTES = 2 * 1024 * 1024
+
+/** 素材图片体积上限：列表只显示缩略图，超限按异常处理 */
+const MATERIAL_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+
+/** 微信素材图床域名：素材 url 由上传接口返回，只放行这两个域，避免宿主被当作任意 URL 下载器 */
+const MATERIAL_IMAGE_HOSTS: ReadonlySet<string> = new Set(['mmbiz.qpic.cn', 'mmbiz.qlogo.cn'])
 
 /** 菜单尚未配置时平台返回的错误码：按「无菜单」处理，不算失败 */
 const MENU_NOT_EXIST_CODE = 46003
@@ -778,6 +787,46 @@ export async function fetchWechatQrcodeTicket(token: string, scene: string): Pro
         : { ok: false, errorCode: -1, message: '微信接口返回的二维码票据格式异常' }
 }
 
+/** 图片内联的文案来源：网络错误写接口名，内容错误写图片名，沿用既有提示口径 */
+interface ImageFetchLabels {
+    source: string
+    image: string
+}
+
+/**
+ * 下载图片并内联为 data URI：Webview 的 CSP 只放行本地资源与 data:，远程地址必须转成内联图。
+ * 关键约束：只接受 jpeg/png 且限制体积，避免把异常响应当图片送出；网络错误归一到结果类型。
+ */
+async function fetchImageDataUrl(
+    url: string,
+    maxBytes: number,
+    labels: ImageFetchLabels,
+): Promise<WechatApiResult<string>> {
+    let response: Response
+    try {
+        response = await fetch(url, { signal: AbortSignal.timeout(GET_TIMEOUT_MS) })
+    } catch (cause) {
+        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `无法连接${labels.source}：${errorText(cause)}` }
+    }
+    if (!response.ok) {
+        return {
+            ok: false,
+            errorCode: NETWORK_ERROR_CODE,
+            message: `${labels.source}返回 HTTP ${String(response.status)}`,
+        }
+    }
+    const mimeType = (response.headers.get('content-type') ?? '').split(';')[0] ?? ''
+    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png') {
+        return { ok: false, errorCode: -1, message: `${labels.image}格式异常` }
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
+        return { ok: false, errorCode: -1, message: `${labels.image}体积异常` }
+    }
+    const base64 = Buffer.from(bytes).toString('base64')
+    return { ok: true, data: `data:${mimeType};base64,${base64}` }
+}
+
 /**
  * 取二维码图片并内联：Webview 的 CSP 不放行微信图片域名，不能直接回传远程地址。
  * 关键约束：票据只作为查询参数，不写日志；只接受 jpeg/png 且限制体积，避免把异常响应当图片送出。
@@ -785,24 +834,148 @@ export async function fetchWechatQrcodeTicket(token: string, scene: string): Pro
 export async function fetchWechatQrcodeImage(ticket: string): Promise<WechatApiResult<string>> {
     const url = new URL(QRCODE_SHOW_ENDPOINT)
     url.searchParams.set('ticket', ticket)
+    return fetchImageDataUrl(url.toString(), QRCODE_MAX_BYTES, { source: '微信接口', image: '微信二维码图片' })
+}
 
-    let response: Response
+/** 判断是否为可显示的微信素材图床地址：只放行白名单域名与 http/https */
+export function isWechatMaterialImageUrl(url: string): boolean {
     try {
-        response = await fetch(url, { signal: AbortSignal.timeout(GET_TIMEOUT_MS) })
-    } catch (cause) {
-        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `无法连接微信接口：${errorText(cause)}` }
+        const parsed = new URL(url)
+        return (
+            (parsed.protocol === 'https:' || parsed.protocol === 'http:') && MATERIAL_IMAGE_HOSTS.has(parsed.hostname)
+        )
+    } catch {
+        return false
     }
-    if (!response.ok) {
-        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `微信接口返回 HTTP ${String(response.status)}` }
+}
+
+/**
+ * 取素材图片并内联：素材 url 来自平台上传结果，调用方须先按本地 id 查库确认归属。
+ * 关键约束：只放行微信图床域名与 http/https，避免宿主被当作任意地址的下载器（SSRF）；
+ * 只接受 jpeg/png 且限制体积，避免把异常响应当图片送出。
+ */
+export async function fetchWechatMaterialImage(url: string): Promise<WechatApiResult<string>> {
+    if (!isWechatMaterialImageUrl(url)) {
+        return { ok: false, errorCode: -1, message: '素材图片地址不属于微信图床' }
     }
-    const mimeType = (response.headers.get('content-type') ?? '').split(';')[0] ?? ''
-    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png') {
-        return { ok: false, errorCode: -1, message: '微信二维码图片格式异常' }
+    return fetchImageDataUrl(url, MATERIAL_IMAGE_MAX_BYTES, {
+        source: '微信素材图片接口',
+        image: '微信素材图片',
+    })
+}
+
+/** 草稿分页大小：平台单次上限 20 条 */
+const DRAFT_PAGE_SIZE = 20
+
+/** 草稿扫描上限：够覆盖常规素材库，避免接口异常时无限翻页 */
+const DRAFT_SCAN_LIMIT = 1000
+
+/** 草稿预览地址形态：微信下发的 tempkey 链接可能是 http，两种协议都放行，只认 mp.weixin.qq.com 官方域名 */
+function isDraftPreviewUrl(value: string): boolean {
+    try {
+        const parsed = new URL(value)
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname === 'mp.weixin.qq.com'
+    } catch {
+        return false
     }
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (bytes.byteLength === 0 || bytes.byteLength > QRCODE_MAX_BYTES) {
-        return { ok: false, errorCode: -1, message: '微信二维码图片体积异常' }
+}
+
+/** 草稿预览查询结果：rawUrl 保留平台原始值，便于在校验失败时给出可定位的提示 */
+export interface DraftPreviewLookup {
+    url: string | null
+    /** 匹配到的草稿原始 url（未校验） */
+    rawUrl: string | null
+    /** 本次扫描到的草稿条数 */
+    draftCount: number
+}
+
+/** 收窄草稿列表报文：只取 media_id 与原始 url */
+function readDraftPreviews(payload: Record<string, unknown>): { mediaId: string; rawUrl: string | null }[] {
+    const rawItems = payload.item
+    if (!Array.isArray(rawItems)) {
+        return []
     }
-    const base64 = Buffer.from(bytes).toString('base64')
-    return { ok: true, data: `data:${mimeType};base64,${base64}` }
+    const previews: { mediaId: string; rawUrl: string | null }[] = []
+    for (const rawItem of rawItems) {
+        const item = rawItem as Record<string, unknown>
+        if (typeof item.media_id !== 'string') {
+            continue
+        }
+        const content = item.content as Record<string, unknown> | undefined
+        const newsItems = content?.news_item
+        const first = Array.isArray(newsItems) ? (newsItems[0] as Record<string, unknown> | undefined) : undefined
+        const url = first?.url
+        previews.push({ mediaId: item.media_id, rawUrl: typeof url === 'string' ? url : null })
+    }
+    return previews
+}
+
+/** 永久素材查询的专属提示：40007 是 media_id 失效，不是鉴权或权限问题 */
+function describeMaterialGetError(errorCode: number): string {
+    if (errorCode === MATERIAL_NOT_FOUND_CODE) {
+        return '这篇素材在公众号平台已不存在，请重新上传后再预览'
+    }
+    return describeWechatError(errorCode).hint
+}
+
+/**
+ * 按 media_id 从永久素材取预览地址：旧版图文素材不在草稿箱，需走 get_material 兜底。
+ * 关键约束：平台返回的错误码与文案原样抛出，40007 按素材失效解释而不是鉴权兜底。
+ */
+async function fetchPermanentMaterialPreview(token: string, mediaId: string): Promise<string | null> {
+    const outcome = await postWechatJson(
+        token,
+        MATERIAL_GET_ENDPOINT,
+        { media_id: mediaId },
+        undefined,
+        describeMaterialGetError,
+    )
+    if (!outcome.ok) {
+        throw new Error(`永久素材查询失败（错误码 ${String(outcome.errorCode)}）：${outcome.message}`)
+    }
+    const newsItems = outcome.payload.news_item
+    const first = Array.isArray(newsItems) ? (newsItems[0] as Record<string, unknown> | undefined) : undefined
+    const url = first?.url
+    return typeof url === 'string' ? url : null
+}
+
+/**
+ * 按 media_id 取预览链接：先查草稿箱（带 tempkey 的临时链接），未命中再查永久素材。
+ * 关键约束：只接受 mp.weixin.qq.com 的 http/https 地址；每次实时拉取不缓存，链接过期后重新取即可；
+ * 两条路径都没拿到可用链接时保留原始值，由调用方给出可执行的诊断提示。
+ */
+export async function fetchDraftPreviewUrl(token: string, mediaId: string): Promise<DraftPreviewLookup> {
+    let draftCount = 0
+    for (let offset = 0; offset < DRAFT_SCAN_LIMIT; offset += DRAFT_PAGE_SIZE) {
+        // no_content 必须为 0：置 1 时平台不返回 content.news_item，预览地址也就没了
+        const outcome = await postWechatJson(token, DRAFT_BATCHGET_ENDPOINT, {
+            offset,
+            count: DRAFT_PAGE_SIZE,
+            no_content: 0,
+        })
+        if (!outcome.ok) {
+            throw new Error(outcome.message)
+        }
+        const previews = readDraftPreviews(outcome.payload)
+        draftCount += previews.length
+        for (const preview of previews) {
+            if (preview.mediaId === mediaId) {
+                return {
+                    url: preview.rawUrl !== null && isDraftPreviewUrl(preview.rawUrl) ? preview.rawUrl : null,
+                    rawUrl: preview.rawUrl,
+                    draftCount,
+                }
+            }
+        }
+        const total = outcome.payload.total_count
+        if (typeof total !== 'number' || offset + DRAFT_PAGE_SIZE >= total) {
+            break
+        }
+    }
+    const materialUrl = await fetchPermanentMaterialPreview(token, mediaId)
+    return {
+        url: materialUrl !== null && isDraftPreviewUrl(materialUrl) ? materialUrl : null,
+        rawUrl: materialUrl,
+        draftCount,
+    }
 }

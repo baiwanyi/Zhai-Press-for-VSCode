@@ -227,7 +227,6 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                         onRemoveArticle={(news, article) => content.articleRemove.request(article)}
                         onRemoveNews={content.newsRemove.request}
                         onUploadNews={(news) => void publishDraft(news.id)}
-                        onOpenBackend={() => void openBackend()}
                     />
                     {query.hasMore ? <LoadMoreSentinel sentinelRef={newsSentinelRef} isLoading={false} /> : null}
                     {/* 哨兵负责滚动续载，按钮留作手动兜底 */}
@@ -249,6 +248,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                     onOpenCredentials={accountDialogs.credentials.open}
                     onTestAccount={() => void testAccount(accountId)}
                     onShowQrcode={() => setQrcodeAccount(account)}
+                    onOpenBackend={() => void openBackend()}
                     onOpenAccountRemove={accountDialogs.remove.open}
                     onCreateNews={handleCreateNews}
                 />

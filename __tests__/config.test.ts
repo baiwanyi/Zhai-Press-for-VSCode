@@ -51,7 +51,7 @@ describe('resolveCacheRoot', () => {
     const globalStorageUri = vscode.Uri.file(path.join(storeRoot, 'zhai.zhai-vscode'))
 
     it('取全局存储目录的兄弟目录，文件夹名固定为 zhai.vscode', () => {
-        expect(resolveCacheRoot(globalStorageUri).fsPath).toBe(path.join(storeRoot, 'zhai.vscode'))
+        expect(resolveCacheRoot(globalStorageUri).fsPath).toBe(lowerDrive(path.join(storeRoot, 'zhai.vscode')))
     })
 
     it('目录名不随扩展标识变化', () => {
@@ -61,5 +61,10 @@ describe('resolveCacheRoot', () => {
 
     it('结果独立于传入的全局存储目录本身', () => {
         expect(resolveCacheRoot(globalStorageUri).fsPath).not.toBe(globalStorageUri.fsPath)
+    })
+
+    it('全局存储为正斜杠盘符写法时仍走盘符规范化，避免产出相对 Uri', () => {
+        const slashUri = vscode.Uri.file('D:/Git/Projects/globalStorage/zhai.zhai-vscode')
+        expect(resolveCacheRoot(slashUri).fsPath).toBe(path.join('d:\\Git\\Projects\\globalStorage', 'zhai.vscode'))
     })
 })

@@ -1,16 +1,22 @@
 /**
  * 素材服务：把正文里的本地图片上传为公众号永久素材，并按内容 hash 复用已上传结果。
  * 复用约定：上传走 client 的 uploadWechatImageMaterial，映射读写走 db/materialRepository，
- * Token 由 tokenService 统一取用（含并发合并），本地路径以存储根为基准解析。
+ * Token 由 tokenService 统一取用（含并发合并），本地路径以存储根为基准解析；
+ * 图片预览走 openapi 的 fetchWechatMaterialImage 内联为 data URI。
  * 关键约束：只处理 jpg/png 且 ≤10MB 的本地文件，其余一律降级为提示而不是中断整篇；
  * 外链图片不上传（平台会屏蔽或存在防盗链），保留原地址并由调用方提示用户；
- * 解析后的路径必须落在存储根内，越界直接判为不可用，避免把任意本地文件传上公网。
+ * 解析后的路径必须落在存储根内，越界直接判为不可用，避免把任意本地文件传上公网；
+ * 图片预览只按本地 id 查库取平台地址并校验账号归属，前端传来的远程地址一律不接受。
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import * as vscode from 'vscode'
-import type { WechatMaterialImportResult, WechatMaterialSummary } from '@shared/types/wechat'
+import type {
+    WechatMaterialOpenResult,
+    WechatMaterialPreviewResult,
+    WechatMaterialSummary,
+    WechatMaterialUploadResult,
+} from '@shared/types/wechat'
 import { isZhaiPath, readZhaiRelativePath } from '@shared/utils/zhaiPath'
 import { uploadWechatImageMaterial } from './client'
 import { findWechatAccount } from './db/accountRepository'
@@ -21,7 +27,7 @@ import {
     insertWechatMaterial,
     listWechatMaterials,
 } from './db/materialRepository'
-import { deleteWechatMaterialByMediaId } from './openapi'
+import { deleteWechatMaterialByMediaId, fetchWechatMaterialImage, isWechatMaterialImageUrl } from './openapi'
 import type { WechatSecretStore } from './credentials'
 import type { WechatMaterialRow } from './db/materialRepository'
 import type { WechatTokenService } from './tokenService'
@@ -59,6 +65,8 @@ export interface WechatMaterialServiceDeps {
     secrets: WechatSecretStore
     tokens: WechatTokenService
     resolveRoot: () => string
+    /** 在 VS Code 内置浏览器打开：素材图片地址由本层查库校验后交给宿主 */
+    openLink: (url: string) => Promise<void>
 }
 
 /** 解码百分号转义：非法编码时保留原样，由后续的存在性检查兜底 */
@@ -160,44 +168,78 @@ export class WechatMaterialService {
     }
 
     /**
-     * 从本地导入一张图片为素材：宿主弹选择器，前端不传路径。
-     * 关键约束：只接受存储根内的 jpg/png；已上传过的同一张图按 hash 复用，不会重复占用配额。
+     * 按本地 id 批量取素材图并内联：Webview 的 CSP 不放行微信图床，远程地址只能内联后显示。
+     * 关键约束：先校验账号存在与每条素材归属，杜绝跨账号读取；下载失败的单张只跳过，不影响整批展示。
      */
-    public async importImage(accountId: string): Promise<WechatMaterialImportResult> {
+    public async previewImages(accountId: string, ids: string[]): Promise<WechatMaterialPreviewResult> {
+        if (findWechatAccount(this.deps.db, accountId) === null) {
+            throw new Error('公众号账号不存在，可能已被删除')
+        }
+        const images: Record<string, string> = {}
+        await Promise.all(
+            ids.map(async (id) => {
+                const row = findWechatMaterialById(this.deps.db, id)
+                if (row === null || row.account_id !== accountId || row.type !== 'image') {
+                    return
+                }
+                try {
+                    const outcome = await fetchWechatMaterialImage(row.url)
+                    if (outcome.ok) {
+                        images[id] = outcome.data
+                    }
+                } catch {
+                    return
+                }
+            }),
+        )
+        return { images }
+    }
+
+    /**
+     * 在内置浏览器打开素材图片：地址由本层查库取得，前端只传本地 id。
+     * 关键约束：先校验账号存在与素材归属，再校验域名白名单，避免把库中异常地址送进浏览器。
+     */
+    public async open(accountId: string, id: string): Promise<WechatMaterialOpenResult> {
+        if (findWechatAccount(this.deps.db, accountId) === null) {
+            throw new Error('公众号账号不存在，可能已被删除')
+        }
+        const row = findWechatMaterialById(this.deps.db, id)
+        if (row === null || row.account_id !== accountId || row.type !== 'image') {
+            throw new Error('素材不存在，或不属于当前公众号账号')
+        }
+        if (!isWechatMaterialImageUrl(row.url)) {
+            throw new Error('素材图片地址不属于微信图床')
+        }
+        await this.deps.openLink(row.url)
+        return { opened: true }
+    }
+
+    /**
+     * 按路径上传素材：图库组件选中的图片直接传成永久素材，不再弹系统选择器。
+     * 关键约束：路径由前端给出，必须落在存储根内——越界路径一律拒绝，避免把任意本地文件传上公网；
+     * 已按内容 hash 上传过的同一张图复用既有记录，不重复占用平台配额。
+     */
+    public async uploadByPath(accountId: string, target: string): Promise<WechatMaterialUploadResult> {
         const account = findWechatAccount(this.deps.db, accountId)
         if (account === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        const root = this.deps.resolveRoot()
-        const picked = await vscode.window.showOpenDialog({
-            canSelectFiles: true,
-            canSelectFolders: false,
-            canSelectMany: false,
-            defaultUri: vscode.Uri.file(path.join(root, 'images')),
-            filters: { 图片: ['png', 'jpg', 'jpeg'] },
-            openLabel: '上传为素材',
-            title: '选择要上传的图片',
-        })
-        const [uri] = picked ?? []
-        if (uri === undefined) {
-            return { imported: false }
-        }
-        const relativePath = path.relative(root, uri.fsPath).split(path.sep).join('/')
-        if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+        const root = path.resolve(this.deps.resolveRoot())
+        const absolute = path.isAbsolute(target) ? path.normalize(target) : path.join(root, ...target.split('/'))
+        const relative = path.relative(root, absolute)
+        if (relative.startsWith('..') || path.isAbsolute(relative)) {
             throw new Error('图片必须在文档保存目录内')
         }
-
-        const uploaded = await this.uploadFile({ accountId, appId: account.app_id }, uri.fsPath)
+        const uploaded = await this.uploadFile({ accountId, appId: account.app_id }, absolute)
         if (!uploaded.ok) {
             throw new Error(uploaded.reason)
         }
         return {
-            imported: true,
             material: {
                 id: uploaded.record.id,
                 mediaId: uploaded.record.media_id,
                 url: uploaded.record.url,
-                name: uploaded.record.name ?? path.basename(uri.fsPath),
+                name: uploaded.record.name ?? path.basename(absolute),
                 sizeBytes: uploaded.record.size_bytes,
                 createdAt: uploaded.record.created_at,
             },

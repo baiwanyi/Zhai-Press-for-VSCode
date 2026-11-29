@@ -13,19 +13,18 @@
 import {
     Archive,
     BarChart3,
-    BookOpen,
     Bot,
     CloudUpload,
-    FolderOpen,
     Globe,
-    Image as ImageIcon,
+    Highlighter,
+    ImageSparkles,
     ListTree,
     Menu,
     MessageCircle,
-    MessageSquare,
-    Send,
-    Highlighter,
+    MessageSquareText,
+    Aperture,
     SpellCheck,
+    Upload,
     UserRound,
     Users,
     WandSparkles,
@@ -52,29 +51,31 @@ interface SectionMeta {
     icon: ReactNode
 }
 
-/** 分区 → 文案与图标：章节写作没有导航入口，只由大纲页的步骤跳转进入，此处登记仅为满足类型完整性 */
+/** 分区 → 文案与图标：只登记实际可用的分区，文案与图标集中在此处，避免散落在渲染逻辑里 */
 const SECTION_META: Readonly<Record<WorkflowSection, SectionMeta>> = {
+    // 常驻首组：AI 对话独占一行，不与专属分区共用中段滚动区
     chat: { label: 'AI对话', icon: <MessageCircle className="size-6" /> },
+    // 作品专属：内容归属为作品时才显示，四项对应作品目录的写作流程
     setting: { label: '设定', icon: <Globe className="size-6" /> },
     character: { label: '角色', icon: <Users className="size-6" /> },
     outline: { label: '大纲', icon: <ListTree className="size-6" /> },
     naming: { label: '取名', icon: <WandSparkles className="size-6" /> },
+    // 公众号专属：内容归属为公众号时才显示，六项对应公众号运营流程
     menu: { label: '自定义菜单', icon: <Menu className="size-6" /> },
-    material: { label: '素材管理', icon: <FolderOpen className="size-6" /> },
-    stats: { label: '数据统计', icon: <BarChart3 className="size-6" /> },
-    comment: { label: '留言管理', icon: <MessageSquare className="size-6" /> },
-    // 与写作管理的「角色」区分：这里指公众号粉丝，图标刻意不用 Users
+    material: { label: '素材管理', icon: <Aperture className="size-6" /> },
+    comment: { label: '留言管理', icon: <MessageSquareText className="size-6" /> },
     fans: { label: '用户管理', icon: <UserRound className="size-6" /> },
-    push: { label: '上传管理', icon: <Send className="size-6" /> },
-    media: { label: '媒体', icon: <ImageIcon className="size-6" /> },
+    push: { label: '推送管理', icon: <Upload className="size-6" /> },
+    stats: { label: '数据统计', icon: <BarChart3 className="size-6" /> },
+    // 常驻工具：任何内容归属都显示，与专属分区同处中段滚动区
+    media: { label: '生图', icon: <ImageSparkles className="size-6" /> },
     upload: { label: '上传', icon: <CloudUpload className="size-6" /> },
-    // 品牌图标取自 resources/icons/unsplash.svg，内联以跟随活动栏前景色
     stock: { label: '在线图库', icon: <UnsplashIcon className="size-6" /> },
     proofread: { label: '校对', icon: <SpellCheck className="size-6" /> },
     annotation: { label: '标注', icon: <Highlighter className="size-6" /> },
+    // 栏底常驻：固定在导航底部，不随中段滚动
     snapshot: { label: '快照', icon: <Archive className="size-6" /> },
     usage: { label: 'AI使用量', icon: <Bot className="size-6" /> },
-    chapter: { label: '章节写作', icon: <BookOpen className="size-6" /> },
 }
 
 /** 分组分隔线：栏宽只有 48px，左右各留 2 单位；透明度用 opacity 而非颜色修饰符——

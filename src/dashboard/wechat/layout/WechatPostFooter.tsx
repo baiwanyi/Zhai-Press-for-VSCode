@@ -22,6 +22,8 @@ interface WechatPostFooterProps {
     onOpenCredentials: () => void
     /** 打开关注二维码：弹窗由页面持有 */
     onShowQrcode: () => void
+    /** 打开公众号后台：由账号菜单触发，宿主在内置浏览器打开固定页 */
+    onOpenBackend: () => void
     onTestAccount: () => void
     onOpenAccountRemove: () => void
     onCreateNews: () => void
@@ -34,6 +36,7 @@ export function WechatPostFooter({
     onOpenAccountSettings,
     onOpenCredentials,
     onShowQrcode,
+    onOpenBackend,
     onTestAccount,
     onOpenAccountRemove,
     onCreateNews,
@@ -57,6 +60,7 @@ export function WechatPostFooter({
                 align="start"
                 onTest={onTestAccount}
                 onShowQrcode={onShowQrcode}
+                onOpenBackend={onOpenBackend}
                 onEdit={onOpenAccountSettings}
                 onEditCredentials={onOpenCredentials}
                 onRemove={onOpenAccountRemove}

@@ -19,6 +19,7 @@ import { WechatFanSyncService } from '@modules/wechat/fanSyncService'
 import { WechatFanWriteService } from '@modules/wechat/fanWriteService'
 import { WechatIssueRenameService } from '@modules/wechat/issueRenameService'
 import { WechatIssueService } from '@modules/wechat/issueService'
+import { WechatMaterialNewsService } from '@modules/wechat/materialNewsService'
 import { WechatMaterialService } from '@modules/wechat/materialService'
 import { WechatMenuService } from '@modules/wechat/menuService'
 import { WechatPublishService } from '@modules/wechat/publishService'
@@ -81,11 +82,18 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
             runWithLoggedFailure((): Promise<void> => issueRename.handleSave(document), '公众号文章重命名处理异常')
         }),
     )
+    // 原文、素材图与图文的跳转：地址由业务层从库中取并过白名单，统一在 VS Code 内置浏览器打开，不跳出编辑器
+    const openLink = async (url: string): Promise<void> => {
+        if (!(await openInSimpleBrowser(url))) {
+            throw new Error('无法在 VS Code 内置浏览器打开链接')
+        }
+    }
     // 素材服务按存储根解析本地图片：存储根可随配置变更，故用函数惰性取值
     const materials = new WechatMaterialService({
         db: wechatDb,
         secrets,
         tokens,
+        openLink,
         resolveRoot: (): string => resolveStorageRoot().fsPath,
     })
     const publish = new WechatPublishService({
@@ -98,6 +106,15 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     })
     // 四个运营服务只依赖账号表、密钥与 Token 缓存，共用同一组依赖
     const tokenDeps = { db: wechatDb, secrets, tokens }
+    // 素材库图文：列表与摘要复用批次服务，群发复用发布服务，本层只补打开与二维码
+    const materialNews = new WechatMaterialNewsService({
+        db: wechatDb,
+        secrets,
+        tokens,
+        issues,
+        publish,
+        openLink,
+    })
     // 两个面板共用同一份公众号路由：仪表盘发起账号与批次动作，工作流面板发起运营分区请求
     const routes = new WechatRoutes({
         accounts,
@@ -105,18 +122,14 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         issues,
         publish,
         materials,
+        materialNews,
         menu: new WechatMenuService(tokenDeps, wechatDb),
         fans: new WechatFanService(tokenDeps),
         fanSync: new WechatFanSyncService(tokenDeps),
         fanWrite: new WechatFanWriteService(tokenDeps),
         stats: new WechatStatsService(tokenDeps),
         comments: new WechatCommentService(tokenDeps),
-        // 原文跳转：地址由留言服务从库中取并过域名白名单，统一在 VS Code 内置浏览器打开，不跳出编辑器
-        openLink: async (url: string): Promise<void> => {
-            if (!(await openInSimpleBrowser(url))) {
-                throw new Error('无法在 VS Code 内置浏览器打开链接')
-            }
-        },
+        openLink,
     })
     return {
         routes,

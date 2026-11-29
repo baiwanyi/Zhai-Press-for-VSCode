@@ -35,6 +35,8 @@ interface WechatAccountListProps {
     onTest: (id: string) => void
     /** 打开关注二维码：弹窗由列表页持有 */
     onShowQrcode: (account: WechatAccountSummary) => void
+    /** 打开公众号后台：列表页统一注入，与具体账号无关 */
+    onOpenBackend: () => void
     onRemove: (account: WechatAccountSummary) => void
     onRetry: () => void
 }
@@ -52,6 +54,7 @@ export function WechatAccountList({
     onEditCredentials,
     onTest,
     onShowQrcode,
+    onOpenBackend,
     onRemove,
     onRetry,
 }: WechatAccountListProps): JSX.Element {
@@ -97,6 +100,7 @@ export function WechatAccountList({
                     onEditCredentials={onEditCredentials}
                     onTest={onTest}
                     onShowQrcode={onShowQrcode}
+                    onOpenBackend={onOpenBackend}
                     onRemove={onRemove}
                 />
             ))}

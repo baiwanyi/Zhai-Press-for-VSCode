@@ -43,9 +43,8 @@ interface WechatNewsListProps {
     onMoveArticle: (article: WechatArticleSummary, direction: 'up' | 'down') => void
     onRemoveArticle: (news: WechatNewsSummary, article: WechatArticleSummary) => void
     onRemoveNews: (news: WechatNewsSummary) => void
-    /** 上传到素材库：本地草稿渲染成图文写入公众号草稿箱 */
+    /** 上传到永久素材：本地草稿渲染成图文写入公众号素材库（草稿箱） */
     onUploadNews: (news: WechatNewsSummary) => void
-    onOpenBackend: () => void
 }
 
 export function WechatNewsList({
@@ -67,7 +66,6 @@ export function WechatNewsList({
     onRemoveArticle,
     onRemoveNews,
     onUploadNews,
-    onOpenBackend,
 }: WechatNewsListProps): JSX.Element {
     if (status === 'loading') {
         return <NewsSkeleton />
@@ -123,7 +121,6 @@ export function WechatNewsList({
                     onRemoveArticle={onRemoveArticle}
                     onRemoveNews={onRemoveNews}
                     onUploadNews={onUploadNews}
-                    onOpenBackend={onOpenBackend}
                 />
             ))}
         </ItemGroup>

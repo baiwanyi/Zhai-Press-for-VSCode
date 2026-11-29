@@ -1,5 +1,5 @@
 /**
- * 上传管理页：把当前账号的图文按「未上传 / 已上传 / 额度」三段呈现，并承载文章的元信息设置。
+ * 推送管理页：把当前账号的图文按「未上传 / 已上传 / 额度」三段呈现，并承载文章的元信息设置。
  * 复用约定：数据取 hooks/useWechatPushOverview（图文 + 额度 + 文章元信息写入），状态徽标文案与变体取仪表盘同一套常量，
  * 外壳取 components/AppPage，分段切换取 SegmentedRail，文章设置弹窗取同目录的 WechatArticleSettingDialog。
  * 关键约束：上传与群发不在本页也不在仪表盘发起——本地图文在仪表盘上传到素材库后，由素材库群发；
@@ -113,7 +113,7 @@ export function WechatPushPage({ account }: WechatPushPageProps): JSX.Element {
     return (
         <AppPage>
             <AppHeader align="start">
-                <AppTitle>上传管理</AppTitle>
+                <AppTitle>推送管理</AppTitle>
                 <AppDescription>{`${account.name} · ${String(news.length)} 篇图文`}</AppDescription>
                 <AppMenu>
                     <SegmentedRail

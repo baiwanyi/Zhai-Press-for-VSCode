@@ -3,8 +3,9 @@
  * 复用 @components/ui 的 item 槽位、badge 与 dropdown-menu，图文与文章的展示口径取 wechat/utils，
  * 封面图复用 components/Image（缺失或加载失败自带占位）。
  * 关键约束：图文标题不在卡片上展示（新建即默认命名，用户靠封面与文章辨认），只作为无障碍标签保留；
- * 这里是本地草稿，正文与封面都只落在本地目录；必须先上传到公众号素材库（草稿箱），
- * 再由素材库发起群发，因此卡片不提供群发入口，上传后的推送动作交给公众号后台；
+ * 这里是本地草稿，正文与封面都只落在本地目录；必须先「上传到永久素材」进入素材库，
+ * 再由素材库发起群发，因此卡片不提供群发入口，避免本地草稿被直接推送；
+ * 上传入口只在标题行外露一处，不在菜单里重复提供；已群发的图文禁用——覆盖素材库内容会让已发布文章与草稿脱节；
  * 文章区固定以第一篇为主图（2.35:1），第 2 篇起进子列表（1:1 缩略图），两处都不显示序号；
  * 文章行点击直接打开图文目录里的 md 文件，正文只在编辑器里维护；
  * 封面图（首篇主图与子列表缩略图）点击即打开封面弹窗，选图与裁剪的结果落到图文目录 images/；
@@ -12,7 +13,7 @@
  * 删除会连同图文目录里的 md 一起删掉（宿主优先移入回收站），第一篇删掉后其余文章按序号顺延顶上；
  * 文章数达到上限时，菜单里的添加与导入同时禁用，避免用户点了才被宿主拒绝。
  */
-import { MoreHorizontal } from 'lucide-react'
+import { CloudUpload, MoreHorizontal } from 'lucide-react'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -60,8 +61,6 @@ interface WechatNewsCardProps {
     onRemoveNews: (news: WechatNewsSummary) => void
     /** 上传到素材库：把本地草稿渲染成图文并写入公众号草稿箱 */
     onUploadNews: (news: WechatNewsSummary) => void
-    /** 打开公众号后台：上传后到素材库里预览与群发，宿主用 VS Code 内置浏览器打开 */
-    onOpenBackend: () => void
 }
 
 export function WechatNewsCard({
@@ -77,11 +76,14 @@ export function WechatNewsCard({
     onRemoveArticle,
     onRemoveNews,
     onUploadNews,
-    onOpenBackend,
 }: WechatNewsCardProps): JSX.Element {
     const isFull = news.articleCount >= WECHAT_NEWS_ARTICLE_LIMIT
-    /** 素材库入口只在已经上传过的图文上开放：没有 media_id 时后台也找不到这份图文 */
-    const canOpenBackend = news.status === 'uploaded'
+    /** 已群发的图文不能覆盖素材库内容：平台侧已有同名内容，覆盖会让已发布文章与草稿脱节 */
+    const isPublished = news.publishedAt !== undefined && news.publishedAt.length > 0
+    /** 上传入口的禁用条件：写操作在途、没有文章、或已经群发过 */
+    const isUploadDisabled = isBusy || news.articleCount === 0 || isPublished
+    /** 图标按钮的无障碍标签与提示：没有文字后由它承担动作说明 */
+    const uploadLabel = news.status === 'uploaded' ? '更新永久素材' : '上传到永久素材'
     const [firstArticle] = news.articles
     const restArticles = news.articles.slice(1)
     /** 取某篇文章的封面地址：封面路径缺失或转换失败时交给 Image 渲染占位 */
@@ -100,6 +102,17 @@ export function WechatNewsCard({
                     <div className="min-w-0 truncate text-xs">{formatNewsMeta(news)}</div>
                 </div>
                 <ItemActions className="shrink-0 gap-1">
+                    {/* 主操作直接外露：列表里最常用的动作就是把本地草稿送进素材库 */}
+                    <Button
+                        size="icon"
+                        variant="secondary"
+                        aria-label={uploadLabel}
+                        tooltip={isPublished ? '已群发，不可更新' : `${uploadLabel}`}
+                        disabled={isUploadDisabled}
+                        onClick={() => onUploadNews(news)}
+                    >
+                        <CloudUpload className="size-3.5" />
+                    </Button>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
@@ -121,16 +134,6 @@ export function WechatNewsCard({
                             </DropdownMenuItem>
                             <DropdownMenuItem disabled={isBusy || isFull} onSelect={() => onImport(news, 'press')}>
                                 从作品导入
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                disabled={isBusy || news.articleCount === 0}
-                                onSelect={() => onUploadNews(news)}
-                            >
-                                {news.status === 'uploaded' ? '更新素材库图文' : '上传到素材库'}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem disabled={isBusy || !canOpenBackend} onSelect={onOpenBackend}>
-                                到素材库群发
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem

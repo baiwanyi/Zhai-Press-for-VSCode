@@ -995,28 +995,12 @@ export interface WechatMaterialListRequest {
     accountId: string
 }
 
-/** wechat/material/import 请求：宿主弹选择器，前端不传路径 */
-export interface WechatMaterialImportRequest {
-    accountId: string
-}
-
-/** wechat/material/import 响应：取消时 imported 为 false */
-export interface WechatMaterialImportResult {
-    imported: boolean
-    material?: WechatMaterialSummary
-}
-
 /** 判断是否为素材列表请求 */
 export function isWechatMaterialListRequest(payload: unknown): payload is WechatMaterialListRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
     return isWechatAccountId((payload as { accountId?: unknown }).accountId)
-}
-
-/** 判断是否为素材导入请求 */
-export function isWechatMaterialImportRequest(payload: unknown): payload is WechatMaterialImportRequest {
-    return isWechatMaterialListRequest(payload)
 }
 
 /**
@@ -1027,6 +1011,90 @@ export interface WechatMaterialRemoveRequest {
     accountId: string
     /** 本地素材 id（mat- 前缀），宿主据此回查 media_id */
     id: string
+}
+
+/**
+ * wechat/material/upload 请求：把存储根内的一张图片上传为永久素材。
+ * 关键约束：路径由前端从图库选择结果给出，宿主必须再校验归属——只接受存储根内的 jpg/png 且不超过 10MB；
+ * 同一张图按内容 hash 复用既有素材，不会重复占用平台配额。
+ */
+export interface WechatMaterialUploadRequest {
+    accountId: string
+    /** 存储根相对路径或存储根内的绝对路径 */
+    path: string
+}
+
+/** wechat/material/upload 响应：返回复用或新建后的素材摘要 */
+export interface WechatMaterialUploadResult {
+    material: WechatMaterialSummary
+}
+
+/** 判断是否为按路径上传素材请求：路径只校验非空与长度，归属由宿主再校验一次 */
+export function isWechatMaterialUploadRequest(payload: unknown): payload is WechatMaterialUploadRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const { accountId, path: target } = payload as { accountId?: unknown; path?: unknown }
+    return (
+        isWechatAccountId(accountId) && typeof target === 'string' && target.trim().length > 0 && target.length <= 512
+    )
+}
+
+/**
+ * wechat/material/news/list 请求：列出素材库里的图文。
+ * 关键约束：只返回已进入永久素材（草稿箱）的本地图文——没有 media_id 的草稿尚未上传，不属于素材库。
+ */
+export interface WechatMaterialNewsListRequest {
+    accountId: string
+}
+
+/**
+ * 素材库图文：直接复用本地图文摘要，前端据 publishedAt / articleUrl 判断可否打开与生成二维码。
+ * 关键约束：图文在平台侧没有「未发布」的公开地址，群发成功前 articleUrl 缺省。
+ */
+export type WechatMaterialNewsSummary = WechatNewsSummary
+
+/** 判断是否为素材库图文列表请求 */
+export function isWechatMaterialNewsListRequest(payload: unknown): payload is WechatMaterialNewsListRequest {
+    return isWechatMaterialListRequest(payload)
+}
+
+/**
+ * 素材库图文的动作请求：群发、内置浏览器打开与二维码都按「账号 + 图文」定位。
+ * 关键约束：accountId 与 issueId 必须成对下发，宿主据此校验图文归属，避免拿 B 账号的凭据操作 A 账号的图文。
+ */
+export interface WechatMaterialNewsActionRequest {
+    accountId: string
+    issueId: string
+}
+
+/** 判断是否为素材库图文动作请求 */
+export function isWechatMaterialNewsActionRequest(payload: unknown): payload is WechatMaterialNewsActionRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const candidate = payload as { accountId?: unknown; issueId?: unknown }
+    return isWechatAccountId(candidate.accountId) && isWechatNewsId(candidate.issueId)
+}
+
+/**
+ * wechat/material/news/open 响应。
+ * target 标明实际打开的是哪一页：优先取草稿的临时预览链接，其次文章永久链接，都没有则落到公众号后台。
+ */
+export interface WechatMaterialNewsOpenResult {
+    opened: boolean
+    target: 'preview' | 'article' | 'backend'
+}
+
+/**
+ * wechat/material/news/qrcode 响应：二维码内联为 data URI，绕开 Webview CSP 对图片域名的限制。
+ * 关键约束：二维码内容固定为文章永久链接，未群发的图文没有可扫码地址，宿主直接拒绝。
+ */
+export interface WechatMaterialNewsQrcodeResult {
+    /** data:image/svg+xml;base64,… 形式，可直接作为 img 源 */
+    dataUrl: string
+    /** 二维码承载的地址：群发后的文章永久链接 */
+    url: string
 }
 
 /**
@@ -1071,6 +1139,62 @@ export function isWechatAccountAuthFailureEvent(payload: unknown): payload is We
 
 /** 判断是否为素材删除请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
 export function isWechatMaterialRemoveRequest(payload: unknown): payload is WechatMaterialRemoveRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const candidate = payload as { accountId?: unknown; id?: unknown }
+    return isWechatAccountId(candidate.accountId) && isWechatAccountId(candidate.id)
+}
+
+/**
+ * wechat/material/preview 请求：把素材 id 换成 Webview 可加载的内联图片。
+ * 关键约束：只传本地素材 id，宿主按 id 查库取平台地址，避免把任意远程 url 交给宿主下载；
+ * 一次最多 20 条（与封面预览同口径），账号归属由宿主再校验一次。
+ */
+export interface WechatMaterialPreviewRequest {
+    accountId: string
+    ids: string[]
+}
+
+/** wechat/material/preview 响应：键为素材 id，缺失表示该素材没有可用图片 */
+export interface WechatMaterialPreviewResult {
+    images: Record<string, string>
+}
+
+/** 单次图片预览的素材数上限 */
+export const WECHAT_MATERIAL_PREVIEW_LIMIT = 20
+
+/** 判断是否为素材图片预览请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
+export function isWechatMaterialPreviewRequest(payload: unknown): payload is WechatMaterialPreviewRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const candidate = payload as { accountId?: unknown; ids?: unknown }
+    if (!isWechatAccountId(candidate.accountId) || !Array.isArray(candidate.ids)) {
+        return false
+    }
+    if (candidate.ids.length === 0 || candidate.ids.length > WECHAT_MATERIAL_PREVIEW_LIMIT) {
+        return false
+    }
+    return candidate.ids.every((id) => isWechatAccountId(id))
+}
+
+/**
+ * wechat/material/open 请求：按本地素材 id 在内置浏览器打开图片地址。
+ * 关键约束：只传本地素材 id，宿主查库校验归属与域名后才打开，前端不持有地址。
+ */
+export interface WechatMaterialOpenRequest {
+    accountId: string
+    id: string
+}
+
+/** wechat/material/open 响应 */
+export interface WechatMaterialOpenResult {
+    opened: boolean
+}
+
+/** 判断是否为素材图片打开请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
+export function isWechatMaterialOpenRequest(payload: unknown): payload is WechatMaterialOpenRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }

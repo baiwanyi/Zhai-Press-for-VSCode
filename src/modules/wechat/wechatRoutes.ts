@@ -47,9 +47,13 @@ import {
     isWechatNewsMergeRequest,
     isWechatNewsRemoveBatchRequest,
     isWechatNewsRequest,
-    isWechatMaterialImportRequest,
     isWechatMaterialListRequest,
+    isWechatMaterialNewsActionRequest,
+    isWechatMaterialNewsListRequest,
+    isWechatMaterialOpenRequest,
+    isWechatMaterialPreviewRequest,
     isWechatMaterialRemoveRequest,
+    isWechatMaterialUploadRequest,
     isWechatMenuRequest,
     isWechatMenuSaveRequest,
     isWechatPublishDraftRequest,
@@ -66,6 +70,7 @@ import type { WechatFanService } from './fanService'
 import type { WechatFanSyncService } from './fanSyncService'
 import type { WechatFanWriteService } from './fanWriteService'
 import type { WechatIssueService } from './issueService'
+import type { WechatMaterialNewsService } from './materialNewsService'
 import type { WechatMaterialService } from './materialService'
 import type { WechatMenuService } from './menuService'
 import type { WechatPublishService } from './publishService'
@@ -89,6 +94,8 @@ export interface WechatRouteDeps {
     issues: WechatIssueService
     publish: WechatPublishService
     materials: WechatMaterialService
+    /** 素材库图文：列表、打开、二维码与群发，全部按账号 + 图文校验归属 */
+    materialNews: WechatMaterialNewsService
     menu: WechatMenuService
     fans: WechatFanService
     fanSync: WechatFanSyncService
@@ -291,17 +298,55 @@ export class WechatRoutes {
                 }
                 return this.deps.materials.list(payload.accountId)
             }
-            case WECHAT_METHODS.materialImport: {
-                if (!isWechatMaterialImportRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.materialImport} 参数非法：accountId 须为合法账号标识`)
-                }
-                return this.deps.materials.importImage(payload.accountId)
-            }
             case WECHAT_METHODS.materialRemove: {
                 if (!isWechatMaterialRemoveRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.materialRemove} 参数非法：accountId 与 id 须为合法标识`)
                 }
                 return this.deps.materials.remove(payload.accountId, payload.id)
+            }
+            case WECHAT_METHODS.materialUpload: {
+                if (!isWechatMaterialUploadRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialUpload} 参数非法：accountId 须合法，path 须为非空路径`)
+                }
+                return this.deps.materials.uploadByPath(payload.accountId, payload.path)
+            }
+            case WECHAT_METHODS.materialPreview: {
+                if (!isWechatMaterialPreviewRequest(payload)) {
+                    throw new Error(
+                        `${WECHAT_METHODS.materialPreview} 参数非法：accountId 须合法，ids 须为 1-20 条素材 id`,
+                    )
+                }
+                return this.deps.materials.previewImages(payload.accountId, payload.ids)
+            }
+            case WECHAT_METHODS.materialOpen: {
+                if (!isWechatMaterialOpenRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialOpen} 参数非法：accountId 与 id 须为合法标识`)
+                }
+                return this.deps.materials.open(payload.accountId, payload.id)
+            }
+            case WECHAT_METHODS.materialNewsList: {
+                if (!isWechatMaterialNewsListRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialNewsList} 参数非法：accountId 须为合法账号标识`)
+                }
+                return this.deps.materialNews.list(payload.accountId)
+            }
+            case WECHAT_METHODS.materialNewsOpen: {
+                if (!isWechatMaterialNewsActionRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialNewsOpen} 参数非法：accountId 与 issueId 须为合法标识`)
+                }
+                return this.deps.materialNews.open(payload.accountId, payload.issueId)
+            }
+            case WECHAT_METHODS.materialNewsQrcode: {
+                if (!isWechatMaterialNewsActionRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialNewsQrcode} 参数非法：accountId 与 issueId 须为合法标识`)
+                }
+                return this.deps.materialNews.qrcode(payload.accountId, payload.issueId)
+            }
+            case WECHAT_METHODS.materialNewsPublish: {
+                if (!isWechatMaterialNewsActionRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.materialNewsPublish} 参数非法：accountId 与 issueId 须为合法标识`)
+                }
+                return this.deps.materialNews.publish(payload.accountId, payload.issueId, onProgress)
             }
             case WECHAT_METHODS.menuGet: {
                 if (!isWechatMenuRequest(payload)) {
