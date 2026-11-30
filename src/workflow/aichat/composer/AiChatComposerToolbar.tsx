@@ -9,6 +9,8 @@
  */
 import type { ImageReferenceItem } from '@shared/types/imageReference'
 import type { PromptRule, PromptTag } from '@shared/types/promptLibrary'
+import { ImageComposerRoleMenu } from '@webview/workflow/media/imagegen/ImageComposerRoleMenu'
+import type { PromptCharacterSnapshot } from '@webview/workflow/media/utils/prompt/sections'
 import { AiChatImageReferencePicker } from './AiChatImageReferencePicker'
 import type { AiReferenceAction } from '../utils/context/types'
 import type { JSX } from 'react'
@@ -55,6 +57,17 @@ interface ImageModeToolbarProps extends ComposerToolbarBaseProps {
     onRenamePrompt: (previousId: string, tag: PromptTag) => void
     /** 词条被删除：由输入卡片摘掉对应芯片 */
     onRemovePrompt: (tagId: string) => void
+    /** 角色设定：生图专属入口，切换角色芯片 */
+    rolePicker: {
+        characters: readonly PromptCharacterSnapshot[]
+        selectedId: string | null
+        onSelect: (character: PromptCharacterSnapshot | null) => void
+    }
+    /** 作品设定开关：生图专属，挂/摘设定芯片 */
+    settingToggle: {
+        isSelected: boolean
+        onToggle: () => void
+    }
 }
 
 export type AiChatComposerToolbarProps = ChatComposerToolbarProps | ImageModeToolbarProps
@@ -74,6 +87,7 @@ export function AiChatComposerToolbar(props: AiChatComposerToolbarProps): JSX.El
                 onToggleRule={props.onToggleRule}
                 onRenameRule={props.onRenameRule}
                 onRemoveRule={props.onRemoveRule}
+                {...(props.mode === 'image' ? { settingToggle: props.settingToggle } : {})}
             />
             {/* 生图侧没有 disabled 语义：生成中仍可换图，只作用于下一次请求；对话侧跟随输入锁定 */}
             <AiChatImageReferencePicker
@@ -86,15 +100,23 @@ export function AiChatComposerToolbar(props: AiChatComposerToolbarProps): JSX.El
                 onMention={props.onMention}
             />
             {props.mode === 'image' ? (
-                // 生图词条在生成中仍可切换（只影响下一次请求），因此不跟随输入禁用
-                <AiChatPromptPicker
-                    scope="imagegen"
-                    disabled={false}
-                    selectedPrompts={props.selectedPrompts}
-                    onPick={props.onTogglePrompt}
-                    onRenamePrompt={props.onRenamePrompt}
-                    onRemovePrompt={props.onRemovePrompt}
-                />
+                <>
+                    {/* 生图词条在生成中仍可切换（只影响下一次请求），因此不跟随输入禁用 */}
+                    <AiChatPromptPicker
+                        scope="imagegen"
+                        disabled={false}
+                        selectedPrompts={props.selectedPrompts}
+                        onPick={props.onTogglePrompt}
+                        onRenamePrompt={props.onRenamePrompt}
+                        onRemovePrompt={props.onRemovePrompt}
+                    />
+                    <ImageComposerRoleMenu
+                        characters={props.rolePicker.characters}
+                        selectedId={props.rolePicker.selectedId}
+                        onSelect={props.rolePicker.onSelect}
+                        disabled={props.disabled}
+                    />
+                </>
             ) : (
                 <AiChatPromptPicker scope="press" disabled={props.disabled} onPick={props.onPickPrompt} />
             )}

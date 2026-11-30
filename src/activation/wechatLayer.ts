@@ -11,6 +11,7 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { openInSimpleBrowser } from '@modules/common/simpleBrowser'
 import { WechatAccountService } from '@modules/wechat/accountService'
 import { createWechatAuthFailureHandler, type WechatAuthFailureListener } from '@modules/wechat/authFailureHandler'
+import { configureWechatProxy } from '@modules/wechat/client'
 import { WechatCommentService } from '@modules/wechat/commentService'
 import { createWechatSecretStore } from '@modules/wechat/credentials'
 import { openWechatDatabase } from '@modules/wechat/db/connection'
@@ -22,6 +23,10 @@ import { WechatIssueService } from '@modules/wechat/issueService'
 import { WechatMaterialNewsService } from '@modules/wechat/materialNewsService'
 import { WechatMaterialService } from '@modules/wechat/materialService'
 import { WechatMenuService } from '@modules/wechat/menuService'
+import { registerWechatBindingCommands } from '@modules/wechat/proxyBindingCommand'
+import type { OperationIdStore } from '@modules/wechat/proxyIdempotency'
+import { ProxyInvoker } from '@modules/wechat/proxyInvoke'
+import { ProxySession } from '@modules/wechat/proxySession'
 import { WechatPublishService } from '@modules/wechat/publishService'
 import type { PushSnapshotWriter } from '@modules/wechat/publishService'
 import { WechatQrcodeService } from '@modules/wechat/qrcodeService'
@@ -49,6 +54,45 @@ export interface WechatLayer {
     onAuthFailure: (listener: WechatAuthFailureListener) => vscode.Disposable
 }
 
+/** 当前生效的中转会话：供绑定 / 吊销命令复用，未配置平台地址时为 null */
+let activeProxySession: ProxySession | null = null
+
+/** 操作 ID 存储：写 globalState（非敏感），用于保证同一业务操作重试时幂等键稳定 */
+function createOperationIdStore(state: vscode.Memento): OperationIdStore {
+    const prefix = 'zhai.wechat.operationId.'
+    return {
+        read: (key: string): Promise<string | null> => Promise.resolve(state.get<string>(`${prefix}${key}`) ?? null),
+        write: (key: string, value: string): Promise<void> =>
+            Promise.resolve(state.update(`${prefix}${key}`, value)),
+    }
+}
+
+/**
+ * 装配中转传输：读取 `zhai.cloudbase.envId` 推导中转地址后注入 client。
+ * 复用约定：地址公式固定为 `https://<环境ID>.service.tcloudbase.com/wechat`，与云函数网关路径一致。
+ * 关键约束：环境 ID 为空时不注入，让 client 给出「尚未配置云开发环境」的明确提示。
+ */
+function applyProxyTransport(context: vscode.ExtensionContext): void {
+    const envId = vscode.workspace.getConfiguration('zhai.cloudbase').get<string>('envId', '').trim()
+    if (envId.length === 0) {
+        return
+    }
+    const baseUrl = `https://${envId}.service.tcloudbase.com/wechat`
+    const session = new ProxySession({
+        baseUrl,
+        readSecret: (key: string): Promise<string | undefined> => Promise.resolve(context.secrets.get(key)),
+        writeSecret: (key: string, value: string): Promise<void> =>
+            Promise.resolve(context.secrets.store(key, value)),
+        deleteSecret: (key: string): Promise<void> => Promise.resolve(context.secrets.delete(key)),
+        readState: (key: string): string | undefined => context.globalState.get<string>(key),
+        writeState: (key: string, value: string): Promise<void> =>
+            Promise.resolve(context.globalState.update(key, value)),
+    })
+    const invoker = new ProxyInvoker({ session, operationIdStore: createOperationIdStore(context.globalState) })
+    configureWechatProxy({ invoke: (request) => invoker.invoke(request) })
+    activeProxySession = session
+}
+
 /** 装配公众号层：打开库、串起账号 / 图文 / 素材 / 发布与四个运营服务 */
 export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     const { context, cacheRoot, indexDb, snapshot, onAccountRemoved } = deps
@@ -65,6 +109,17 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
             broadcast: (event): void => authFailure.fire(event),
         }),
     })
+    // 中转平台装配：公众号请求全部经它转发，客户端不再持有 AppSecret、不再换取 access_token
+    applyProxyTransport(context)
+    // 设备绑定与吊销：配对码换凭据、查看本组设备、单设备吊销（T-31）
+    registerWechatBindingCommands(context, () => activeProxySession)
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('zhai.cloudbase.envId')) {
+                applyProxyTransport(context)
+            }
+        }),
+    )
     const accounts = new WechatAccountService({
         db: wechatDb,
         secrets,

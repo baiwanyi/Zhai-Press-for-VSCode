@@ -1,39 +1,42 @@
 /**
- * 菜单平台接口单元测试：锁定 menu/get 返回体解析路径与错误归一。
- * 复用约定：用 vi.stubGlobal('fetch') 接管网络，直接调用 openapi 的 fetchWechatMenu，不触网；
- * 关键约束：官方返回体顶层是 menu.button，误读顶层 button 会让平台已有菜单永远读成空数组。
+ * 菜单平台接口单元测试：锁定 menu.get 返回体解析路径与错误归一。
+ * 复用约定：注入一个假的中转传输接管网络，直接调用 openapi 的 fetchWechatMenu，不触网；
+ * 关键约束：官方返回体顶层是 menu.button，误读顶层 button 会让平台已有菜单永远读成空数组；
+ * 沿用旧断言以外的行为不变——只是网络层由 fetch 换成了中转传输。
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { configureWechatProxy } from '../src/modules/wechat/client'
 import { fetchWechatMenu } from '../src/modules/wechat/openapi'
+import { ProxyClientError } from '../src/modules/wechat/proxySession'
 
-/** 构造 JSON 响应：GET 查询类接口统一走 response.json() */
-function jsonResponse(payload: unknown): Response {
-    return new Response(JSON.stringify(payload), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-    })
+/** 注入一个返回固定 data 的中转传输 */
+function stubTransport(data: Record<string, unknown> | null): void {
+    configureWechatProxy({ invoke: () => Promise.resolve({ data }) })
 }
 
-/** 接管 fetch 并固定返回 payload */
-function stubFetch(payload: unknown): void {
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(() => Promise.resolve(jsonResponse(payload))),
-    )
+/** 注入一个抛指定上游错误码的中转传输 */
+function stubTransportError(errcode: number): void {
+    configureWechatProxy({
+        invoke: () =>
+            Promise.reject(
+                new ProxyClientError('UPSTREAM_UNAVAILABLE', '菜单尚未配置', 200, false, undefined, errcode),
+            ),
+    })
 }
 
 describe('fetchWechatMenu', () => {
     afterEach(() => {
-        vi.unstubAllGlobals()
+        // 还原为空传输：后续用例若忘记注入会得到「尚未配置」而不是上一个用例的数据
+        configureWechatProxy({ invoke: () => Promise.resolve({ data: null }) })
     })
 
     it('从 menu.button 解析平台菜单', async () => {
-        stubFetch({
+        stubTransport({
             menu: {
                 button: [{ type: 'view', name: '官网', url: 'https://example.com', sub_button: [] }],
             },
         })
-        const outcome = await fetchWechatMenu('token')
+        const outcome = await fetchWechatMenu('zhai-main')
         expect(outcome.ok).toBe(true)
         if (!outcome.ok) {
             return
@@ -44,12 +47,23 @@ describe('fetchWechatMenu', () => {
     })
 
     it('菜单不存在（46003）按空菜单返回', async () => {
-        stubFetch({ errcode: 46003, errmsg: 'menu not exist' })
-        const outcome = await fetchWechatMenu('token')
+        stubTransportError(46003)
+        const outcome = await fetchWechatMenu('zhai-main')
         expect(outcome.ok).toBe(true)
         if (!outcome.ok) {
             return
         }
         expect(outcome.data).toEqual([])
+    })
+
+    it('其它错误码原样透传为失败结果', async () => {
+        stubTransportError(48001)
+        const outcome = await fetchWechatMenu('zhai-main')
+        expect(outcome.ok).toBe(false)
+        if (outcome.ok) {
+            return
+        }
+        expect(outcome.errorCode).toBe(48001)
+        expect(outcome.message.length).toBeGreaterThan(0)
     })
 })

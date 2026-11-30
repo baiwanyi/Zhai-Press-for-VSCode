@@ -470,7 +470,8 @@ describe('新建作品的大纲骨架', () => {
             '剑来',
         )
 
-        expect(parsed.plan.acts.map((act) => act.name)).toEqual(['开端', '对抗', '高潮'])
+        // 骨架已升级为三阶段转折（projectFactory.ts 的「激励事件 / 中点 / 高潮」）
+        expect(parsed.plan.acts.map((act) => act.name)).toEqual(['激励事件', '中点', '高潮'])
         expect(parsed.volumes).toHaveLength(1)
         const volume = parsed.volumes[0]
         expect(volume).toMatchObject({ name: '默认卷', expectedChapters: 1 })

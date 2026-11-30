@@ -12,9 +12,10 @@ describe('formatWordCount', () => {
     })
 
     it('过万折算「万」并去掉多余小数', () => {
-        expect(formatWordCount(10_000)).toBe('1 万')
-        expect(formatWordCount(12_340)).toBe('1.2 万')
-        expect(formatWordCount(1_500_000)).toBe('150 万')
+        // 实现约定：数字与单位不加空格（见 src/dashboard/utils.ts 的 formatWordCount 注释）
+        expect(formatWordCount(10_000)).toBe('1万')
+        expect(formatWordCount(12_340)).toBe('1.2万')
+        expect(formatWordCount(1_500_000)).toBe('150万')
     })
 })
 

@@ -73,6 +73,7 @@ import { TodoService } from './modules/todo/todoService'
 import { TodoWatcher } from './modules/todo/todoWatcher'
 import { UploadRoutes } from './modules/upload/uploadRoutes'
 import { UploadService } from './modules/upload/uploadService'
+import { cleanupLegacyWechatSecrets } from './modules/wechat/upgrade'
 import {
     createWeiboAvatarGateway,
     createWeiboCache,
@@ -387,7 +388,19 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     // 用箭头包装而不是直接传方法引用，避免 ChatService 内部 this 丢失
     dashboardProvider.attachAiScopeJanitor({ adoptScope: (scope) => ai.chat.adoptScope(scope) })
 
-    // 公众号：独立 wechat.db 承载账号与推送批次，AppSecret 按账号存 SecretStorage（不入库），
+    // 公众号：独立 wechat.db 承载账号与推送批次；中转模式下密钥只留云端，
+    // 激活早期先清一次历史 AppSecret，再装配账号层，避免列表短暂读到旧密钥。
+    // 清理失败只记日志并写标记（见 upgrade.ts），不阻断激活。
+    const packageJson: unknown = context.extension.packageJSON
+    const extensionVersion =
+        typeof packageJson === 'object' && packageJson !== null && typeof Reflect.get(packageJson, 'version') === 'string'
+            ? String(Reflect.get(packageJson, 'version'))
+            : ''
+    await cleanupLegacyWechatSecrets({
+        secrets: context.secrets,
+        state: context.globalState,
+        version: extensionVersion,
+    })
     // 鉴权失效经 EventEmitter 广播给两个面板；账号协议同样由仪表盘面板承接；
     // 账号删除后其会话归入通用对话，回调同样在 AI 层装配后才能提供
     const wechatLayer = assembleWechatLayer({

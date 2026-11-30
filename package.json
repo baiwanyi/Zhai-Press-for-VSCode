@@ -44,7 +44,8 @@
         "test": "vitest run",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
-        "verify": "pnpm run typecheck && pnpm run lint && pnpm run test && prettier --check src __tests__ package.json eslint.config.mjs",
+        "audit": "pnpm audit",
+        "verify": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run audit && prettier --check src __tests__ package.json eslint.config.mjs",
         "package": "pnpm run compile && node scripts/package.mjs",
         "release": "node scripts/release.mjs",
         "market": "node scripts/publish.mjs"
@@ -134,6 +135,16 @@
                 "title": "切换到文本编辑器",
                 "category": "宅写作",
                 "icon": "$(file-code)"
+            },
+            {
+                "command": "zhai.wechat.bindDevice",
+                "title": "绑定公众号中转设备",
+                "category": "宅写作"
+            },
+            {
+                "command": "zhai.wechat.revokeDevice",
+                "title": "吊销公众号中转设备",
+                "category": "宅写作"
             }
         ],
         "menus": {
@@ -490,6 +501,18 @@
                         "markdownDescription": "信息流屏蔽关键字：正文（含转发正文）包含任一关键字的整条微博不再显示（忽略英文大小写）。面板「设置」里按行编辑，每行一个关键字"
                     }
                 }
+            },
+            {
+                "title": "宅写作：云开发",
+                "order": 10,
+                "properties": {
+                    "zhai.cloudbase.envId": {
+                        "type": "string",
+                        "default": "",
+                        "scope": "machine-overridable",
+                        "markdownDescription": "腾讯云开发环境 ID（形如 `webianone-xxxx`）。只需填写环境 ID，插件自动拼出中转地址 `https://<环境ID>.service.tcloudbase.com/wechat`；留空时公众号中转不可用。"
+                    }
+                }
             }
         ]
     },
@@ -576,6 +599,6 @@
         "typescript-eslint": "^8.72.2",
         "vaul": "^1.1.2",
         "vite": "^8.3.8",
-        "vitest": "^5.1.0"
+        "vitest": "^5.1.2"
     }
 }

@@ -70,9 +70,12 @@ describe('AiChatHistoryRow', () => {
         expect(onDelete).not.toHaveBeenCalled()
     })
 
-    it('点击删除按钮只删除会话', () => {
+    it('点击删除按钮并经确认后只删除会话', () => {
         const { onSelect, onDelete } = renderRow()
         fireEvent.click(screen.getByRole('button', { name: '删除会话' }))
+        // 删除入口已统一为二次确认，点一次只开弹窗，不立即执行回调
+        expect(onDelete).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: '删除' }))
         expect(onDelete).toHaveBeenCalledWith('conv-1')
         expect(onSelect).not.toHaveBeenCalled()
     })

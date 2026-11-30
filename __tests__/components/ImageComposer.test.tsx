@@ -212,12 +212,19 @@ function generateParams(index = 0): Record<string, unknown> {
  * jsdom 下 userEvent 的 hover 不派发 pointermove，这里显式触发一次。
  */
 async function openRuleMenu(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    // 上一次菜单可能仍开着（勾选后不自动关），先按 Esc 复位再重新打开
+    await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: '添加上下文' }))
-    fireEvent.pointerMove(await screen.findByRole('menuitem', { name: '规则' }), { pointerType: 'mouse' })
+    // 已挂规则后子菜单名可能带计数后缀，按名称包含匹配
+    fireEvent.pointerMove(await screen.findByRole('menuitem', { name: /规则/u }), { pointerType: 'mouse' })
 }
 
 /** 默认回包：规则与词库按测试数据返回、预览图库无图、abort 视为成功，其余按出图成功处理 */
 function defaultResponse(method: string): Promise<unknown> {
+    // 上下文清单必须回数组：组件挂载即 loadContexts，若回对象会让 contexts.map 崩溃
+    if (method === 'ai/context' || method === 'ai/context/remove') {
+        return Promise.resolve([])
+    }
     if (method === 'pressAi/listPromptRules') {
         return Promise.resolve({ rules: [], dirPath: '' })
     }
@@ -373,11 +380,12 @@ describe('ImageComposer', () => {
 
         await user.click(screen.getByRole('button', { name: '添加上下文' }))
         await user.click(screen.getByRole('menuitemcheckbox', { name: '作品设定' }))
-        expect(screen.getByText('作品设定')).toBeDefined()
+        // 菜单保持打开时「作品设定」同时出现在菜单项与芯片里，按芯片的移除入口定位
+        expect(screen.getByRole('button', { name: '移除作品设定' })).toBeDefined()
 
         await user.type(inputBox(), '雨夜长街')
         await user.click(screen.getByRole('button', { name: '移除作品设定' }))
-        expect(screen.queryByText('作品设定')).toBeNull()
+        expect(screen.queryByRole('button', { name: '移除作品设定' })).toBeNull()
 
         await user.click(screen.getByRole('button', { name: '发送' }))
         expect(generateParams().prompt).toBe('雨夜长街')
@@ -457,7 +465,7 @@ describe('ImageComposer', () => {
 
         await user.clear(nameInput)
         await user.type(nameInput, '低饱和')
-        await user.click(within(dialog).getByRole('button', { name: '保存' }))
+        await user.click(within(dialog).getByRole('button', { name: '保存更改' }))
 
         await waitFor(() => {
             expect(requestMock.mock.calls.find((call) => call[0] === 'pressAi/updatePromptRule')?.[1]).toEqual({
@@ -564,7 +572,7 @@ describe('ImageComposer', () => {
         await user.type(within(dialog).getByLabelText('分组'), '基础')
         await user.type(within(dialog).getByLabelText('词条名'), '少女')
         await user.type(within(dialog).getByLabelText('提示词原文'), 'little_girl')
-        await user.click(within(dialog).getByRole('button', { name: '保存' }))
+        await user.click(within(dialog).getByRole('button', { name: '保存更改' }))
 
         await waitFor(() => {
             expect(requestMock.mock.calls.find((call) => call[0] === 'pressAi/savePromptTag')?.[1]).toEqual({
@@ -599,7 +607,7 @@ describe('ImageComposer', () => {
 
         await user.clear(nameInput)
         await user.type(nameInput, '少女')
-        await user.click(within(dialog).getByRole('button', { name: '保存' }))
+        await user.click(within(dialog).getByRole('button', { name: '保存更改' }))
 
         await waitFor(() => {
             expect(requestMock.mock.calls.find((call) => call[0] === 'pressAi/updatePromptTag')?.[1]).toEqual({
@@ -666,7 +674,7 @@ describe('ImageComposer', () => {
         // 首击后按钮即刻变成取消，连点的第二下正好落在这个位置：冷静期内必须被丢弃
         await user.click(screen.getByRole('button', { name: /取消/ }))
 
-        expect(requestMock).not.toHaveBeenCalledWith('pressAi/generateImage/abort')
+        expect(requestMock).not.toHaveBeenCalledWith('pressAi/generateImage/abort', { dirPath: DIR_PATH })
         expect(screen.getByRole('button', { name: /取消/ })).toBeDefined()
     })
 
@@ -713,8 +721,9 @@ describe('ImageComposer', () => {
             setTimeout(resolve, 350)
         })
         await user.click(screen.getByRole('button', { name: /取消/ }))
-        expect(requestMock).toHaveBeenCalledWith('pressAi/generateImage/abort')
+        // 取消先同步复位按钮，abort 请求随后异步发出
         expect(screen.getByRole('button', { name: '发送' })).toBeDefined()
+        await waitFor(() => expect(requestMock).toHaveBeenCalledWith('pressAi/generateImage/abort', { dirPath: DIR_PATH }))
         // 取消是同步复位：占位必须立刻收起，不能等宿主回包
         expect(onGeneratingChange).toHaveBeenLastCalledWith(false)
 
@@ -737,7 +746,8 @@ describe('ImageComposer', () => {
         await user.click(screen.getByRole('button', { name: '发送' }))
 
         expect(toastErrorMock).toHaveBeenCalledTimes(1)
-        expect(requestMock).toHaveBeenCalledWith('pressAi/generateImage/abort')
+        // 失败回收在 hook 里异步发出，断言要等请求落地
+        await waitFor(() => expect(requestMock).toHaveBeenCalledWith('pressAi/generateImage/abort', { dirPath: DIR_PATH }))
         expect(inputBox().value).toBe('雨夜长街')
     })
 
@@ -848,7 +858,7 @@ describe('ImageComposer', () => {
         requestMock.mockImplementation((method: string) =>
             method === 'pressAi/enhanceImagePrompt'
                 ? Promise.resolve({ text: '雨夜长街，湿石板反光' })
-                : Promise.resolve(GENERATED),
+                : defaultResponse(method),
         )
         renderComposer()
 
@@ -865,7 +875,7 @@ describe('ImageComposer', () => {
         requestMock.mockImplementation((method: string) =>
             method === 'pressAi/enhanceImagePrompt'
                 ? Promise.resolve({ text: '雨夜长街，白衣女子负剑而行' })
-                : Promise.resolve(GENERATED),
+                : defaultResponse(method),
         )
         renderComposer({ initialCharacterId: CHARACTER.id })
 
@@ -920,7 +930,7 @@ describe('ImageComposer', () => {
         requestMock.mockImplementation((method: string) =>
             method === 'pressAi/enhanceImagePrompt'
                 ? Promise.resolve({ text: '雨夜长街，湿石板反光' })
-                : Promise.resolve(GENERATED),
+                : defaultResponse(method),
         )
         renderComposer()
 
@@ -944,7 +954,7 @@ describe('ImageComposer', () => {
             if (method === 'pressAi/generateImage') {
                 return Promise.reject(new Error('通道不可用'))
             }
-            return Promise.resolve({ aborted: true })
+            return defaultResponse(method)
         })
         renderComposer()
 

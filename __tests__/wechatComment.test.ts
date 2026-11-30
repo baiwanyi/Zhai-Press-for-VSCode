@@ -133,14 +133,14 @@ describe('isWechatCommentSwitchRequest', () => {
 })
 
 describe('留言接口端点', () => {
-    it('回复使用官方 reply/add 路径，删除回复使用 reply/delete', () => {
-        expect(COMMENT_REPLY_ENDPOINT).toBe('https://api.weixin.qq.com/cgi-bin/comment/reply/add')
-        expect(COMMENT_REPLY_DELETE_ENDPOINT).toBe('https://api.weixin.qq.com/cgi-bin/comment/reply/delete')
+    it('回复与删除回复分别对应 reply.add / reply.delete 动作', () => {
+        expect(COMMENT_REPLY_ENDPOINT).toBe('comment.reply.add')
+        expect(COMMENT_REPLY_DELETE_ENDPOINT).toBe('comment.reply.delete')
     })
 
-    it('评论开关使用官方 open/close 路径', () => {
-        expect(COMMENT_OPEN_ENDPOINT).toBe('https://api.weixin.qq.com/cgi-bin/comment/open')
-        expect(COMMENT_CLOSE_ENDPOINT).toBe('https://api.weixin.qq.com/cgi-bin/comment/close')
+    it('评论开关对应 open / close 动作', () => {
+        expect(COMMENT_OPEN_ENDPOINT).toBe('comment.open')
+        expect(COMMENT_CLOSE_ENDPOINT).toBe('comment.close')
     })
 
     it('分页条数小于平台拒绝的 50', () => {

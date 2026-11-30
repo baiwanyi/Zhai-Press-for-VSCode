@@ -15,6 +15,7 @@ import {
     window,
 } from './stubs/vscode'
 import type { NoteRenameIndexer, NoteRenamePins } from '../src/modules/note/noteRenameService'
+import { reportTextDocument } from '../src/modules/editor/activeDocument'
 import { NoteRenameService } from '../src/modules/note/noteRenameService'
 
 const STORAGE_ROOT = 'd:/vault'
@@ -142,6 +143,8 @@ describe('handleSave', () => {
         setFileContent(filePath, '# 新标题\n')
         const document = createTextDocument(['# 新标题'], filePath)
         window.activeTextEditor = createTextEditor(document)
+        // 实现以 getActiveDocument 为活跃事实源，测试须上报一次，不能只设 activeTextEditor
+        reportTextDocument(document.uri)
         const service = new NoteRenameService(recorder.indexer, recorder.pins, (nextPath) => {
             recorder.activeRenamed.push(nextPath)
         })

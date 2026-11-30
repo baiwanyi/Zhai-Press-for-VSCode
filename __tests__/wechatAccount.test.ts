@@ -90,8 +90,9 @@ describe('isUpdateWechatAccountRequest', () => {
 })
 
 describe('isSaveWechatAccountCredentialsRequest', () => {
-    it('首次配置必须带合法 AppID，密钥可缺省表示沿用', () => {
+    it('首次配置只需合法 AppID，AppSecret 可缺省（中转模式密钥只在云端）', () => {
         expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID })).toBe(true)
+        expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID, appSecret: '' })).toBe(true)
         expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID, appSecret: APP_SECRET })).toBe(true)
     })
 

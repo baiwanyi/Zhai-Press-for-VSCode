@@ -6,6 +6,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@webview/components/Tooltip'
 import { RepostComposer, type RepostComposerProps } from '../src/weibo/block/RepostComposer'
 
 /** 引用后的草稿：与 hook 里拼出的形状一致 */
@@ -29,9 +30,17 @@ describe('RepostComposer', () => {
     })
 
     it('引用后聚焦输入框并把光标放到草稿末尾', () => {
-        const { rerender } = render(<RepostComposer {...handlers} draft="" focusEndSignal={0} />)
+        const { rerender } = render(
+            <TooltipProvider>
+                <RepostComposer {...handlers} draft="" focusEndSignal={0} />
+            </TooltipProvider>,
+        )
 
-        rerender(<RepostComposer {...handlers} draft={QUOTED_DRAFT} focusEndSignal={1} />)
+        rerender(
+            <TooltipProvider>
+                <RepostComposer {...handlers} draft={QUOTED_DRAFT} focusEndSignal={1} />
+            </TooltipProvider>,
+        )
 
         const textarea = screen.getByLabelText<HTMLTextAreaElement>('转发附言')
         expect(document.activeElement).toBe(textarea)
@@ -39,7 +48,11 @@ describe('RepostComposer', () => {
     })
 
     it('没有引用信号时不主动抢焦点', () => {
-        render(<RepostComposer {...handlers} draft="" />)
+        render(
+            <TooltipProvider>
+                <RepostComposer {...handlers} draft="" />
+            </TooltipProvider>,
+        )
 
         const textarea = screen.getByLabelText<HTMLTextAreaElement>('转发附言')
         expect(document.activeElement).not.toBe(textarea)

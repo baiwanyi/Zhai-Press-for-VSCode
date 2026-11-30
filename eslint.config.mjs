@@ -22,7 +22,11 @@ import tseslint from 'typescript-eslint'
 const vendoredUi = ['resources/shadcn/**/*.ts', 'resources/shadcn/**/*.tsx']
 
 export default defineConfig([
-    globalIgnores(['dist/**', 'node_modules/**', 'docs/**']),
+    // cloudbase/ 是独立 Node 包（云函数），自带 tsconfig 与 eslint 配置，
+    // 不纳入根工程检查：两套工具链的项目范围与产物形态不同，混检会互相误报
+    // cloudbase 与其下的云函数测试使用独立 tsconfig（customConditions: node），
+    // 不纳入本配置的 projectService；云函数源码由 cloudbase/eslint.config.mjs 检查
+    globalIgnores(['dist/**', 'node_modules/**', 'docs/**', 'cloudbase/**', '__tests__/cloudbase/**']),
     js.configs.recommended,
     tseslint.configs.recommendedTypeChecked,
     {

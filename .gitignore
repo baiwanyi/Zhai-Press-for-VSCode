@@ -3,7 +3,14 @@ node_modules/
 
 # 构建产物
 dist/
+dist.stale-*/
 out/
+
+# 覆盖率报告（由 test:coverage 生成，不入库）
+coverage/
+coverage-unit/
+coverage-integration/
+coverage-merged/
 
 # 索引库（SQLite 缓存，可随时删库重建，不参与 Git）
 *.db
@@ -18,6 +25,7 @@ out/
 releases/
 *.vsix
 
-# 环境变量（密钥禁止入库）
+# 环境变量（密钥禁止入库；.env.example 为无真实值的模板，允许入库）
 .env
 .env.*
+!.env.example

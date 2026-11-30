@@ -15,6 +15,7 @@ import { Command } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -44,6 +45,11 @@ interface AiChatContextMenuProps {
     onToggleRule: (rule: PromptRule) => void
     onRenameRule: (previousName: string, rule: PromptRule) => void
     onRemoveRule: (ruleName: string) => void
+    /** 生图模式专属：作品设定开关；对话侧不传，菜单就不出现这一项 */
+    settingToggle?: {
+        isSelected: boolean
+        onToggle: () => void
+    }
 }
 
 export function AiChatContextMenu({
@@ -55,6 +61,7 @@ export function AiChatContextMenu({
     onToggleRule,
     onRenameRule,
     onRemoveRule,
+    settingToggle,
 }: AiChatContextMenuProps): JSX.Element {
     const [isMenuOpen, setIsMenuOpen] = useState(false)
     /** 作品面板的作品目录：非空即把菜单内容换成作品面板，null 为入口清单 */
@@ -135,6 +142,18 @@ export function AiChatContextMenu({
                             <DropdownMenuContent align="start" className="w-56">
                                 <DropdownMenuLabel>添加上下文</DropdownMenuLabel>
                                 <DropdownMenuSeparator />
+                                {settingToggle === undefined ? null : (
+                                    <>
+                                        <DropdownMenuCheckboxItem
+                                            checked={settingToggle.isSelected}
+                                            onCheckedChange={settingToggle.onToggle}
+                                            onSelect={(event) => event.preventDefault()}
+                                        >
+                                            作品设定
+                                        </DropdownMenuCheckboxItem>
+                                        <DropdownMenuSeparator />
+                                    </>
+                                )}
                                 <AiChatContextSourceMenu
                                     scope={scope}
                                     onClose={closeMenu}

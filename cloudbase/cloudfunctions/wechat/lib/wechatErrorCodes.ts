@@ -1,9 +1,9 @@
 /**
- * 微信公众号全局错误码中英文对照：错误码项目与官方全局错误码页面完全对齐。
- * 复用约定：数据源为官方全局错误码页面表格，字段按错误码、中文描述、英文描述三项组织。
- * 关键约束：按错误码数值升序排列并按码值去重，同一码的描述取首个非空官方记录；
- * 官方未提供某语言描述时：英文优先取官方英文版，其余由机器翻译补全（非官方原文），
- * 列序错位的中文归位。
+ * 微信全局错误码对照表：本云函数对外错误提示的中文描述唯一数据源，与官方全局错误码页面对齐。
+ * 复用约定：字段按错误码、中文描述、英文描述组织；errors.ts 查本表取 zh 描述，en 仅供内部对照，
+ * 不随响应包络外泄；上游英文 errmsg 一律不以任何形式透出。
+ * 关键约束：按错误码数值升序排列并按码值去重，同一码取首个非空官方记录；官方未提供时中文由机器翻译
+ * 补全（非官方原文）、英文优先取官方英文版；新增码值须保持原始写法（含负数与通配码 -40400x）。
  */
 
 /** 单条错误码对照：code 保留官方原始写法（含负数与通配码 -40400x） */
@@ -1979,3 +1979,14 @@ export const WECHAT_ERROR_CODES: readonly WechatErrorCodeEntry[] = [
     { code: '10080001', zh: '账号已注销', en: 'The account has been canceled' },
     { code: '10080002', zh: '小店的视频号带货身份为达人号，不允许使用该功能，如需使用，请将带货身份修改为商家', en: 'The shop\'s WeChat Channels selling identity is an influencer account, so this feature cannot be used. To use it, change the selling identity to Merchant.' },
 ]
+
+/** 码值索引：模块加载时构建一次，避免每次错误响应线性扫描整张表 */
+const ZH_BY_CODE = new Map<string, string>()
+for (const entry of WECHAT_ERROR_CODES) {
+    ZH_BY_CODE.set(entry.code, entry.zh)
+}
+
+/** 按官方错误码取中文描述：未登记返回 null，由调用方决定兜底文案；英文描述不对外提供 */
+export function describeWechatErrorZh(code: number): string | null {
+    return ZH_BY_CODE.get(String(code)) ?? null
+}

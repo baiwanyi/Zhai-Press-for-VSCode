@@ -163,6 +163,9 @@ function ComposerBody({
     const {
         chips,
         characterChip,
+        settingChip,
+        toggleSetting,
+        setCharacter,
         promptChips,
         ruleChips,
         referenceChips,
@@ -422,6 +425,15 @@ function ComposerBody({
                         onTogglePrompt={togglePrompt}
                         onRenamePrompt={renamePrompt}
                         onRemovePrompt={removePrompt}
+                        rolePicker={{
+                            characters,
+                            selectedId: characterChip?.value ?? null,
+                            onSelect: setCharacter,
+                        }}
+                        settingToggle={{
+                            isSelected: settingChip !== null,
+                            onToggle: toggleSetting,
+                        }}
                     />
                 </AppComposerHeader>
 

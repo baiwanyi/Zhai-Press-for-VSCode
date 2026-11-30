@@ -1,18 +1,17 @@
 /**
- * AccessToken 管理：按账号分桶缓存，并对进行中的刷新请求做 singleflight 合并。
- * 复用约定：凭证换取统一走 client 的 requestWechatToken，本层只负责缓存与并发；调用方传入账号凭据，
- * 不感知缓存实现，鉴权失败的原因码原样返回给账号服务落库。
- * 关键约束：同一账号并发调用只触发一次网络请求——各自刷新的 Token 会互相失效，是公众号对接的经典坑；
- * 提前 5 分钟视为过期，避免请求途中恰好越过有效期；账号被删除或密钥被改写时必须 invalidate，
- * 否则后续请求会继续复用旧账号的 Token。
+ * 账号凭据分发：中转模式下客户端不再换取 access_token，本层只把本地账号 id 映射为云端账号别名。
+ * 复用约定：`getToken` 的返回形状保持不变，`token.accessToken` 字段承载**账号别名**而非平台令牌，
+ * 这样 openapi 与各 Service 的调用点无需改动；`invalidate` / `clear` 保留为空操作，
+ * 供密钥变更、账号删除等既有调用点继续使用。
+ * 关键约束：凭证换取已整体移交云端（5.3.3 抢刷新权），本文件不得再出现任何换取 Token 的网络调用；
+ * 字段名 `accessToken` 是历史命名，语义已变为账号别名，重命名列为后续清理项。
  */
-import { NETWORK_ERROR_CODE, requestWechatToken } from './client'
 import type { WechatAuthOutcome } from './client'
 
-/** 提前刷新窗口：剩余有效期不足该秒数即视为过期 */
-const EARLY_REFRESH_SECONDS = 300
+/** 别名的「有效期」：无实际过期，保留字段以维持既有返回形状 */
+const ALIAS_TTL_SECONDS = 7200
 
-/** 鉴权失败事件：账号 id、平台错误码与可执行提示 */
+/** 鉴权失败事件：中转模式下仅账号被停用等场景会用到 */
 export interface WechatAuthFailure {
     accountId: string
     errorCode: number
@@ -21,94 +20,50 @@ export interface WechatAuthFailure {
 
 /** 构造选项：鉴权失败的上报出口 */
 export interface WechatTokenServiceOptions {
-    /**
-     * 鉴权失败回调：所有 Token 获取都经过本服务，在这里统一上报可以覆盖账号测试、素材上传、
-     * 草稿提交与群发，不必在每个调用方各写一遍。
-     * 关键约束：网络失败（errorCode 为 NETWORK_ERROR_CODE）不上报——那不代表账号鉴权失效，
-     * 上报会让断网时的账号被误标成错误态。
-     */
+    /** 鉴权失败回调：中转模式下由云端统一持有密钥，本层不再主动上报 */
     onAuthFailure?: (failure: WechatAuthFailure) => void
 }
 
-/** 鉴权请求：账号 id 用于分桶，凭据由账号服务读出后传入 */
+/** 凭据请求：accountId 即云端账号别名 */
 export interface WechatTokenRequest {
     accountId: string
-    appId: string
-    appSecret: string
-}
-
-/** 缓存项：token 与绝对过期时间（毫秒） */
-interface TokenCacheEntry {
-    token: string
-    expiresAt: number
+    /** 中转模式下不再需要，保留字段以兼容既有调用点 */
+    appId?: string
+    /** 中转模式下不再需要；AppSecret 只存在云端 */
+    appSecret?: string
 }
 
 export class WechatTokenService {
-    /** 账号 id → 缓存凭证 */
-    private readonly cache = new Map<string, TokenCacheEntry>()
-
-    /** 账号 id → 进行中的刷新请求，用于合并并发调用 */
-    private readonly inflight = new Map<string, Promise<WechatAuthOutcome>>()
-
     public constructor(private readonly options: WechatTokenServiceOptions = {}) {}
 
     /**
-     * 取该账号可用的 access_token：命中缓存直接返回，未命中则发起（或复用）一次刷新。
-     * 失败结果不缓存，下一次调用会重新尝试，避免一次网络抖动把账号长期钉在失败态。
+     * 取该账号的调用凭据：中转模式下就是账号别名本身。
+     * 保留 Promise 形态与错误分支，使所有既有调用点（含 `if (!auth.ok)` 判断）无需改动。
      */
-    public async getToken(request: WechatTokenRequest): Promise<WechatAuthOutcome> {
-        const cached = this.cache.get(request.accountId)
-        if (cached !== undefined && cached.expiresAt > Date.now()) {
-            return {
-                ok: true,
-                token: { accessToken: cached.token, expiresIn: Math.floor((cached.expiresAt - Date.now()) / 1000) },
+    public getToken(request: WechatTokenRequest): Promise<WechatAuthOutcome> {
+        if (request.accountId.length === 0) {
+            const failure: WechatAuthFailure = {
+                accountId: request.accountId,
+                errorCode: 0,
+                message: '账号别名为空，请先完成设备绑定与账号登记',
             }
+            this.options.onAuthFailure?.(failure)
+            return Promise.resolve({ ok: false, errorCode: failure.errorCode, message: failure.message })
         }
-
-        const running = this.inflight.get(request.accountId)
-        if (running !== undefined) {
-            return running
-        }
-
-        const task = this.refresh(request)
-        this.inflight.set(request.accountId, task)
-        try {
-            return await task
-        } finally {
-            this.inflight.delete(request.accountId)
-        }
-    }
-
-    /** 丢弃该账号的缓存：密钥变更、账号删除或收到 Token 失效错误码时调用 */
-    public invalidate(accountId: string): void {
-        this.cache.delete(accountId)
-        this.inflight.delete(accountId)
-    }
-
-    /** 清空全部缓存：扩展停用或切换存储根时调用 */
-    public clear(): void {
-        this.cache.clear()
-        this.inflight.clear()
-    }
-
-    /** 实际发起刷新：成功后写入缓存（扣除提前刷新窗口） */
-    private async refresh(request: WechatTokenRequest): Promise<WechatAuthOutcome> {
-        const outcome = await requestWechatToken(request.appId, request.appSecret)
-        if (!outcome.ok) {
-            if (outcome.errorCode !== NETWORK_ERROR_CODE) {
-                this.options.onAuthFailure?.({
-                    accountId: request.accountId,
-                    errorCode: outcome.errorCode,
-                    message: outcome.message,
-                })
-            }
-            return outcome
-        }
-        const lifetimeSeconds = Math.max(outcome.token.expiresIn - EARLY_REFRESH_SECONDS, 0)
-        this.cache.set(request.accountId, {
-            token: outcome.token.accessToken,
-            expiresAt: Date.now() + lifetimeSeconds * 1000,
+        return Promise.resolve({
+            ok: true,
+            token: { accessToken: request.accountId, expiresIn: ALIAS_TTL_SECONDS },
         })
-        return outcome
+    }
+
+    /** 中转模式无本地缓存，保留空实现供既有调用点使用 */
+    public invalidate(accountId: string): void {
+        // 无需清理：凭据由云端持有，入参仅为保持既有调用签名
+        void accountId
+    }
+
+    /** 中转模式无本地缓存，保留空实现供既有调用点使用 */
+    public clear(): void {
+        // 无需清理：凭据由云端持有
     }
 }

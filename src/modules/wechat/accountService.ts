@@ -52,8 +52,8 @@ import type * as vscode from 'vscode'
 /** 当前账号在 globalState 中的键：与仪表盘页内路由各自表达选择，此处供工作流面板按账号取数 */
 const SELECTED_ACCOUNT_KEY = 'zhai.wechat.selectedAccountId'
 
-/** 未配置密钥时的状态提示 */
-const MISSING_SECRET_HINT = '尚未配置凭据，请在「密钥设置」里填写 AppID 与 AppSecret。'
+/** 未配置云端账号时的状态提示：中转模式下由云端持有密钥 */
+const MISSING_SECRET_HINT = '尚未登记云端公众号账号，请在设备绑定时由管理员在云端登记账号别名。'
 
 /** 服务依赖：库、密钥存取、Token 缓存与当前账号的持久化位置 */
 export interface WechatAccountServiceDeps {
@@ -95,9 +95,9 @@ export class WechatAccountService {
     }
 
     /**
-     * 创建账号：只写账号设置，凭据留空等用户在「密钥设置」里补。
-     * 关键约束：AppID 未配置前落空串，状态置为未鉴权并给出「去填密钥」的提示；
-     * 批次目录以 AppID 命名，因此未配置凭据的账号不能建批次（由批次服务校验）。
+     * 创建账号：只写账号设置，AppID / AppSecret 留空等用户在「密钥设置」里补。
+     * 关键约束：AppID 未配置前落空串，状态置为未鉴权并给出「去登记云端账号」的提示；
+     * 批次目录以 AppID 命名，因此未配置账号的账号不能建批次（由批次服务校验）。
      */
     public async create(request: CreateWechatAccountRequest): Promise<CreateWechatAccountResult> {
         const name = readWechatAccountName(request.name)
@@ -152,9 +152,9 @@ export class WechatAccountService {
     }
 
     /**
-     * 保存凭据并立即鉴权：AppID 必填，AppSecret 留空表示沿用已存密钥。
+     * 保存云端账号映射并立即鉴权：AppID 必填，AppSecret 可留空（中转模式下密钥只存在云端）。
      * 关键约束：AppID 与其他账号重复即拒绝；写入后先失效 Token 再鉴权，
-     * 否则续用旧 Token 会让「改完密钥仍连不上」看起来像没生效。
+     * 否则续用旧 Token 会让「改完账号仍连不上」看起来像没生效。
      */
     public async saveCredentials(
         request: SaveWechatAccountCredentialsRequest,
@@ -168,12 +168,10 @@ export class WechatAccountService {
         if (duplicated !== null && duplicated.id !== existing.id) {
             throw new Error(`该 AppID 已被其它账号使用：${appId}`)
         }
+        // 中转模式下 AppSecret 只存在云端；本地若填了则兼容旧流程，留空不是错误
         const nextSecret = request.appSecret?.trim() ?? ''
         if (nextSecret.length > 0) {
             await this.deps.secrets.write(existing.id, nextSecret)
-        } else if (existing.app_id.length === 0) {
-            // 首次配置：没有 AppSecret 就无从鉴权，直接拒绝而不是留下半个凭据
-            throw new Error('首次配置需要同时填写 AppSecret')
         }
 
         if (appId !== existing.app_id) {
@@ -254,9 +252,9 @@ export class WechatAccountService {
         if (row === null) {
             throw new Error('账号不存在，可能已被删除')
         }
-        const appSecret = await this.deps.secrets.read(id)
         const now = new Date().toISOString()
-        if (appSecret === undefined || appSecret.length === 0) {
+        // 中转模式下 AppID 即云端账号别名，未登记才是「未配置」；AppSecret 只存在云端，本地有无都不参与判断
+        if (row.app_id.length === 0) {
             updateWechatAccountAuth(this.deps.db, {
                 id,
                 status: 'unauthenticated',
@@ -268,7 +266,7 @@ export class WechatAccountService {
         }
 
         this.deps.tokens.invalidate(id)
-        const outcome = await this.deps.tokens.getToken({ accountId: id, appId: row.app_id, appSecret })
+        const outcome = await this.deps.tokens.getToken({ accountId: id, appId: row.app_id })
         if (outcome.ok) {
             updateWechatAccountAuth(this.deps.db, {
                 id,

@@ -30,7 +30,7 @@ export class WechatQrcodeService {
         if (!ticket.ok) {
             throw new Error(ticket.message)
         }
-        const image = await fetchWechatQrcodeImage(ticket.data)
+        const image = await fetchWechatQrcodeImage(accessToken, ticket.data)
         if (!image.ok) {
             throw new Error(image.message)
         }

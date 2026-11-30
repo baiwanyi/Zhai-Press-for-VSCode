@@ -13,6 +13,7 @@ import {
     describeCommentError,
     describeMenuError,
     describeWechatError,
+    invokeWechatAction,
     postWechatJson,
     NETWORK_ERROR_CODE,
 } from './client'
@@ -49,9 +50,6 @@ import {
     USERS_SUMMARY_ENDPOINT,
 } from './endpoints'
 
-/** 二维码图片体积上限：平台返回的是小尺寸图，超限按异常处理 */
-const QRCODE_MAX_BYTES = 2 * 1024 * 1024
-
 /** 素材图片体积上限：列表只显示缩略图，超限按异常处理 */
 const MATERIAL_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
@@ -64,8 +62,8 @@ const MENU_NOT_EXIST_CODE = 46003
 /** 查询类接口结果 */
 export type WechatApiResult<T> = { ok: true; data: T } | { ok: false; errorCode: number; message: string }
 
-/** GET 请求的超时：与 JSON 写接口一致 */
-const GET_TIMEOUT_MS = 15_000
+/** 图床下载超时：仅用于微信图片域名的直连下载（那不是 API 调用，不经过中转） */
+const IMAGE_FETCH_TIMEOUT_MS = 15_000
 
 /** 收窄错误文本：与 client 同口径，不依赖前端 utils */
 function errorText(cause: unknown): string {
@@ -73,47 +71,25 @@ function errorText(cause: unknown): string {
 }
 
 /**
- * 通用 GET JSON：平台只对查询类接口提供 GET，报文形状与 POST 一致。
- * 关键约束：与 postWechatJson 一样只返回 errcode 为 0 的报文。
+ * 通用 GET 动作：`menu.get` / `user.get` / `tag.list` 等查询类动作。
+ * 关键约束：查询参数走固定白名单透传（`query` 字段），不接受调用方拼 URL；
+ * 与 postWechatJson 一样只返回成功报文，失败归一到错误分支。
  */
 async function getWechatJson(
-    token: string,
-    endpoint: string,
-    params: Record<string, string> = {},
+    account: string,
+    action: string,
+    query: Record<string, string> = {},
     describeError: (errorCode: number) => string = (errorCode) => describeWechatError(errorCode).hint,
 ): Promise<WechatApiResult<Record<string, unknown>>> {
-    const url = new URL(endpoint)
-    url.searchParams.set('access_token', token)
-    for (const [key, value] of Object.entries(params)) {
-        url.searchParams.set(key, value)
+    const outcome = await invokeWechatAction({ account, action, query })
+    if (!outcome.ok) {
+        return {
+            ok: false,
+            errorCode: outcome.errorCode,
+            message: outcome.message.length > 0 ? outcome.message : describeError(outcome.errorCode),
+        }
     }
-
-    let response: Response
-    try {
-        response = await fetch(url, { signal: AbortSignal.timeout(GET_TIMEOUT_MS) })
-    } catch (cause) {
-        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `无法连接微信接口：${errorText(cause)}` }
-    }
-    if (!response.ok) {
-        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `微信接口返回 HTTP ${String(response.status)}` }
-    }
-
-    let raw: unknown
-    try {
-        raw = await response.json()
-    } catch (cause) {
-        return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `微信接口返回无法解析：${errorText(cause)}` }
-    }
-    if (typeof raw !== 'object' || raw === null) {
-        return { ok: false, errorCode: -1, message: '微信接口返回格式异常' }
-    }
-
-    const candidate = raw as Record<string, unknown>
-    const errorCode = typeof candidate.errcode === 'number' ? candidate.errcode : 0
-    if (errorCode !== 0) {
-        return { ok: false, errorCode, message: describeError(errorCode) }
-    }
-    return { ok: true, data: candidate }
+    return { ok: true, data: outcome.data }
 }
 
 /** 读取菜单：未配置时返回空数组而不是错误 */
@@ -804,7 +780,7 @@ async function fetchImageDataUrl(
 ): Promise<WechatApiResult<string>> {
     let response: Response
     try {
-        response = await fetch(url, { signal: AbortSignal.timeout(GET_TIMEOUT_MS) })
+        response = await fetch(url, { signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS) })
     } catch (cause) {
         return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `无法连接${labels.source}：${errorText(cause)}` }
     }
@@ -831,10 +807,18 @@ async function fetchImageDataUrl(
  * 取二维码图片并内联：Webview 的 CSP 不放行微信图片域名，不能直接回传远程地址。
  * 关键约束：票据只作为查询参数，不写日志；只接受 jpeg/png 且限制体积，避免把异常响应当图片送出。
  */
-export async function fetchWechatQrcodeImage(ticket: string): Promise<WechatApiResult<string>> {
-    const url = new URL(QRCODE_SHOW_ENDPOINT)
-    url.searchParams.set('ticket', ticket)
-    return fetchImageDataUrl(url.toString(), QRCODE_MAX_BYTES, { source: '微信接口', image: '微信二维码图片' })
+export async function fetchWechatQrcodeImage(account: string, ticket: string): Promise<WechatApiResult<string>> {
+    // showqrcode 免 token，但仍统一走中转；云端按上游 Content-Type 判定为二进制，回传 contentType + base64
+    const outcome = await invokeWechatAction({ account, action: QRCODE_SHOW_ENDPOINT, query: { ticket } })
+    if (!outcome.ok) {
+        return { ok: false, errorCode: outcome.errorCode, message: outcome.message }
+    }
+    const contentType = typeof outcome.data['contentType'] === 'string' ? outcome.data['contentType'] : ''
+    const base64 = typeof outcome.data['base64'] === 'string' ? outcome.data['base64'] : ''
+    if ((contentType !== 'image/jpeg' && contentType !== 'image/png') || base64.length === 0) {
+        return { ok: false, errorCode: -1, message: '微信二维码图片格式异常' }
+    }
+    return { ok: true, data: `data:${contentType};base64,${base64}` }
 }
 
 /** 判断是否为可显示的微信素材图床地址：只放行白名单域名与 http/https */

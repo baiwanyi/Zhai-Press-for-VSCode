@@ -141,9 +141,9 @@ export type CreateWechatAccountRequest = WechatAccountProfileInput
 export interface SaveWechatAccountCredentialsRequest {
     /** 目标账号 id */
     id: string
-    /** 平台 AppID：未配置时必填，改它会让旧 Token 失效并重新鉴权 */
+    /** 云端账号别名：未配置时必填，改它会让旧 Token 失效并重新鉴权 */
     appId: string
-    /** 平台 AppSecret：留空或缺省表示沿用已存密钥 */
+    /** 兼容旧流程的可选字段：中转模式下密钥只存在云端，留空或缺省均不影响鉴权 */
     appSecret?: string
 }
 
@@ -250,7 +250,8 @@ export function isWechatAppId(value: unknown): value is string {
 
 /** 收窄 AppSecret：形态不符即拒绝；密码本身不做 trim 之外的改造 */
 export function isWechatAppSecret(value: unknown): value is string {
-    return typeof value === 'string' && APP_SECRET_PATTERN.test(value.trim())
+    // 空串与 undefined 等价：中转模式下密钥只存在云端，本地留空表示不填写
+    return typeof value === 'string' && (value.trim().length === 0 || APP_SECRET_PATTERN.test(value.trim()))
 }
 
 /** 收窄账号设置里的可选字段：类型与默认作者都只接受字符串 */
