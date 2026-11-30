@@ -248,11 +248,11 @@ export class WechatFanSyncService {
     }
 
     /** 全量回读黑名单并覆盖标记；接口失败时保留旧标记，不让一次抖动清空已拉黑状态 */
-    private async syncBlacklist(accountId: string, accessToken: string): Promise<void> {
+    private async syncBlacklist(accountId: string, appId: string): Promise<void> {
         const openids: string[] = []
         let begin: string | undefined
         for (let page = 0; page < BLACKLIST_MAX_PAGES; page += 1) {
-            const outcome = await fetchWechatBlacklist(accessToken, begin)
+            const outcome = await fetchWechatBlacklist(appId, begin)
             if (!outcome.ok) {
                 return
             }
@@ -271,11 +271,11 @@ export class WechatFanSyncService {
         if (task.status === 'success') {
             return { task: readTask(task) }
         }
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
 
         // 标签只在首轮拉一次：标签变更频率低，重复拉取会浪费接口额度
         if (task.page_count === 0) {
-            const tags = await fetchWechatTags(accessToken)
+            const tags = await fetchWechatTags(appId)
             if (tags.ok) {
                 const now = new Date().toISOString()
                 for (const tag of tags.data) {
@@ -292,7 +292,7 @@ export class WechatFanSyncService {
 
         let current = task
         for (let page = 0; page < MAX_PAGES_PER_CALL; page += 1) {
-            const outcome = await fetchWechatFanPage(accessToken, current.cursor)
+            const outcome = await fetchWechatFanPage(appId, current.cursor)
             if (!outcome.ok) {
                 const status = outcome.errorCode === QUOTA_ERROR_CODE ? 'partial' : 'failed'
                 current = {
@@ -310,7 +310,7 @@ export class WechatFanSyncService {
             let missing = 0
             for (let offset = 0; offset < openids.length; offset += WECHAT_FAN_BATCH_LIMIT) {
                 const batch = openids.slice(offset, offset + WECHAT_FAN_BATCH_LIMIT)
-                const profiles = await fetchWechatFanProfiles(accessToken, batch)
+                const profiles = await fetchWechatFanProfiles(appId, batch)
                 if (profiles.ok) {
                     missing += saveBatch(
                         this.deps.db,
@@ -337,7 +337,7 @@ export class WechatFanSyncService {
                 error_hint: null,
             }
             if (isLastPage) {
-                await this.syncBlacklist(request.accountId, accessToken)
+                await this.syncBlacklist(request.accountId, appId)
                 current = {
                     ...current,
                     unfollowed:

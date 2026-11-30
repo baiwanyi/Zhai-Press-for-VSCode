@@ -67,8 +67,8 @@ export class WechatMaterialNewsService {
     public async open(accountId: string, issueId: string): Promise<WechatMaterialNewsOpenResult> {
         const issue = this.requireIssue(accountId, issueId)
         if (issue.media_id !== null && issue.media_id.length > 0) {
-            const { accessToken } = await requireWechatToken(this.deps, accountId)
-            const lookup = await fetchDraftPreviewUrl(accessToken, issue.media_id)
+            const { appId } = await requireWechatToken(this.deps, accountId)
+            const lookup = await fetchDraftPreviewUrl(appId, issue.media_id)
             if (lookup.url !== null) {
                 await this.deps.openLink(lookup.url)
                 return { opened: true, target: 'preview' }

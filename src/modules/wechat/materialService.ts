@@ -264,19 +264,15 @@ export class WechatMaterialService {
         if (account === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        const appSecret = await this.deps.secrets.read(accountId)
-        if (appSecret === undefined || appSecret.length === 0) {
-            throw new Error('公众号密钥缺失，无法删除素材')
-        }
+        // 凭证由云端持有：这里只取账号别名，不再要求本机配置 AppSecret
         const tokenOutcome = await this.deps.tokens.getToken({
             accountId,
             appId: account.app_id,
-            appSecret,
         })
         if (!tokenOutcome.ok) {
             throw new Error(tokenOutcome.message)
         }
-        const outcome = await deleteWechatMaterialByMediaId(tokenOutcome.token.accessToken, row.media_id)
+        const outcome = await deleteWechatMaterialByMediaId(tokenOutcome.token.appId, row.media_id)
         if (!outcome.ok) {
             throw new Error(outcome.message)
         }
@@ -335,20 +331,16 @@ export class WechatMaterialService {
             return { ok: true, record: cached, reused: true }
         }
 
-        const appSecret = await this.deps.secrets.read(input.accountId)
-        if (appSecret === undefined || appSecret.length === 0) {
-            throw new Error('公众号密钥缺失，无法上传素材')
-        }
+        // 凭证由云端持有：这里只取账号别名，不再要求本机配置 AppSecret
         const tokenOutcome = await this.deps.tokens.getToken({
             accountId: input.accountId,
             appId: input.appId,
-            appSecret,
         })
         if (!tokenOutcome.ok) {
             throw new Error(tokenOutcome.message)
         }
 
-        const outcome = await uploadWechatImageMaterial(tokenOutcome.token.accessToken, {
+        const outcome = await uploadWechatImageMaterial(tokenOutcome.token.appId, {
             bytes,
             fileName,
             mimeType,

@@ -65,8 +65,8 @@ export function WechatAccountDialog({
             title={isEditing ? '账号设置' : '添加公众号'}
             description={
                 isEditing
-                    ? '只改展示用的账号资料；AppID 与 AppSecret 在「密钥设置」里单独维护。'
-                    : '先填账号资料即可创建，创建后再到「密钥设置」填写 AppID 与 AppSecret 完成鉴权。'
+                    ? '只改展示用的账号资料；AppID 在「密钥设置」里单独维护，AppSecret 由云端保存。'
+                    : '先填账号资料即可创建，创建后再到「密钥设置」填写 AppID 完成鉴权。'
             }
             confirmLabel={isEditing ? '保存' : '创建账号'}
             isLoading={isSubmitting}

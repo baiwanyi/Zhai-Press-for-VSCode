@@ -1,10 +1,10 @@
 /**
- * 账号凭据分发：中转模式下客户端不再换取 access_token，本层只把本地账号 id 映射为云端账号别名。
- * 复用约定：`getToken` 的返回形状保持不变，`token.accessToken` 字段承载**账号别名**而非平台令牌，
- * 这样 openapi 与各 Service 的调用点无需改动；`invalidate` / `clear` 保留为空操作，
- * 供密钥变更、账号删除等既有调用点继续使用。
+ * 账号凭据分发：中转模式下客户端不再换取 access_token，本层只解析出云端账号别名。
+ * 复用约定：`getToken` 的返回形状保持不变，`token.appId` 字段承载云端账号标识（别名即 AppID），
+ * 这样 openapi 与各 Service 的调用点无需改动；AppID 未填时无法发起业务调用，
+ * 本层直接给出可执行提示而不是拼出空标识。
  * 关键约束：凭证换取已整体移交云端（5.3.3 抢刷新权），本文件不得再出现任何换取 Token 的网络调用；
- * 字段名 `accessToken` 是历史命名，语义已变为账号别名，重命名列为后续清理项。
+ * 字段名已统一为 appId，不再使用名不副实的 accessToken。
  */
 import type { WechatAuthOutcome } from './client'
 
@@ -24,11 +24,12 @@ export interface WechatTokenServiceOptions {
     onAuthFailure?: (failure: WechatAuthFailure) => void
 }
 
-/** 凭据请求：accountId 即云端账号别名 */
+/** 凭据请求：别名由 appId 提供，accountId 仅用于错误定位 */
 export interface WechatTokenRequest {
+    /** 本地账号 id：只用于错误上报与日志定位，不参与别名计算 */
     accountId: string
-    /** 中转模式下不再需要，保留字段以兼容既有调用点 */
-    appId?: string
+    /** 云端账号别名：按约定等于公众号 AppID，必填 */
+    appId: string
     /** 中转模式下不再需要；AppSecret 只存在云端 */
     appSecret?: string
 }
@@ -41,18 +42,20 @@ export class WechatTokenService {
      * 保留 Promise 形态与错误分支，使所有既有调用点（含 `if (!auth.ok)` 判断）无需改动。
      */
     public getToken(request: WechatTokenRequest): Promise<WechatAuthOutcome> {
-        if (request.accountId.length === 0) {
+        // 别名即 AppID：未填写时任何业务动作都无法定位云端账号，这里先拦下
+        const alias = request.appId.trim()
+        if (alias.length === 0) {
             const failure: WechatAuthFailure = {
                 accountId: request.accountId,
                 errorCode: 0,
-                message: '账号别名为空，请先完成设备绑定与账号登记',
+                message: '尚未登记云端公众号账号：请先在「密钥设置」填写 AppID（AppID 即云端账号别名）',
             }
             this.options.onAuthFailure?.(failure)
             return Promise.resolve({ ok: false, errorCode: failure.errorCode, message: failure.message })
         }
         return Promise.resolve({
             ok: true,
-            token: { accessToken: request.accountId, expiresIn: ALIAS_TTL_SECONDS },
+            token: { appId: alias, expiresIn: ALIAS_TTL_SECONDS },
         })
     }
 

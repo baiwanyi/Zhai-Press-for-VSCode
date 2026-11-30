@@ -30,8 +30,8 @@ const fake = vi.hoisted(() => ({
 }))
 
 vi.mock('../src/modules/wechat/accountToken', () => ({
-    requireWechatToken: (): Promise<{ account: { id: string }; accessToken: string }> =>
-        Promise.resolve({ account: { id: 'acc-1' }, accessToken: 'fake-token' }),
+    requireWechatToken: (): Promise<{ account: { id: string }; appId: string }> =>
+        Promise.resolve({ account: { id: 'acc-1' }, appId: 'wx-fake-appid' }),
 }))
 
 vi.mock('../src/modules/wechat/openapi', () => ({

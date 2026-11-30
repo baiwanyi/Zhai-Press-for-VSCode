@@ -32,7 +32,7 @@ export interface InvokeFile {
 
 /** 一次业务调用的入参 */
 export interface InvokeRequest {
-    /** 账号别名（不是 appid） */
+    /** 账号别名：按云端约定等于公众号 AppID，由 tokenService 统一解析后填入 */
     readonly account: string
     /** 动作名，必须在云端动作表内 */
     readonly action: string

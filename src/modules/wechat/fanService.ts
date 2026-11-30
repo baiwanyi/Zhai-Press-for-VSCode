@@ -141,8 +141,8 @@ export class WechatFanService {
             }
         }
 
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const page = await fetchWechatFanPage(accessToken, request.nextOpenid)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const page = await fetchWechatFanPage(appId, request.nextOpenid)
         if (!page.ok) {
             throw new Error(page.message)
         }
@@ -151,7 +151,7 @@ export class WechatFanService {
             return { fans: [], total: page.data.total }
         }
 
-        const profiles = await fetchWechatFanProfiles(accessToken, openids)
+        const profiles = await fetchWechatFanProfiles(appId, openids)
         if (!profiles.ok) {
             return {
                 fans: openids.map((openid) => ({
@@ -247,8 +247,8 @@ export class WechatFanService {
         if (rows.length > 0) {
             return { tags: rows.map(readTag) }
         }
-        const { accessToken } = await requireWechatToken(this.deps, accountId)
-        const outcome = await fetchWechatTags(accessToken)
+        const { appId } = await requireWechatToken(this.deps, accountId)
+        const outcome = await fetchWechatTags(appId)
         if (!outcome.ok) {
             throw new Error(outcome.message)
         }

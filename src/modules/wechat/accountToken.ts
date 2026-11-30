@@ -1,9 +1,9 @@
 /**
- * 账号 Token 取用：把「账号 → AppSecret → access_token」这段重复流程收在一处。
- * 复用约定：素材、草稿、群发与三个运营服务都走本函数，Token 由 tokenService 统一缓存与并发合并，
- * 密钥只从 SecretStorage 读取，任何服务都不把密钥写进返回值或错误消息。
- * 关键约束：三条失败路径（账号不存在、密钥缺失、换取失败）都抛成带可执行提示的错误，
- * 由协议层统一转成 toast，服务内部不再各自包装。
+ * 账号调用桥接：把「本地账号 id → 云端账号标识（别名即 AppID）」这段重复流程收在一处。
+ * 复用约定：素材、草稿、群发与三个运营服务都走本函数；中转模式下凭证由云端持有，
+ * 本函数只做账号存在性检查与 AppID 解析，不再读取本机 AppSecret。
+ * 关键约束：账号不存在时抛出可执行提示，由协议层统一转成 toast；
+ * `appId` 是云端唯一能定位账号的标识，不得用于任何本机签名或直连调用。
  */
 import { findWechatAccount } from './db/accountRepository'
 import type { WechatSecretStore } from './credentials'
@@ -11,32 +11,32 @@ import type { WechatAccountRow } from './db/accountRepository'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
 
-/** 取 Token 所需的三个依赖：账号表、密钥存储与 Token 缓存 */
+/** 取标识所需的依赖：账号表与凭据分发层 */
 export interface WechatTokenAccessDeps {
     db: Database.Database
+    /**
+     * 本机 AppSecret 存储：中转模式下已不参与取凭据（凭证由云端持有），
+     * 保留字段只为不打断既有装配，账号摘要展示仍会读它判断「是否配置过」。
+     */
     secrets: WechatSecretStore
     tokens: WechatTokenService
 }
 
-/** 取到的账号与 Token：账号行用于读取 AppID、类型等展示字段 */
+/** 取到的账号与调用标识：账号行用于读取 AppID、类型等展示字段，appId 直接作为中转请求的 account */
 export interface WechatTokenAccess {
     account: WechatAccountRow
-    accessToken: string
+    appId: string
 }
 
-/** 取当前账号的 access_token，失败即抛错 */
+/** 取当前账号的调用标识（AppID），账号不存在即抛错 */
 export async function requireWechatToken(deps: WechatTokenAccessDeps, accountId: string): Promise<WechatTokenAccess> {
     const account = findWechatAccount(deps.db, accountId)
     if (account === null) {
         throw new Error('公众号账号不存在，可能已被删除')
     }
-    const appSecret = await deps.secrets.read(accountId)
-    if (appSecret === undefined || appSecret.length === 0) {
-        throw new Error('公众号密钥缺失：请在账号设置里重新填写 AppSecret')
-    }
-    const outcome = await deps.tokens.getToken({ accountId, appId: account.app_id, appSecret })
+    const outcome = await deps.tokens.getToken({ accountId, appId: account.app_id })
     if (!outcome.ok) {
         throw new Error(outcome.message)
     }
-    return { account, accessToken: outcome.token.accessToken }
+    return { account, appId: outcome.token.appId }
 }

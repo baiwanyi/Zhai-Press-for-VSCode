@@ -62,8 +62,8 @@ export class WechatFanWriteService {
 
     /** 新建标签：平台返回 id 后写入本地标签表 */
     public async createTag(request: WechatFanTagCreateRequest): Promise<WechatFanTagMutationResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await createWechatTag(accessToken, request.name.trim())
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await createWechatTag(appId, request.name.trim())
         if (!outcome.ok || outcome.data.id <= 0) {
             throw new Error(describeFanError(outcome.ok ? -1 : outcome.errorCode))
         }
@@ -80,8 +80,8 @@ export class WechatFanWriteService {
 
     /** 重命名标签：人数沿用本地已知值，下次同步以平台 count 覆盖 */
     public async renameTag(request: WechatFanTagRenameRequest): Promise<WechatFanTagMutationResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await renamePlatformTag(accessToken, request.id, request.name.trim())
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await renamePlatformTag(appId, request.id, request.name.trim())
         if (!outcome.ok) {
             throw new Error(describeFanError(outcome.errorCode))
         }
@@ -103,8 +103,8 @@ export class WechatFanWriteService {
 
     /** 删除标签：平台成功后清本地映射 */
     public async removeTag(request: WechatFanTagRemoveRequest): Promise<WechatFanTagRemoveResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await deletePlatformTag(accessToken, request.id)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await deletePlatformTag(appId, request.id)
         if (!outcome.ok) {
             throw new Error(describeFanError(outcome.errorCode))
         }
@@ -114,8 +114,8 @@ export class WechatFanWriteService {
 
     /** 批量打标或取消：只在平台成功后更新本地快照中的 tag_ids */
     public async tagMembers(request: WechatFanTagMembersRequest): Promise<WechatFanTagMembersResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await changeWechatTagMembers(accessToken, request.openids, request.tagId, request.action)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await changeWechatTagMembers(appId, request.openids, request.tagId, request.action)
         if (!outcome.ok) {
             throw new Error(describeFanError(outcome.errorCode))
         }
@@ -139,8 +139,8 @@ export class WechatFanWriteService {
 
     /** 修改备注：空串清除 */
     public async remark(request: WechatFanRemarkRequest): Promise<WechatFanRemarkResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await updateWechatRemark(accessToken, request.openid, request.remark)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await updateWechatRemark(appId, request.openid, request.remark)
         if (!outcome.ok) {
             throw new Error(describeFanError(outcome.errorCode))
         }
@@ -150,8 +150,8 @@ export class WechatFanWriteService {
 
     /** 拉黑或解除：不改写关注状态，只更新黑名单位；全量状态由同步时的 getBlacklist 回读校正 */
     public async blacklist(request: WechatFanBlacklistRequest): Promise<WechatFanBlacklistResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
-        const outcome = await changeWechatBlacklist(accessToken, request.openids, request.action)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
+        const outcome = await changeWechatBlacklist(appId, request.openids, request.action)
         if (!outcome.ok) {
             throw new Error(describeFanError(outcome.errorCode))
         }

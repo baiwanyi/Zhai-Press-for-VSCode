@@ -71,9 +71,9 @@ export async function invokeWechatAction(
     }
 }
 
-/** 换取成功的凭证：expiresIn 为平台给出的有效期（秒） */
+/** 账号标识：`appId` 即云端账号别名；`expiresIn` 仅保留既有返回形状，无实际过期 */
 export interface WechatTokenGrant {
-    accessToken: string
+    appId: string
     expiresIn: number
 }
 
@@ -161,7 +161,7 @@ export type WechatJsonOutcome =
     { ok: true; payload: Record<string, unknown> } | { ok: false; errorCode: number; message: string }
 
 /**
- * 通用 POST JSON：所有业务请求经中转平台转发，`account` 为账号别名、`action` 为动作名。
+ * 通用 POST JSON：所有业务请求经中转平台转发，`account` 为账号标识（别名即 AppID）、`action` 为动作名。
  * 关键约束：只返回成功报文，失败一律归一到错误分支，调用方无需逐处判错；
  * 网络失败用 NETWORK_ERROR_CODE、上游业务错误用真实 errcode 表达，便于界面判断是否值得重试。
  * `_timeoutMs` 仅为兼容既有调用点的位置参数保留——超时由中转层的 65 秒约定统一管理。

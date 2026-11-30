@@ -258,14 +258,10 @@ export class WechatPublishService {
             })
         }
 
-        const appSecret = await this.deps.secrets.read(issue.account_id)
-        if (appSecret === undefined || appSecret.length === 0) {
-            throw new Error('公众号密钥缺失，无法提交草稿')
-        }
+        // 凭证由云端持有：这里只取账号别名，不再要求本机配置 AppSecret
         const tokenOutcome = await this.deps.tokens.getToken({
             accountId: issue.account_id,
             appId: account.app_id,
-            appSecret,
         })
         if (!tokenOutcome.ok) {
             throw new Error(tokenOutcome.message)
@@ -278,7 +274,7 @@ export class WechatPublishService {
             message: `提交草稿（${String(drafts.length)} 篇）`,
         })
         const existingMediaId = issue.media_id ?? undefined
-        const outcome = await submitWechatDraft(tokenOutcome.token.accessToken, drafts, existingMediaId)
+        const outcome = await submitWechatDraft(tokenOutcome.token.appId, drafts, existingMediaId)
         if (!outcome.ok) {
             updateWechatIssueDraft(this.deps.db, {
                 id: issue.id,
@@ -356,15 +352,10 @@ export class WechatPublishService {
             throw new Error(quota.reason)
         }
 
-        const appSecret = await this.deps.secrets.read(account.id)
-        if (appSecret === undefined || appSecret.length === 0) {
-            throw new Error('公众号密钥缺失，无法群发')
-        }
-
+        // 凭证由云端持有：这里只取账号别名，不再要求本机配置 AppSecret
         const tokenOutcome = await this.deps.tokens.getToken({
             accountId: account.id,
             appId: account.app_id,
-            appSecret,
         })
         if (!tokenOutcome.ok) {
             this.markPublishFailed(
@@ -377,7 +368,7 @@ export class WechatPublishService {
             )
             throw new Error(tokenOutcome.message)
         }
-        const token = tokenOutcome.token.accessToken
+        const token = tokenOutcome.token.appId
 
         this.report(issueId, onProgress, { kind: 'progress', issueId, stage: 'submit', message: '提交群发任务' })
         const submit = await submitWechatFreepublish(token, issue.media_id)

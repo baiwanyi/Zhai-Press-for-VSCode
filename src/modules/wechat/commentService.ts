@@ -210,14 +210,14 @@ export class WechatCommentService {
      */
     private async callWithTokenRetry<T>(
         accountId: string,
-        action: (accessToken: string) => Promise<WechatApiResult<T>>,
+        action: (appId: string) => Promise<WechatApiResult<T>>,
     ): Promise<WechatApiResult<T>> {
         let access = await requireWechatToken(this.deps, accountId)
-        let outcome = await action(access.accessToken)
+        let outcome = await action(access.appId)
         if (!outcome.ok && TOKEN_INVALID_CODES.has(outcome.errorCode)) {
             this.deps.tokens.invalidate(accountId)
             access = await requireWechatToken(this.deps, accountId)
-            outcome = await action(access.accessToken)
+            outcome = await action(access.appId)
         }
         return outcome
     }

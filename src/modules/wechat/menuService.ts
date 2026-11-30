@@ -103,16 +103,16 @@ export class WechatMenuService {
      */
     private async callWithToken<T>(
         accountId: string,
-        run: (accessToken: string) => Promise<WechatApiResult<T>>,
+        run: (appId: string) => Promise<WechatApiResult<T>>,
     ): Promise<WechatApiResult<T>> {
-        const { accessToken } = await requireWechatToken(this.deps, accountId)
-        const first = await run(accessToken)
+        const { appId } = await requireWechatToken(this.deps, accountId)
+        const first = await run(appId)
         if (first.ok || (first.errorCode !== 40001 && first.errorCode !== 42001)) {
             return first
         }
         this.deps.tokens.invalidate(accountId)
         const retried = await requireWechatToken(this.deps, accountId)
-        return run(retried.accessToken)
+        return run(retried.appId)
     }
 
     /** 读取当前菜单：本地草稿优先，只有从未保存过才向平台拉取初始结构 */
@@ -121,7 +121,7 @@ export class WechatMenuService {
         if (local !== null) {
             return { hasMenu: local.length > 0, buttons: local }
         }
-        const outcome = await this.callWithToken(accountId, (accessToken) => fetchWechatMenu(accessToken))
+        const outcome = await this.callWithToken(accountId, (appId) => fetchWechatMenu(appId))
         if (!outcome.ok) {
             throw new Error(outcome.message)
         }
@@ -151,7 +151,7 @@ export class WechatMenuService {
      * 关键约束：平台成功后才清本地草稿，避免回读时又显示已删除的菜单。
      */
     public async remove(accountId: string): Promise<{ removed: boolean }> {
-        const outcome = await this.callWithToken(accountId, (accessToken) => deleteWechatMenu(accessToken))
+        const outcome = await this.callWithToken(accountId, (appId) => deleteWechatMenu(appId))
         if (!outcome.ok) {
             throw new Error(outcome.message)
         }
@@ -177,13 +177,13 @@ export class WechatMenuService {
                     '下发图片需要选择图片素材，下发图文需要已发布的图文，跳转网页需要 url，跳转小程序需要 appid、页面路径与兜底网页；内容类型需填写完整',
             )
         }
-        const saved = await this.callWithToken(request.accountId, (accessToken) => saveWechatMenu(accessToken, buttons))
+        const saved = await this.callWithToken(request.accountId, (appId) => saveWechatMenu(appId, buttons))
         if (!saved.ok) {
             throw new Error(saved.message)
         }
         saveWechatMenuJson(this.db, request.accountId, JSON.stringify(buttons), new Date().toISOString())
         // 回读一次：平台对菜单有二次校验，回读能确认真的生效；回读为空或失败时用提交结构兜底
-        const applied = await this.callWithToken(request.accountId, (accessToken) => fetchWechatMenu(accessToken))
+        const applied = await this.callWithToken(request.accountId, (appId) => fetchWechatMenu(appId))
         const remote = applied.ok && applied.data.length > 0 ? applied.data : buttons
         return { published: true, buttons: ensureMenuIds(mergeMenuContent(remote, buttons)) }
     }

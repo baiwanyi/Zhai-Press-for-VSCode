@@ -211,7 +211,7 @@ export function useWechatAccounts(): WechatAccountsState {
                 const result = await request<WechatAccountTestResult>(WECHAT_METHODS.accountTest, payload)
                 await reload()
                 if (result.status === 'connected') {
-                    toast.success('连接正常，AccessToken 已刷新')
+                    toast.success('连接正常，账号可用')
                 } else {
                     toast.warning(result.hint ?? WECHAT_STATUS_LABELS[result.status])
                 }

@@ -53,7 +53,7 @@ import type * as vscode from 'vscode'
 const SELECTED_ACCOUNT_KEY = 'zhai.wechat.selectedAccountId'
 
 /** 未配置云端账号时的状态提示：中转模式下由云端持有密钥 */
-const MISSING_SECRET_HINT = '尚未登记云端公众号账号，请在设备绑定时由管理员在云端登记账号别名。'
+const MISSING_SECRET_HINT = '尚未登记云端公众号账号，请填写 AppID 并由管理员在云端按同一 AppID 登记账号。'
 
 /** 服务依赖：库、密钥存取、Token 缓存与当前账号的持久化位置 */
 export interface WechatAccountServiceDeps {

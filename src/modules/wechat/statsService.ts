@@ -394,9 +394,9 @@ export class WechatStatsService {
 
     /** 分视图查询：按元数据分段取数，再按视图把平台字段映射成统一结构 */
     public async query(request: WechatStatsQueryRequest): Promise<WechatStatsQueryResult> {
-        const { accessToken } = await requireWechatToken(this.deps, request.accountId)
+        const { appId } = await requireWechatToken(this.deps, request.accountId)
         const { beginDate, endDate } = readStatsRange(request.range, request.view, new Date())
-        const { rows, isDelayed } = await this.collectRows(accessToken, request.view, beginDate, endDate)
+        const { rows, isDelayed } = await this.collectRows(appId, request.view, beginDate, endDate)
         switch (request.view) {
             case 'userDaily':
                 return this.readUserDaily(request, beginDate, endDate, rows, isDelayed)
@@ -438,7 +438,7 @@ export class WechatStatsService {
 
     /** 按视图元数据的跨度分段取数，任一分段失败即整体失败，避免展示半截数据 */
     private async collectRows(
-        accessToken: string,
+        appId: string,
         view: WechatStatsView,
         beginDate: string,
         endDate: string,
@@ -447,7 +447,7 @@ export class WechatStatsService {
         const chunks = splitRange(beginDate, endDate, maxDays)
         const results = await Promise.all(
             chunks.map(async (chunk) =>
-                fetchDatacube(accessToken, VIEW_ENDPOINTS[view], chunk.beginDate, chunk.endDate),
+                fetchDatacube(appId, VIEW_ENDPOINTS[view], chunk.beginDate, chunk.endDate),
             ),
         )
         const rows: WechatDatacubeRow[] = []

@@ -25,12 +25,12 @@ export class WechatQrcodeService {
         if (cached !== undefined) {
             return { dataUrl: cached }
         }
-        const { accessToken } = await requireWechatToken(this.deps, accountId)
-        const ticket = await fetchWechatQrcodeTicket(accessToken, `${FOLLOW_SCENE_PREFIX}${accountId}`)
+        const { appId } = await requireWechatToken(this.deps, accountId)
+        const ticket = await fetchWechatQrcodeTicket(appId, `${FOLLOW_SCENE_PREFIX}${accountId}`)
         if (!ticket.ok) {
             throw new Error(ticket.message)
         }
-        const image = await fetchWechatQrcodeImage(accessToken, ticket.data)
+        const image = await fetchWechatQrcodeImage(appId, ticket.data)
         if (!image.ok) {
             throw new Error(image.message)
         }

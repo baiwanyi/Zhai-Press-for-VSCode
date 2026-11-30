@@ -105,7 +105,7 @@ export interface WechatAccountSummary {
     issueCount: number
     /** 最近一次群发时间（ISO 8601），未群发过为 null */
     lastPublishAt: string | null
-    /** 是否已配置 AppSecret：明文不出宿主，前端据此判断能否发起鉴权 */
+    /** 是否在本机存过 AppSecret：仅用于界面展示，不代表鉴权前提（凭据由中转平台持有） */
     hasSecret: boolean
     /** 密钥尾号提示，形如 ****3f2a；未配置时缺省 */
     secretHint?: string
@@ -141,7 +141,7 @@ export type CreateWechatAccountRequest = WechatAccountProfileInput
 export interface SaveWechatAccountCredentialsRequest {
     /** 目标账号 id */
     id: string
-    /** 云端账号别名：未配置时必填，改它会让旧 Token 失效并重新鉴权 */
+    /** 云端账号别名（即 AppID）：未配置时必填；改它等于换账号，云端需按新值重新登记 */
     appId: string
     /** 兼容旧流程的可选字段：中转模式下密钥只存在云端，留空或缺省均不影响鉴权 */
     appSecret?: string
