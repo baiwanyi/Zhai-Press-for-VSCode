@@ -2230,19 +2230,19 @@ SDK 的承载方式**由 T-12 实测定论，只剩一种**：`@cloudbase/js-sdk
 | `types.ts` | 共享接口与字面量联合类型；无运行时代码 | 无 | 依赖任何 lib（会被编译进产物） |
 | `config.ts` | 解析并冻结 CONFIG、主密钥延迟校验 | Node 内置模块 | 依赖任何业务模块 |
 | `crypto.ts` | 摘要、HMAC、AES-GCM、安全比较、随机串 | `node:crypto` | 依赖 store / 业务 |
-| `store.ts` | 七个数据动作 + 集合常量 + SDK 单例 + 只读缓存 | config、types | 依赖 actions / auth |
-| `actions.ts` | 动作表、动作解析、上游路径拼接 | config（仅基址）、types | 依赖 store / auth（保持纯数据） |
-| `errors.ts` | 错误码、分类、`delivery` 判定、中文文案 | types | 依赖 store / 任何业务模块 |
-| `auth.ts` | 主体校验：验签、会话校验、授权 | crypto、store、errors、config、types | 依赖 forward（避免环） |
-| `session.ts` | 配对码校验、会话签发与吊销、续期轮换与重用检测、失败计数 | store、crypto、errors、config、types | 依赖 forward / logger |
-| `token.ts` | Token 获取、抢刷新权、调用微信 | store、crypto、errors、config、types | 依赖 auth |
-| `forward.ts` | 上游请求、重试状态机、二进制/multipart | actions、token、errors、config、types | 依赖 auth / logger |
-| `guard.ts` | 限流、配额、幂等三状态与回放 | store、errors、logger、types | 依赖 forward |
-| `ipGuard.ts` | IP 两阶段闸门、滑动窗口计数、阶梯封禁、名单读写 | store、errors、config、types | 依赖 forward / auth |
-| `circuit.ts` | 熔断状态、半开探测权 | store、errors、config、types | 依赖 forward / auth / logger |
-| `logger.ts` | 日志落库、审计与告警事件 | store、config、types | 依赖业务判定 |
+| `repository.ts` | 七个数据动作 + 集合常量 + SDK 单例 + 只读缓存 | config、types | 依赖 actionRegistry / authentication |
+| `actionRegistry.ts` | 动作表、动作解析、上游路径拼接 | config（仅基址）、types | 依赖 repository / authentication（保持纯数据） |
+| `errors.ts` | 错误码、分类、`delivery` 判定、中文文案 | types | 依赖 repository / 任何业务模块 |
+| `authentication.ts` | 主体校验：验签、会话校验、授权 | crypto、repository、errors、config、types | 依赖 forward（避免环） |
+| `session.ts` | 配对码校验、会话签发与吊销、续期轮换与重用检测、失败计数 | repository、crypto、errors、config、types | 依赖 forward / logger |
+| `accessToken.ts` | Token 获取、抢刷新权、调用微信 | repository、crypto、errors、config、types | 依赖 authentication |
+| `forward.ts` | 上游请求、重试状态机、二进制/multipart | actionRegistry、accessToken、errors、config、types | 依赖 authentication / logger |
+| `admission.ts` | 限流、配额、幂等三状态与回放 | repository、errors、logger、types | 依赖 forward |
+| `ipPolicy.ts` | IP 两阶段闸门、滑动窗口计数、阶梯封禁、名单读写 | repository、errors、config、types | 依赖 forward / authentication |
+| `circuit.ts` | 熔断状态、半开探测权 | repository、errors、config、types | 依赖 forward / authentication / logger |
+| `logger.ts` | 日志落库、审计与告警事件 | repository、config、types | 依赖业务判定 |
 
-**依赖方向铁律**：`index → {auth, session, forward, guard, ipGuard, circuit, logger}`，`auth → {crypto, store}`，`forward → {actions, token, errors}`，`token → store`，`guard → store`，`circuit → store`。**禁止反向依赖与循环依赖**——`actions.ts` 一旦依赖 `store` 就会把纯数据表拖进数据库初始化的启动路径；`types.ts` 一旦依赖 lib 就会把运行时代码带进本应零成本的类型层。
+**依赖方向铁律**：`index → {authentication, session, forward, admission, ipPolicy, circuit, logger}`，`authentication → {crypto, repository}`，`forward → {actionRegistry, accessToken, errors}`，`accessToken → repository`，`admission → repository`，`circuit → repository`。**禁止反向依赖与循环依赖**——`actionRegistry.ts` 一旦依赖 `repository` 就会把纯数据表拖进数据库初始化的启动路径；`types.ts` 一旦依赖 lib 就会把运行时代码带进本应零成本的类型层。
 
 IP 阶段二需要知道「鉴权是否通过」。这个结果由 `index.ts` 在调用 `auth` 之后作为参数传给 `ipGuard`，`ipGuard` 自身不依赖 `auth`——v1.12 的依赖表里 `index.ts` 没有列出 `session` 与 `ipGuard`，而路由与两阶段编排都要用到它们，此处已补齐。
 
@@ -2250,7 +2250,7 @@ IP 阶段二需要知道「鉴权是否通过」。这个结果由 `index.ts` �
 
 | 对象 | 约定 | 示例 |
 |------|------|------|
-| 文件名 | camelCase、单文件单职责（与主工程一致） | `errors.ts`、`actions.ts` |
+| 文件名 | camelCase、单文件单职责（与主工程一致） | `errors.ts`、`actionRegistry.ts` |
 | 导出 | ESM 具名导出，禁止 default；由 esbuild 编译为 CJS | `export function resolveAction()` |
 | 类型 | 跨模块共享类型集中在 `types.ts`；模块内私有类型就近声明 | `ActionRule`、`ProxyResponse` |
 | 类型严格度 | 与根 `tsconfig.json` 同口径：`strict` + `noUncheckedIndexedAccess` | — |
@@ -2278,34 +2278,34 @@ IP 阶段二需要知道「鉴权是否通过」。这个结果由 `index.ts` �
 
 | 扩展场景 | 操作步骤 | 是否改代码 |
 |----------|----------|------------|
-| 新增一个微信接口 | `actions.ts` 增一行（`write` / `idempotent` / `replayFields` 显式声明）→ 客户端授权配置追加动作名 → 更新文档第 4 章与附录 E | 只改配置表 |
-| 启用一个预留动作（附录 E.3） | 先为它定义幂等键派生规则（5.1.6）→ `actions.ts` 登记 → **只**加入需要它的设备的授权列表 → 更新附录 E | 配置表 + 客户端派生规则 |
-| 新增一个集合 | `store.ts` 的 `COLLECTIONS` 加常量 → 控制台建集合 → 配 TTL/唯一索引 | 一行常量 |
+| 新增一个微信接口 | `actionRegistry.ts` 增一行（`write` / `idempotent` / `replayFields` 显式声明）→ 客户端授权配置追加动作名 → 更新文档第 4 章与附录 E | 只改配置表 |
+| 启用一个预留动作（附录 E.3） | 先为它定义幂等键派生规则（5.1.6）→ `actionRegistry.ts` 登记 → **只**加入需要它的设备的授权列表 → 更新附录 E | 配置表 + 客户端派生规则 |
+| 新增一个集合 | `repository.ts` 的 `COLLECTIONS` 加常量 → 控制台建集合 → 配 TTL/唯一索引 | 一行常量 |
 | 新增一个错误码提示 | `errors.ts` 的 `ERROR_HINTS` 加一行 → 若需特殊重试语义再改 `classifyErrcode` | 一到两行 |
 | 新增一个接入设备 | `issue-pairing-code.ts` 生成配对码 → 设备端在绑定对话框输入 → 云端自动写 `wx_clients` | 不改代码 |
 | 新增一个公众号账号 | `init-data.ts` 写 `wx_accounts` 一条密文记录 → 加入客户端的 `accounts` | 不改代码 |
 | 停用一台设备 | `revoke-device.ts <clientId>`（同时吊销其全部会话） | 不改代码 |
 | 处置超时的幂等占位 | 人工核对后台 → `resolve-idempotency.ts <键> --as failed\|done` | 不改代码 |
 | 调整重试/超时 | 改环境变量（`CLOUDBASE_MAX_ATTEMPTS` / `CLOUDBASE_TIMEOUT_MS`） | 不改代码 |
-| 迁移到自建反代（方案 C） | 复用 `actions.ts`、`crypto.ts`、`errors.ts`、`token.ts`，替换 `index.ts` 与 `store.ts` 的宿主适配 | 只换适配层 |
+| 迁移到自建反代（方案 C） | 复用 `actionRegistry.ts`、`crypto.ts`、`errors.ts`、`accessToken.ts`，替换 `index.ts` 与 `repository.ts` 的宿主适配 | 只换适配层 |
 
 ### 13.7 文档与代码的对应关系
 
 | 文档章节 | 落地文件 |
 |----------|----------|
-| 4.1 命名与转发规则 / 4.2 动作清单 | `lib/actions.ts` |
+| 4.1 命名与转发规则 / 4.2 动作清单 | `lib/actionRegistry.ts` |
 | 4.4 特殊接口处理 | `lib/forward.ts`（二进制与 multipart 分支） |
 | 5.1 接入层 | `index.ts` |
-| 5.2 鉴权层 | `lib/auth.ts`、`lib/crypto.ts` |
-| 5.3 转发层 | `lib/forward.ts`、`lib/token.ts`、`lib/errors.ts` |
-| 5.4 存储层 | `lib/store.ts` |
-| 6.2 登录认证与会话生命周期 | `lib/session.ts`、`lib/auth.ts` |
+| 5.2 鉴权层 | `lib/authentication.ts`、`lib/crypto.ts` |
+| 5.3 转发层 | `lib/forward.ts`、`lib/accessToken.ts`、`lib/errors.ts` |
+| 5.4 存储层 | `lib/repository.ts` |
+| 6.2 登录认证与会话生命周期 | `lib/session.ts`、`lib/authentication.ts` |
 | 6.4 密钥管理 | `lib/crypto.ts` + `scripts/encrypt-secret.ts` |
 | 6.5 输入校验与注入防护 | `index.ts`（体积与结构校验）、`lib/forward.ts`（上传魔数校验） |
 | 6.6 传输与响应头 | `index.ts`（响应头统一注入） |
 | 6.12 提交前安全自检表 | 无对应文件，评审时逐项核对 |
-| 5.2.6 分级限流与配额 / 5.3.5 幂等键 | `lib/guard.ts` |
-| 5.2.7 IP 访问控制与自动封禁 | `lib/ipGuard.ts`、`index.ts`（两阶段编排） |
+| 5.2.6 分级限流与配额 / 5.3.5 幂等键 | `lib/admission.ts` |
+| 5.2.7 IP 访问控制与自动封禁 | `lib/ipPolicy.ts`、`index.ts`（两阶段编排） |
 | 6.8 熔断与降级 | `lib/circuit.ts` |
 | 6.2.8 管理端 | `scripts/issue-pairing-code.ts`、`revoke-device.ts`、`resolve-idempotency.ts` |
 | 5.1.6 幂等键派生规则 | 客户端 `src/modules/wechat/proxyIdempotency.ts`、两端共用的 `__tests__/cloudbase/unit/idempotency-key.test.ts` |

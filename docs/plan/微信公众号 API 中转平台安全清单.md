@@ -365,11 +365,11 @@
 | 编号 | 检查项 | 通过标准 | 静态核对状态与依据 |
 |---|---|---|---|
 | S-1 | 密钥零硬编码 | 代码、配置、测试中无任何真实密钥；主密钥仅环境变量 | **代码侧通过**：`lib/config.ts` 是唯一读取 `process.env` 的模块，主密钥仅来自 `CLOUDBASE_MASTER_KEY`，无真实密钥字面量；部署注入需 T-04 / T-11 |
-| S-2 | 日志无敏感字段 | 按值形态检索无命中：`access_token=`、`Bearer `、`v1:` 开头密文、32 字节以上十六进制密钥、openid 值；按字段名检索 `token` 会命中合法字段 `tokenRefreshed`，不作为判据 | **静态通过**：`lib/logger.ts` 只组装固定白名单字段，`sanitizeText` 剔除控制字符；lib 内 `access_token=` / `Bearer ` 仅命中 `auth.ts` 注释。运行期日志仍需实测复核 |
+| S-2 | 日志无敏感字段 | 按值形态检索无命中：`access_token=`、`Bearer `、`v1:` 开头密文、32 字节以上十六进制密钥、openid 值；按字段名检索 `token` 会命中合法字段 `tokenRefreshed`，不作为判据 | **静态通过**：`lib/logger.ts` 只组装固定白名单字段，`sanitizeText` 剔除控制字符；lib 内 `access_token=` / `Bearer ` 仅命中 `authentication.ts` 注释。运行期日志仍需实测复核 |
 | S-3 | 错误消息无英文原文 | 所有失败响应均为中文可执行提示 | **静态通过**：`lib/errors.ts` 全量中文文案表 + `fallbackHint`；`middleware/http/response.ts` 的序列化兜底已改为中文六字段包络。上游英文 errmsg 不透出需实测复核 |
-| S-4 | 路径不可控 | 无任何客户端可控的 host / path 参与上游请求 | **通过**：`lib/actions.ts` 的 `buildUpstreamUrl` 仅用配置基址 + 动作表路径；客户端 query 只按 `action.query` 白名单注入，无 host / path 参数 |
-| S-5 | 签名常量时间比较 | 无 `===` 比较签名 | **通过**：`middleware/security/crypto.ts` 的 `isEqualDigest` 先比长度再 `timingSafeEqual`；`lib/auth.ts` 验签全程走该函数 |
-| S-6 | nonce 先占位后执行 | 无「先查后写」的重放检测 | **通过**：`lib/auth.ts` 用 `insertDoc(wx_nonces, clientId:nonce, …)` 主键冲突即判重放；`unit/auth.test.ts` 3 项覆盖占位与冲突语义 |
+| S-4 | 路径不可控 | 无任何客户端可控的 host / path 参与上游请求 | **通过**：`lib/actionRegistry.ts` 的 `buildUpstreamUrl` 仅用配置基址 + 动作表路径；客户端 query 只按 `action.query` 白名单注入，无 host / path 参数 |
+| S-5 | 签名常量时间比较 | 无 `===` 比较签名 | **通过**：`middleware/security/crypto.ts` 的 `isEqualDigest` 先比长度再 `timingSafeEqual`；`lib/authentication.ts` 验签全程走该函数 |
+| S-6 | nonce 先占位后执行 | 无「先查后写」的重放检测 | **通过**：`lib/authentication.ts` 用 `insertDoc(wx_nonces, clientId:nonce, …)` 主键冲突即判重放；`unit/auth.test.ts` 3 项覆盖占位与冲突语义 |
 | S-7 | 默认拒绝 | 未登记动作、未授权动作、未绑定账号均被拒 | **通过**：`resolveAction` 未登记返回 null → `ACTION_UNKNOWN`；`isActionAllowed` 默认 false，裸 `*` 判非法配置并告警；账号须在 `client.accounts` 内 |
 | S-8 | 配额与熔断不重复扣 | 内部重试不额外消耗配额 | **通过（2026-11-30 实测）**：`integration/guard.test.ts` 的「上游重试三次但配额只扣一次」在 Node 24 + pgdoc 测试环境执行通过（上游 3 次、主计数 1）；全量集成 35/35 通过 |
 | S-9 | 响应头齐全 | 6.6 表格中 5 项由云函数返回 | **待 T-38 实测**：`middleware/http/response.ts` 已输出 6 项安全头，`envelope.test.ts` 验证齐全；网关是否原样透传、HSTS 能否在网关侧配置尚未实测 |
@@ -377,14 +377,14 @@
 | S-11 | 依赖最小化 | 运行时依赖仅 1 个，无 postinstall | **通过**：`cloudbase/package.json` 的 `dependencies` 仅 `@cloudbase/js-sdk@3.11.2`；无 postinstall；`scripts/build-functions.mjs` 只写最小 manifest，不上传 node_modules，`installDependency: true` 由云端安装生产依赖 |
 | S-12 | 集合权限 | 全部集合为「仅管理端可读写」 | **通过（2026-11-30 实测）**：11 个集合均已创建并用 `ModifyDatabaseACL` 设为 `ADMINONLY`，`DescribeDatabaseACL` 逐个回读确认为 `ADMINONLY`；权限收紧后全量集成 35/35 通过 |
 | S-13 | 无 `any` / 双重断言 | 与 13.4 约定一致 | **通过**：`cloudbase/**/*.ts` 搜索 `as unknown as` / `: any` / `as any` 零命中；ESLint 已启用对应规则，本地 lint 0 错误 |
-| S-14 | 幂等键强制且不可跨动作复用 | 非幂等动作缺键返回 400；键空间包含 `action` 维度 | **通过**：`lib/guard.ts` 的 `normalizeIdempotencyKey` 对非幂等写动作缺键抛 400；`toIdempotencyRecordId` 含 clientId / action / key 三维；`unit/guard.test.ts` 覆盖 |
+| S-14 | 幂等键强制且不可跨动作复用 | 非幂等动作缺键返回 400；键空间包含 `action` 维度 | **通过**：`lib/admission.ts` 的 `normalizeIdempotencyKey` 对非幂等写动作缺键抛 400；`toIdempotencyRecordId` 含 clientId / action / key 三维；`unit/guard.test.ts` 覆盖 |
 | S-15 | 令牌与配对码只存摘要 | `wx_sessions` / `wx_pairings` 主键为 sha256，库内无明文令牌 | **通过**：`lib/session.ts` 用 `sha256Hex(sessionToken)` 作会话主键、`sha256Hex(refreshToken)` 作 refreshHash；配对码以 `sha256Hex(code)` 定位，明文只显示一次 |
 | S-16 | 设备可独立吊销 | 吊销单设备 `clientId` 后其 session 立即失效，不影响其他设备 | **通过**：`disableClient` 写 disabled 后立即失效档案缓存再吊销该设备全部会话；`unit/session.test.ts` 4 项覆盖 |
 | S-17 | 响应格式统一 | 所有分支经 `renderResponse` 单一出口，无裸 body 返回 | **通过**：所有分支经 `middleware/http/response.ts`；序列化失败也返回中文六字段包络；`envelope.test.ts` 15 项覆盖 |
-| S-18 | IP 名单不存明文 | `wx_ip_guard._id` 为 sha256；解封以明文入参哈希后定位 | **通过**：`lib/ipGuard.ts` 的 `hashIp` 以 `sha256('ip:v1:' + ip)` 作主键；`listNameEntries` 只回 hash 前缀，明文入参仅用于哈希后定位 |
+| S-18 | IP 名单不存明文 | `wx_ip_guard._id` 为 sha256；解封以明文入参哈希后定位 | **通过**：`lib/ipPolicy.ts` 的 `hashIp` 以 `sha256('ip:v1:' + ip)` 作主键；`listNameEntries` 只回 hash 前缀，明文入参仅用于哈希后定位 |
 | S-19 | 已完成认证的流量不被 IP 封禁 | 已认证请求不进入 IP 阶段二，也不计入阶段一的软封计数 | **通过**：`guardBeforeAuth` 仅在无凭据时计数；`guardAfterAuthFailure` 只由鉴权失败路径调用；`unit/ip-guard.test.ts` 10 项覆盖阶段二 |
 | S-20 | 来源 IP 不可伪造 | 代码中不读取 `X-Forwarded-For` / `X-Real-IP`；来源只取网关注入字段 | **代码通过、字段名待实测**：`middleware/http/ip.ts` 只读 `requestContext` 候选字段；`CLOUDBASE_CLIENT_IP_FIELD` 留空探测，待 T-38-4 填确定值 |
-| S-21 | Token 刷新先抢权再调微信 | 调用微信换取 Token 的代码路径只能经 CAS 抢到刷新权之后到达 | **静态通过**：`lib/token.ts` 的 `exchangeToken` 只由 `exchangeAndPersist` 调用，后者仅在 `updateWhere` CAS 成功后到达；双实例集成用例需测试环境执行 |
+| S-21 | Token 刷新先抢权再调微信 | 调用微信换取 Token 的代码路径只能经 CAS 抢到刷新权之后到达 | **静态通过**：`lib/accessToken.ts` 的 `exchangeToken` 只由 `exchangeAndPersist` 调用，后者仅在 `updateWhere` CAS 成功后到达；双实例集成用例需测试环境执行 |
 | S-22 | 幂等键稳定派生 | 客户端键派生不含随机数；服务端幂等记录含 `failed` 状态；回放只存 `replayFields` | **通过**：客户端 `deriveIdempotencyKey` 不含随机数，两端共用 `__tests__/vectors/idempotency.json`；服务端记录含 `failed`，`completeIdempotency` 只回写 `replayFields` |
 
 ---
