@@ -1,5 +1,5 @@
 /**
- * 设备绑定与吊销的命令入口：配对码换设备凭据、查看设备列表、吊销指定设备。
+ * 云开发设备绑定与吊销的命令入口：配对码换设备凭据、查看设备列表、吊销指定设备。
  * 复用约定：会话与凭据存取全部交给 ProxySession（clientSecret / refreshToken 只进 SecretStorage），
  * 本模块只负责「问用户拿信息 → 调一次 → 反馈结果」，不持有任何令牌。
  * 关键约束：提交配对码之前**必须**先展示隐私说明（6.11），说明逐项列明处理哪三类信息、
@@ -9,11 +9,13 @@ import { spawn } from 'node:child_process'
 import * as os from 'node:os'
 import * as vscode from 'vscode'
 import type { ProxySession } from '@modules/deviceAuth/proxySession'
-import type { WechatDeviceSummary } from '@shared/types/wechatDevice'
+import type { DeviceSummary } from '@shared/types/cloudbaseDevice'
+import { provisionCloudbase } from './enableCommand'
+import { notifyDeviceBindingChanged } from '../../activation/deviceAuthLayer'
 
 /** 隐私说明：与 6.11 的三类信息逐项对应，绑定前必须展示 */
 const PRIVACY_NOTICE = [
-    '绑定设备后，插件会经中转平台访问你的公众号，并处理以下三类信息：',
+    '绑定云开发设备后，插件会经云开发云函数访问你的公众号，并处理以下三类信息：',
     '1. 粉丝 openid——随请求体透传，不落库、不写日志；',
     '2. 来源 IP——哈希后仅用于安全防护，不保留明文；',
     '3. 设备名——由你填写，仅用于设备列表展示与吊销。',
@@ -30,9 +32,9 @@ const CLOUDBASE_ENV_SECTION = 'zhai.cloudbase'
 const CLOUDBASE_ENV_KEY = 'envId'
 
 /** 命令 ID */
-export const BIND_DEVICE_COMMAND = 'zhai.wechat.bindDevice'
-export const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.wechat.createPairingCodeAndBind'
-export const REVOKE_DEVICE_COMMAND = 'zhai.wechat.revokeDevice'
+export const BIND_DEVICE_COMMAND = 'zhai.cloudbase.bindDevice'
+export const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.cloudbase.createPairingCodeAndBind'
+export const REVOKE_DEVICE_COMMAND = 'zhai.cloudbase.revokeDevice'
 
 /** 收窄异常信息：不透出堆栈 */
 function errorMessage(error: unknown): string {
@@ -56,30 +58,9 @@ export interface AccountSyncSummary {
 }
 
 /**
- * 绑定后的账号补同步：绑定前没有会话，账号同步必然失败，配对成功后补一次。
- * 关键约束：同步失败不影响绑定结果本身，只把结论补进提示里，由用户决定是否重试。
- */
-async function describeAccountSync(onPaired?: () => Promise<AccountSyncSummary>): Promise<string> {
-    if (onPaired === undefined) {
-        return ''
-    }
-    try {
-        const { synced, failed } = await onPaired()
-        if (synced === 0 && failed === 0) {
-            return ''
-        }
-        return failed === 0
-            ? `已同步 ${String(synced)} 个账号。`
-            : `已同步 ${String(synced)} 个账号，${String(failed)} 个失败，可在「账号管理」里点「重试同步」。`
-    } catch (error) {
-        return `账号同步失败：${errorMessage(error)}`
-    }
-}
-
-/**
- * 绑定设备：展示隐私说明 → 输入配对码 → 输入设备名 → 换取设备凭据 → 补同步账号。
+ * 绑定设备：展示隐私说明 → 输入配对码 → 输入设备名 → 换取设备凭据。
  * 关键约束：任一环节用户取消即整体中止，不留半成品凭据；
- * 补同步在绑定成功之后执行，同步结果只作提示，不改变「设备已绑定」的结论。
+ * 账号补同步在绑定成功后后台触发，不阻塞命令返回与仪表盘刷新，结果由账号管理页呈现。
  */
 async function bindDevice(
     session: ProxySession,
@@ -127,14 +108,16 @@ async function bindDevice(
 
     try {
         const result = await session.pair(pairingCode.trim().toUpperCase(), deviceName.trim())
-        const hint =
-            result.accountHints.length > 0
-                ? `可用账号：${result.accountHints.join('、')}`
-                : '云端尚未登记账号，请联系运维在 init-data 脚本里写入'
-        const syncText = await describeAccountSync(onPaired)
-        await vscode.window.showInformationMessage(
-            `设备已绑定（${result.clientId}）。${hint}${syncText.length === 0 ? '' : `\n${syncText}`}`,
-        )
+        notifyDeviceBindingChanged()
+        const hint = result.accountHints.length > 0
+            ? `可用账号：${result.accountHints.join('、')}`
+            : '云端账号待运维登记后即可使用'
+        // 账号补同步后台执行：不阻塞绑定命令与仪表盘刷新，结果落库后由账号管理页呈现
+        if (onPaired !== undefined) {
+            void onPaired().catch((): void => undefined)
+        }
+        // 非阻塞提示：绑定成功后命令立即返回，宿主侧面板随之刷新，不等待用户关闭通知
+        void vscode.window.showInformationMessage(`设备已绑定（${result.clientId}）。${hint}`)
     } catch (error) {
         await vscode.window.showErrorMessage(`绑定失败：${errorMessage(error)}`)
     }
@@ -143,6 +126,14 @@ async function bindDevice(
 /** 判断是否为对象 */
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 判断 CLI 返回是否为「云函数未部署」：配对流程据此自动补齐部署 */
+function isFunctionMissing(payload: unknown, text: string): boolean {
+    if (/\bFunction not found\b|\bGetFunction\b|does not exist/i.test(text)) return true
+    return isRecord(payload)
+        && isRecord(payload['error'])
+        && payload['error']['code'] === 'RESOURCE_NOT_FOUND'
 }
 
 /** CLI 子进程输出 */
@@ -180,6 +171,14 @@ function runCli(args: readonly string[], timeoutMs = 180_000): Promise<CliResult
     })
 }
 
+/**
+ * 为 shell 模式下的 JSON 参数转义双引号：cmd.exe 与 sh 都会把裸双引号当定界符吞掉，
+ * 转义后 CLI 子进程才能收到合法 JSON。
+ */
+function escapeJsonParam(value: string): string {
+    return value.replace(/"/g, '\\"')
+}
+
 /** 解析 CLI JSON 输出 */
 function parseCliJson(stdout: string): unknown {
     const trimmed = stdout.trim()
@@ -192,8 +191,23 @@ function parseCliJson(stdout: string): unknown {
     }
 }
 
-/** 从 CLI 输出中递归查找签发结果 */
+/** 解析 CLI 包络里的字符串字段：fn invoke 把云函数返回值放在 RetMsg 的 JSON 字符串里 */
+function parseJsonString(value: string): unknown {
+    const trimmed = value.trim()
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null
+    try {
+        return JSON.parse(trimmed) as unknown
+    } catch {
+        return null
+    }
+}
+
+/** 从 CLI 输出中递归查找签发结果（含 RetMsg 字符串内嵌的 JSON 包络） */
 function findIssued(value: unknown): { code: string; expiresAt: number } | null {
+    if (typeof value === 'string') {
+        const parsed = parseJsonString(value)
+        return parsed === null ? null : findIssued(parsed)
+    }
     if (Array.isArray(value)) {
         for (const item of value) {
             const found = findIssued(item)
@@ -209,6 +223,29 @@ function findIssued(value: unknown): { code: string; expiresAt: number } | null 
     }
     for (const nested of Object.values(value)) {
         const found = findIssued(nested)
+        if (found !== null) return found
+    }
+    return null
+}
+
+/** 从 CLI 输出的嵌套包络里提取云端错误文案 */
+function findIssuedError(value: unknown): string | null {
+    if (typeof value === 'string') {
+        const parsed = parseJsonString(value)
+        return parsed === null ? null : findIssuedError(parsed)
+    }
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            const found = findIssuedError(item)
+            if (found !== null) return found
+        }
+        return null
+    }
+    if (!isRecord(value)) return null
+    const error = value['error']
+    if (isRecord(error) && typeof error['message'] === 'string') return error['message']
+    for (const nested of Object.values(value)) {
+        const found = findIssuedError(nested)
         if (found !== null) return found
     }
     return null
@@ -253,30 +290,43 @@ function readEnvId(): string {
     return envId
 }
 
-/** 通过 cloudbase-cli 登录态调用 Event 函数签发一次性配对码 */
-async function issuePairingCode(): Promise<{ code: string; expiresAt: number } | null> {
-    await ensureCloudbaseLogin()
-    const envId = readEnvId()
-    const result = await runCli([
+/** 调用 CLI 签发配对码，返回原始输出 */
+async function invokePairingCode(envId: string): Promise<CliResult> {
+    return runCli([
         '-e', envId, 'fn', 'invoke', CLOUDBASE_FUNCTION,
-        '--params', JSON.stringify({ action: PAIRING_CODE_ACTION }),
+        '--params', escapeJsonParam(JSON.stringify({ action: PAIRING_CODE_ACTION })),
         '--json',
     ], 60_000)
-    const payload = parseCliJson(result.stdout)
+}
+
+/** 自动补齐 CloudBase 环境与云函数部署，进度走通知中心 */
+async function autoProvisionCloudbase(context: vscode.ExtensionContext): Promise<void> {
+    await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification,
+        title: '正在自动启用 CloudBase',
+        cancellable: false,
+    }, async (progress): Promise<void> => {
+        const isProvisioned = await provisionCloudbase(context, (message) => progress.report({ message }))
+        if (!isProvisioned) throw new Error('已取消启用 CloudBase，配对码签发中止')
+    })
+}
+
+/** 通过 cloudbase-cli 登录态调用 Event 函数签发一次性配对码；函数缺失时自动部署后重试一次 */
+async function issuePairingCode(context: vscode.ExtensionContext): Promise<{ code: string; expiresAt: number } | null> {
+    await ensureCloudbaseLogin()
+    const envId = readEnvId()
+    let result = await invokePairingCode(envId)
+    let payload = parseCliJson(result.stdout)
+    if (isFunctionMissing(payload, `${result.stdout}\n${result.stderr}`)) {
+        await autoProvisionCloudbase(context)
+        result = await invokePairingCode(envId)
+        payload = parseCliJson(result.stdout)
+    }
     const issued = findIssued(payload)
     if (issued !== null) return issued
 
-    if (isRecord(payload)) {
-        const error = payload['error']
-        if (isRecord(error) && typeof error['message'] === 'string') {
-            const message = error['message']
-            if (error['code'] === 'RESOURCE_NOT_FOUND' || message.includes('does not exist')) {
-                throw new Error('当前环境未部署配对码签发函数，请先执行「启用 CloudBase」')
-            }
-            throw new Error(message)
-        }
-        if (payload['ok'] === false) throw new Error('云端签发服务返回异常')
-    }
+    const cloudError = findIssuedError(payload)
+    if (cloudError !== null) throw new Error(cloudError)
     const detail = result.stderr.trim()
     if (result.code !== 0 && detail.length > 0) {
         throw new Error('CloudBase CLI 调用签发函数失败，请确认账号有该环境权限')
@@ -290,6 +340,7 @@ async function issuePairingCode(): Promise<{ code: string; expiresAt: number } |
  */
 async function createPairingCodeAndBind(
     session: ProxySession,
+    context: vscode.ExtensionContext,
     onPaired?: () => Promise<AccountSyncSummary>,
 ): Promise<void> {
     const acknowledged = await vscode.window.showInformationMessage(
@@ -302,7 +353,7 @@ async function createPairingCodeAndBind(
     }
 
     try {
-        const issued = await issuePairingCode()
+        const issued = await issuePairingCode(context)
         if (issued === null) return
         await vscode.env.clipboard.writeText(issued.code)
         const expiresAt = new Date(issued.expiresAt).toLocaleTimeString('zh-CN', { hour12: false })
@@ -326,7 +377,7 @@ async function createPairingCodeAndBind(
  * 关键约束：吊销会同时使其全部会话失效，必须二次确认；不能吊销当前设备以外的误操作也由确认挡住。
  */
 async function revokeDevice(session: ProxySession): Promise<void> {
-    let devices: readonly WechatDeviceSummary[]
+    let devices: readonly DeviceSummary[]
     try {
         devices = await session.listDevices()
     } catch (error) {
@@ -363,6 +414,7 @@ async function revokeDevice(session: ProxySession): Promise<void> {
 
     try {
         await session.revokeDevice(picked.clientId)
+        notifyDeviceBindingChanged()
         await vscode.window.showInformationMessage(`已吊销设备 ${picked.clientId}`)
     } catch (error) {
         await vscode.window.showErrorMessage(`吊销失败：${errorMessage(error)}`)
@@ -370,11 +422,11 @@ async function revokeDevice(session: ProxySession): Promise<void> {
 }
 
 /**
- * 注册绑定相关命令。
- * @param getSession 取当前中转会话；未配置平台地址时返回 null，命令给出明确提示而不是静默失败
+ * 注册云开发设备绑定相关命令。
+ * @param getSession 取当前设备会话；未配置云开发环境时返回 null，命令给出明确提示而不是静默失败
  * @param onPaired 绑定成功后的补同步回调：把已配置别名的账号重新同步一次
  */
-export function registerWechatBindingCommands(
+export function registerCloudbaseDeviceBindingCommands(
     context: vscode.ExtensionContext,
     getSession: () => ProxySession | null,
     onPaired?: () => Promise<AccountSyncSummary>,
@@ -383,7 +435,7 @@ export function registerWechatBindingCommands(
         const session = getSession()
         if (session === null) {
             void vscode.window.showWarningMessage(
-                '尚未配置中转平台地址：请在设置里填写「宅写作：公众号中转 → 平台基址」后重试',
+                '尚未配置云开发环境：请在设置里填写「宅写作：云开发 → 环境 ID」后重试',
             )
             return null
         }
@@ -403,7 +455,7 @@ export function registerWechatBindingCommands(
             if (session === null) {
                 return
             }
-            await createPairingCodeAndBind(session, onPaired)
+            await createPairingCodeAndBind(session, context, onPaired)
         }),
         vscode.commands.registerCommand(REVOKE_DEVICE_COMMAND, async (): Promise<void> => {
             const session = requireSession()

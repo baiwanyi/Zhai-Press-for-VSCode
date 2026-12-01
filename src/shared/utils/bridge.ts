@@ -3,6 +3,7 @@
  * 复用约定：方法名统一取 @shared/types/messages 的 HostMethodName，入站消息一律经类型守卫收窄，
  * 不对 event.data 做双重断言；错误统一包成 HostRequestError 保留原因码。
  * 关键约束：acquireVsCodeApi 全局仅可调用一次；响应按 reqId 匹配 resolve，请求侧自带超时；
+ * 宿主回包由 VS Code 经 workbench 投递，event.source 并非 webview 自身，故只按消息类型守卫收窄；
  * 浏览器预览环境没有宿主，request 直接拒绝而不是静默挂起；未知通道与畸形消息一律丢弃，
  * 避免订阅者按不可信数据分支。
  */
@@ -46,9 +47,6 @@ const streamListeners = new Set<(message: StreamMessage) => void>()
 const stateListeners = new Set<(message: StateMessage) => void>()
 
 window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== window) {
-        return
-    }
     const message: unknown = event.data
     if (isStreamMessage(message)) {
         for (const listener of streamListeners) {

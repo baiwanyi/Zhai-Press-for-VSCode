@@ -1,15 +1,15 @@
 /**
- * 微信中转设备契约：设备状态、摘要、配对码与配对/吊销/状态请求的载荷收窄。
- * 复用约定：字段由云端回写，客户端只做形态收窄、不新增本地推断；与 wechat.ts 的账号/图文契约分离，
- * wechat.ts 以转发方式保持既有 import 路径不变。
+ * 云开发设备绑定契约：设备状态、摘要、配对码与配对/吊销/状态请求的载荷收窄。
+ * 复用约定：字段由云端回写，客户端只做形态收窄、不新增本地推断；这是全局设备绑定，
+ * 服务云开发与公众号两条业务线，不独属于微信中转。
  * 关键约束：云端只回写 active / revoked 两种状态；配对码提交前统一转大写；设备标识禁止路径分隔符。
  */
 
-/** 中转设备状态：active 表示可正常调用，revoked 表示已吊销且必须重新配对。 */
-export const WECHAT_DEVICE_STATUSES = ['active', 'revoked'] as const
+/** 设备状态：active 表示可正常调用，revoked 表示已吊销且必须重新配对。 */
+export const DEVICE_STATUSES = ['active', 'revoked'] as const
 
-/** 中转设备状态取值 */
-export type WechatDeviceStatus = (typeof WECHAT_DEVICE_STATUSES)[number]
+/** 设备状态取值 */
+export type DeviceStatus = (typeof DEVICE_STATUSES)[number]
 
 /** 配对码形态：运维签发的一次性 8 位字母数字 */
 const PAIRING_CODE_PATTERN = /^[A-Za-z0-9]{8}$/
@@ -18,16 +18,16 @@ const PAIRING_CODE_PATTERN = /^[A-Za-z0-9]{8}$/
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 /** 设备名长度上限：仅用于设备列表展示与输入约束 */
-export const WECHAT_DEVICE_NAME_MAX = 40
+export const DEVICE_NAME_MAX = 40
 
 /** 设备摘要：字段由云端回写，客户端只做收窄，不新增本地推断字段 */
-export interface WechatDeviceSummary {
+export interface DeviceSummary {
     /** 设备在平台侧的唯一标识 */
     clientId: string
     /** 绑定设备时填写的设备名 */
     deviceName: string
     /** 设备状态 */
-    status: WechatDeviceStatus
+    status: DeviceStatus
     /** 活跃会话数 */
     activeSessions: number
     /** 绑定时间（ISO 8601），云端未回写时为 null */
@@ -38,15 +38,15 @@ export interface WechatDeviceSummary {
     isCurrent: boolean
 }
 
-/** wechat/proxy/devices 响应 */
-export interface WechatDevicesResult {
-    devices: WechatDeviceSummary[]
+/** cloudbase/device/devices 响应 */
+export interface DevicesResult {
+    devices: DeviceSummary[]
     /** 当前设备标识：未绑定时为 null */
     currentClientId: string | null
 }
 
-/** wechat/proxy/status 响应：只暴露可观测状态，不含任何凭据 */
-export interface WechatProxyStatus {
+/** cloudbase/device/status 响应：只暴露可观测状态，不含任何凭据 */
+export interface DeviceBindingStatus {
     /** 平台基址，未配置时为空串 */
     baseUrl: string
     /** 是否已配对（本地存在 clientId 与设备凭据） */
@@ -57,16 +57,16 @@ export interface WechatProxyStatus {
     clientId: string | null
 }
 
-/** wechat/proxy/pair 请求：一次性配对码 + 设备名 */
-export interface WechatProxyPairRequest {
+/** cloudbase/device/pair 请求：一次性配对码 + 设备名 */
+export interface DevicePairRequest {
     /** 8 位配对码，提交前统一转大写 */
     pairingCode: string
     /** 设备名，写入设备列表用于日后辨识 */
     deviceName: string
 }
 
-/** wechat/proxy/revoke 请求：吊销指定设备 */
-export interface WechatProxyRevokeRequest {
+/** cloudbase/device/revoke 请求：吊销指定设备 */
+export interface DeviceRevokeRequest {
     /** 目标设备标识 */
     clientId: string
 }
@@ -81,7 +81,7 @@ export function readPairingCode(value: unknown): string {
 }
 
 /** 判断是否为设备配对请求：配对码与设备名都必须合法 */
-export function isWechatProxyPairRequest(payload: unknown): payload is WechatProxyPairRequest {
+export function isDevicePairRequest(payload: unknown): payload is DevicePairRequest {
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
         return false
     }
@@ -93,11 +93,11 @@ export function isWechatProxyPairRequest(payload: unknown): payload is WechatPro
         return false
     }
     const deviceName = candidate.deviceName.trim()
-    return deviceName.length > 0 && deviceName.length <= WECHAT_DEVICE_NAME_MAX
+    return deviceName.length > 0 && deviceName.length <= DEVICE_NAME_MAX
 }
 
 /** 判断是否为设备吊销请求：设备标识须符合云端签发形态 */
-export function isWechatProxyRevokeRequest(payload: unknown): payload is WechatProxyRevokeRequest {
+export function isDeviceRevokeRequest(payload: unknown): payload is DeviceRevokeRequest {
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
         return false
     }

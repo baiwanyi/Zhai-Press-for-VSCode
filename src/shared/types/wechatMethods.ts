@@ -128,16 +128,6 @@ export const WECHAT_METHODS = {
     menuDelete: 'wechat/menu/delete',
     /** 菜单：仅保存本地草稿，不调用公众号平台 */
     menuSaveDraft: 'wechat/menu/saveDraft',
-    /** 平台接入：设备列表 */
-    proxyDevices: 'wechat/proxy/devices',
-    /** 平台接入：登出当前会话（不影响其它设备） */
-    proxyLogout: 'wechat/proxy/logout',
-    /** 平台接入：用配对码绑定设备 */
-    proxyPair: 'wechat/proxy/pair',
-    /** 平台接入：吊销指定设备 */
-    proxyRevoke: 'wechat/proxy/revoke',
-    /** 平台接入：配对与会话状态 */
-    proxyStatus: 'wechat/proxy/status',
     /** 发布配额 */
     publishQuota: 'wechat/publishQuota',
     /** 统计概览 */

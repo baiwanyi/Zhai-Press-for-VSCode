@@ -3,14 +3,14 @@
  * 复用约定：数据与动作经 dashboard/wechat/hooks 的 useWechatAccounts 下发（与仪表盘同一份口径），
  * 列表、弹窗与二维码沿用 dashboard/wechat/layout 的既有组件，不另写一套展示。
  * 关键约束：账号保存后由宿主自动同步至中转平台，同步失败的账号不可作为可用账号调用；
- * 设备绑定走 wechat/proxy/pair，客户端全程不接触 AppSecret；
+ * 设备绑定走 cloudbase/device/pair，客户端全程不接触 AppSecret；
  * 未选账号也能进入本页——账号为空时正是从这里新增、填写别名并同步。
  */
 import { Link2, Plus } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
+import { CLOUDBASE_DEVICE_METHODS } from '@shared/types/cloudbaseDeviceMethods'
 import type { WechatAccountSummary } from '@shared/types/wechat'
-import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
 import { toastError } from '@shared/utils/error'
 import { AlertDialog } from '@webview/components/AlertDialog'
@@ -23,8 +23,8 @@ import { WechatAccountAliasDialog } from '@webview/dashboard/wechat/layout/Wecha
 import { WechatAccountDialog } from '@webview/dashboard/wechat/layout/WechatAccountDialog'
 import { WechatAccountList } from '@webview/dashboard/wechat/layout/WechatAccountList'
 import { WechatQrcodeDialog } from '@webview/dashboard/wechat/layout/WechatQrcodeDialog'
-import { WechatDeviceBindDialog } from './layout/WechatDeviceBindDialog'
 import type { JSX } from 'react'
+import { DeviceBindDialog } from '../../../dashboard/cloudbase/DeviceBindDialog'
 
 export function WechatAccountPage(): JSX.Element {
     const {
@@ -111,7 +111,7 @@ export function WechatAccountPage(): JSX.Element {
     const handleBind = useCallback(
         async (input: { pairingCode: string; deviceName: string }): Promise<boolean> => {
             try {
-                await request(WECHAT_METHODS.proxyPair, input)
+                await request(CLOUDBASE_DEVICE_METHODS.pair, input)
                 toast.success('设备已绑定：账号同步与业务调用现在可用')
                 bindDialog.setOpen(false)
                 await reload()
@@ -215,7 +215,7 @@ export function WechatAccountPage(): JSX.Element {
                 />
             )}
 
-            <WechatDeviceBindDialog
+            <DeviceBindDialog
                 key={bindDialog.key}
                 open={bindDialog.isOpen}
                 isSubmitting={isMutating}

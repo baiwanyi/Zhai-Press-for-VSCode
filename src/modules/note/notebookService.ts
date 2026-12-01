@@ -151,18 +151,18 @@ export function sortNotebooks(
 }
 
 /**
- * 列举笔记本：扫盘得到目录集合，索引库提供计数与最近时间，偏好提供置顶与默认落点。
+ * 列举笔记本：扫盘得到目录集合，索引库提供计数与最近时间，入参提供置顶与默认落点。
  * 关键约束：未分类即便目录尚未创建也恒在列表中，保证新建笔记始终有落点；
- * 扫盘失败（存储根不可用）时返回空列表，由页面呈现空态而不是抛错。
+ * 扫盘失败（存储根不可用）时返回空列表，由页面呈现空态而不是抛错；
+ * 偏好由调用方一次读入后传入，避免同一快照内重复读取 Memento。
  */
 export async function listNotebooks(
     aggregates: NotebookAggregate[],
-    prefStore: NotebookPrefStore,
+    prefs: NotebookPrefs,
+    pinnedIds: string[],
 ): Promise<NotebookSummary[]> {
     const entries = await readNotebookDirs()
     const byId = new Map(aggregates.map((item) => [item.id, item]))
-    const prefs = prefStore.readPrefs()
-    const pinnedIds = prefStore.listPinned()
     const pinned = new Set(pinnedIds)
     const notebooks = entries.map((entry) => {
         const summary = toNotebookSummary(entry, byId.get(entry.id))
@@ -318,17 +318,17 @@ async function readNotebookDirs(): Promise<NotebookDirEntry[]> {
     if (!names.includes(UNCLASSIFIED_DIR)) {
         names.push(UNCLASSIFIED_DIR)
     }
-    const entries: NotebookDirEntry[] = []
-    for (const name of names) {
-        const dirUri = buildStorageUri(root, [NOTE_DIR, name])
-        let mtime = new Date().toISOString()
-        try {
-            const stat = await vscode.workspace.fs.stat(dirUri)
-            mtime = new Date(stat.mtime).toISOString()
-        } catch {
-            // 目录不存在（未分类尚未创建）时用当前时间占位，展示层只作排序依据
-        }
-        entries.push({ name, id: `${NOTE_DIR}/${name}`, mtime })
-    }
-    return entries
+    return Promise.all(
+        names.map(async (name): Promise<NotebookDirEntry> => {
+            const dirUri = buildStorageUri(root, [NOTE_DIR, name])
+            let mtime = new Date().toISOString()
+            try {
+                const stat = await vscode.workspace.fs.stat(dirUri)
+                mtime = new Date(stat.mtime).toISOString()
+            } catch {
+                // 目录不存在（未分类尚未创建）时用当前时间占位，展示层只作排序依据
+            }
+            return { name, id: `${NOTE_DIR}/${name}`, mtime }
+        }),
+    )
 }

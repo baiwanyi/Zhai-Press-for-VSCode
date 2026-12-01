@@ -22,9 +22,7 @@ import { WechatMaterialService } from '@modules/wechat/materialService'
 import { WechatMenuService } from '@modules/wechat/menuService'
 import { WechatNewsRenameService } from '@modules/wechat/newsRenameService'
 import { WechatNewsService } from '@modules/wechat/newsService'
-import { createWechatProxyAccess } from '@modules/wechat/proxyAccess'
 import { createWechatAccountSyncTransport } from '@modules/wechat/proxyAccountSync'
-import { registerWechatBindingCommands } from '@modules/wechat/proxyBindingCommand'
 import type { OperationIdStore } from '@modules/wechat/proxyIdempotency'
 import { ProxyInvoker } from '@modules/wechat/proxyInvoke'
 import { WechatPublishService } from '@modules/wechat/publishService'
@@ -34,7 +32,7 @@ import { WechatStatsService } from '@modules/wechat/statsService'
 import { WechatTokenService } from '@modules/wechat/tokenService'
 import { WechatRoutes } from '@modules/wechat/wechatRoutes'
 import type { WechatAccountAuthFailureEvent } from '@shared/types/wechat'
-import { configureDeviceAuthTransport, getDeviceAuthSession } from './deviceAuthLayer'
+import { getDeviceAuthSession } from './deviceAuthLayer'
 import type Database from 'better-sqlite3'
 
 /** 装配依赖：公众号层只依赖扩展上下文、缓存目录、索引库与推送留底能力 */
@@ -49,10 +47,12 @@ export interface WechatLayerDeps {
     onAccountRemoved?: (appId: string) => number
 }
 
-/** 装配产物：路由交给面板，鉴权失效广播交给两个面板订阅 */
+/** 装配产物：路由交给面板，鉴权失效广播交给两个面板订阅，补同步回调交给云开发层 */
 export interface WechatLayer {
     routes: WechatRoutes
     onAuthFailure: (listener: WechatAuthFailureListener) => vscode.Disposable
+    /** 绑定成功后补同步公众号账号：由扩展入口注入云开发层作为 onPaired 回调 */
+    syncAccountsAfterPairing: () => Promise<{ synced: number; failed: number }>
 }
 
 /** 操作 ID 存储：写 globalState（非敏感），用于保证同一业务操作重试时幂等键稳定 */
@@ -66,12 +66,11 @@ function createOperationIdStore(state: vscode.Memento): OperationIdStore {
 }
 
 /**
- * 装配公众号传输：设备会话由统一装配层创建，本函数只把会话接到公众号业务入口。
- * 复用约定：地址公式由 deviceAuthLayer 维护，公众号只消费当前会话。
+ * 装配公众号传输：设备会话由 cloudbaseLayer 创建，本函数只把会话接到公众号业务入口。
+ * 复用约定：会话生命周期由 deviceAuthLayer 维护，公众号只消费当前会话。
  * 关键约束：环境 ID 为空时不注入，让 client 给出「尚未配置云开发环境」的明确提示。
  */
 function applyWechatProxyTransport(context: vscode.ExtensionContext): void {
-    configureDeviceAuthTransport(context)
     const session = getDeviceAuthSession()
     if (session === null) return
     const invoker = new ProxyInvoker({ session, operationIdStore: createOperationIdStore(context.globalState) })
@@ -93,6 +92,7 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         }),
     })
     // 中转平台装配：公众号请求全部经它转发，客户端不再持有 AppSecret、不再换取 access_token
+    // 会话由 cloudbaseLayer 装配；环境 ID 变更时该层重建会话，这里重新绑定 Invoker 以指向新会话
     applyWechatProxyTransport(context)
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration((event) => {
@@ -134,8 +134,6 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         }
         return { synced, failed }
     }
-    // 设备绑定与吊销：配对码换凭据、查看本组设备、单设备吊销；绑定成功后补同步账号
-    registerWechatBindingCommands(context, () => getDeviceAuthSession(), syncAccountsAfterPairing)
     // 图文服务复用索引库做导入源校验：路径先回查 files 表，再读盘，前端无法指定任意文件
     const news = new WechatNewsService({ db: wechatDb, indexDb })
     // 图文文章与笔记同构：保存时让 md 文件名跟随正文一级标题，同步 wechat.db 的 title 与 file_path；
@@ -190,12 +188,11 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         fanWrite: new WechatFanWriteService(tokenDeps),
         stats: new WechatStatsService(tokenDeps),
         comments: new WechatCommentService(tokenDeps),
-        // 平台接入：设备列表、配对、吊销与登出走同一份会话，未配置平台基址时给出中文提示
-        proxy: createWechatProxyAccess(() => getDeviceAuthSession()),
         openLink,
     })
     return {
         routes,
         onAuthFailure: (listener: WechatAuthFailureListener): vscode.Disposable => authFailure.event(listener),
+        syncAccountsAfterPairing,
     }
 }

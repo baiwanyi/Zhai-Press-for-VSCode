@@ -18,6 +18,7 @@ import * as path from 'node:path'
 import * as vscode from 'vscode'
 import type { WorkflowRouter } from '@modules/ai/workflowRouter'
 import { getCloudbaseInfo, getCloudbaseStatus } from '@modules/cloudbase/cloudbaseInfoClient'
+import type { CloudbaseRoutes } from '@modules/cloudbase/cloudbaseRoutes'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { getActiveDocument, onDidChangeActiveDocument } from '@modules/editor/activeDocument'
 import type { MediaRoutes } from '@modules/media/mediaRoutes'
@@ -27,7 +28,6 @@ import {
     deleteNotebook,
     listNotebooks,
     renameNotebook,
-    sortNotebooks,
 } from '@modules/note/notebookService'
 import type { NotebookStore } from '@modules/note/notebookStore'
 import {
@@ -168,6 +168,7 @@ import { WEBVIEW_ALLOWED_COMMANDS } from './webviewCommands'
 import { buildWebviewHtml } from './webviewHtml'
 import type { IndexService, IndexStatus } from './indexer/indexService'
 import type Database from 'better-sqlite3'
+import { onDeviceBindingChanged } from '../../activation/deviceAuthLayer'
 import { WECHAT_MP_URL } from '../wechat/endpoints'
 
 /** 封面允许的扩展名：与素材上传口径一致，其它格式即便存在也不给 Webview 地址 */
@@ -188,6 +189,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     private todoRoutes: TodoRoutes | null = null
     /** 公众号路由：后置注入，未注入时 wechat/* 请求直接报未就绪，不静默返回空列表 */
     private wechatRoutes: WechatRoutes | null = null
+    /** 云开发设备路由：后置注入，未注入时 cloudbase/device/* 请求直接报未就绪 */
+    private cloudbaseRoutes: CloudbaseRoutes | null = null
     /** 媒体库路由：后置注入，公众号封面据此列举生图结果；未注入时 media/* 直接报未就绪 */
     private mediaRoutes: MediaRoutes | null = null
     /** 在线图库路由：后置注入，公众号封面据此列举已下载的在线图片；未注入时 stock/* 直接报未就绪 */
@@ -210,6 +213,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     private view: vscode.WebviewView | null = null
     /** 待办目录变更监听：面板存活期间把外部改动转给 Webview，销毁时释放 */
     private todoListener: vscode.Disposable | null = null
+    /** 设备绑定变化监听：配对/吊销后广播给云开发信息卡片 */
+    private readonly bindingListener: vscode.Disposable
 
     public constructor(
         private readonly extensionUri: vscode.Uri,
@@ -222,6 +227,11 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         private readonly workflowRouter: WorkflowRouter,
     ) {
         this.importService = new PressImportService(indexService)
+        this.bindingListener = onDeviceBindingChanged(() => {
+            if (this.view !== null) {
+                this.post(this.view, { type: 'state', channel: 'cloudbase', payload: { kind: 'binding-changed' } })
+            }
+        })
     }
 
     /** 注入封面选择仓储：由扩展入口在 press.db 打开后调用，作品列表据此显示封面 */
@@ -256,6 +266,11 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     /** 注入公众号路由：由扩展入口在 wechat.db 打开后调用，公众号列表页据此读写账号 */
     public attachWechatRoutes(routes: WechatRoutes): void {
         this.wechatRoutes = routes
+    }
+
+    /** 注入云开发设备路由：由扩展入口装配云开发层后调用，设备绑定页据此配对/吊销 */
+    public attachCloudbaseRoutes(routes: CloudbaseRoutes): void {
+        this.cloudbaseRoutes = routes
     }
 
     /** 注入媒体库路由：封面弹窗要从生图结果里挑图，故转发 media/* 请求 */
@@ -548,6 +563,13 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                     }
                     return routes.handle(method, payload)
                 }
+                if (method.startsWith('cloudbase/device/')) {
+                    const routes = this.cloudbaseRoutes
+                    if (routes === null) {
+                        throw new Error('云开发设备绑定服务尚未就绪')
+                    }
+                    return routes.handle(method, payload)
+                }
                 if (method.startsWith('wechat/')) {
                     const routes = this.wechatRoutes
                     if (routes === null) {
@@ -571,7 +593,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     /**
      * 组装统计快照：文件级聚合与最近更新来自索引库，笔记本列表由扫盘与索引合并，
      * 置顶与排序偏好来自宿主存储，构建状态来自索引服务。
-     * 关键约束：先按扫盘结果自愈偏好，再用自愈后的偏好排序，避免失效 id 影响置顶与默认落点；
+     * 关键约束：偏好与置顶列表只读取一次并贯穿扫盘、自愈与标注，避免同一快照内重复读取 Memento；
+     * 自愈结果直接用于标注置顶与默认落点并作为返回偏好，保证列表与偏好口径一致；
      * 统计不返回内部分组合集，笔记本条目下钻的笔记由 notebook/notes 按需读取。
      */
     private async buildStats(): Promise<DashboardStats> {
@@ -580,23 +603,27 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         // 多取置顶项数量：置顶项可能同时命中最近更新，多取的额度用于抵消这部分重复占位
         const recent = listRecentFiles(this.db, RECENT_LIMIT + pinnedPaths.length)
         const aggregate = aggregateFileStats(this.db)
-        const scanned = await listNotebooks(aggregate.notebookStats, this.notebookStore)
-        await this.notebookStore.prune(new Set(scanned.map((notebook) => notebook.id)))
+        const pinnedIds = this.notebookStore.listPinned()
         const prefs = this.notebookStore.readPrefs()
-        const pinnedIds = new Set(this.notebookStore.listPinned())
-        const ordered = sortNotebooks(scanned, prefs.sort, [...pinnedIds])
+        const scanned = await listNotebooks(aggregate.notebookStats, prefs, pinnedIds)
+        const healed = await this.notebookStore.prune(
+            new Set(scanned.map((notebook) => notebook.id)),
+            prefs,
+            pinnedIds,
+        )
+        const healedPinned = new Set(healed.pinned)
         return {
             indexedCount: aggregate.indexedCount,
             totalWords: aggregate.totalWords,
             tagCount: aggregate.tagCount,
             moduleStats: aggregate.moduleStats,
             recentFiles: mergePinnedFiles(listFilesByPaths(this.db, pinnedPaths), recent, RECENT_LIMIT),
-            notebooks: ordered.map((notebook) => ({
+            notebooks: scanned.map((notebook) => ({
                 ...notebook,
-                isPinned: pinnedIds.has(notebook.id),
-                isDefault: prefs.defaultId === notebook.id,
+                isPinned: healedPinned.has(notebook.id),
+                isDefault: healed.prefs.defaultId === notebook.id,
             })),
-            notebookPrefs: prefs,
+            notebookPrefs: healed.prefs,
             lastBuiltAt: status.lastBuiltAt,
             isRebuilding: status.isRebuilding,
         }
@@ -759,7 +786,11 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
             throw new Error('notebook/pin 参数非法：ids 须为笔记本 id 数组，isPinned 须为布尔值')
         }
         const aggregate = aggregateFileStats(this.db)
-        const scanned = await listNotebooks(aggregate.notebookStats, this.notebookStore)
+        const scanned = await listNotebooks(
+            aggregate.notebookStats,
+            this.notebookStore.readPrefs(),
+            this.notebookStore.listPinned(),
+        )
         const known = new Set(scanned.map((notebook) => notebook.id))
         const accepted = payload.ids.filter((id) => known.has(id))
         const pinnedIds = await this.notebookStore.setPinned(accepted, payload.isPinned)

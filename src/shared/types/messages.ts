@@ -3,6 +3,7 @@
  * 设计源：docs/modules/common.md 第 7.3 节，请求-响应带 reqId 以支持并发匹配、超时与错误定位。
  */
 import type { AiPermissionRequest, AiStep } from './aiChat'
+import type { CloudbaseDeviceMethodName } from './cloudbaseDeviceMethods'
 import type { WechatMethodName } from './wechatMethods'
 import type { WeiboMethodName } from './weiboMethods'
 
@@ -142,6 +143,7 @@ export interface StateMessage {
         | 'todo'
         | 'toast'
         | 'wechat'
+        | 'cloudbase'
     payload: unknown
 }
 
@@ -388,6 +390,7 @@ export type HostMethodName =
     | 'upload/pick'
     | 'upload/remove'
     | 'upload/reveal'
+    | CloudbaseDeviceMethodName
     | WechatMethodName
     | WeiboMethodName
     | 'workflow/open'

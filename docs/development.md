@@ -123,9 +123,9 @@ zhai-vscode/
 | `zhai.exportDiagnostics` | 导出诊断信息 |
 | `zhai.editor.openRich` | 以富文本方式打开文档 |
 | `zhai.editor.openText` | 以文本方式打开文档 |
-| `zhai.wechat.bindDevice` | 绑定公众号设备 |
-| `zhai.wechat.createPairingCodeAndBind` | 创建配对码并绑定 |
-| `zhai.wechat.revokeDevice` | 解除设备绑定 |
+| `zhai.cloudbase.bindDevice` | 云开发设备绑定 |
+| `zhai.cloudbase.createPairingCodeAndBind` | 创建配对码并绑定 |
+| `zhai.cloudbase.revokeDevice` | 解除设备绑定 |
 | `zhai.cloudbase.enable` | 启用云开发能力 |
 
 ### 3.4 云端中转

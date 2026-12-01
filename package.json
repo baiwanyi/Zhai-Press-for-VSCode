@@ -137,18 +137,18 @@
                 "icon": "$(file-code)"
             },
             {
-                "command": "zhai.wechat.bindDevice",
-                "title": "绑定公众号中转设备",
+                "command": "zhai.cloudbase.bindDevice",
+                "title": "云开发设备绑定",
                 "category": "宅写作"
             },
             {
-                "command": "zhai.wechat.createPairingCodeAndBind",
-                "title": "生成配对码并绑定本机设备",
+                "command": "zhai.cloudbase.createPairingCodeAndBind",
+                "title": "生成配对码并绑定云开发设备",
                 "category": "宅写作"
             },
             {
-                "command": "zhai.wechat.revokeDevice",
-                "title": "吊销公众号中转设备",
+                "command": "zhai.cloudbase.revokeDevice",
+                "title": "吊销云开发设备",
                 "category": "宅写作"
             },
             {

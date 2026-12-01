@@ -5,7 +5,7 @@
  * 关键约束：clientSecret 与 refreshToken 只进 SecretStorage，sessionToken 只留内存；
  * 续期请求不得自动重试——旧 refreshToken 重用会触发云端吊销该设备全部会话。
  */
-import type { WechatDeviceSummary } from '@shared/types/wechatDevice'
+import type { DeviceSummary } from '@shared/types/cloudbaseDevice'
 import { signProxyRequest, toSignatureHeaders } from './proxySigner'
 
 /** 请求超时：云函数超时 60 秒 + 5 秒余量 */
@@ -109,7 +109,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** 收窄云端设备记录 */
-function readDeviceSummary(item: Record<string, unknown>, currentClientId: string | null): WechatDeviceSummary {
+function readDeviceSummary(item: Record<string, unknown>, currentClientId: string | null): DeviceSummary {
     const clientId = typeof item['clientId'] === 'string' ? item['clientId'] : ''
     const deviceName = typeof item['deviceName'] === 'string' ? item['deviceName'].trim() : ''
     return {
@@ -266,7 +266,7 @@ export class ProxySession {
     }
 
     /** 列出本组设备 */
-    public async listDevices(): Promise<readonly WechatDeviceSummary[]> {
+    public async listDevices(): Promise<readonly DeviceSummary[]> {
         const token = await this.ensureSession()
         const response = await this.request('/auth.devices', {
             method: 'GET',

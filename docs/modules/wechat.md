@@ -421,13 +421,13 @@ CREATE TABLE IF NOT EXISTS wechat_stats_cache (
 
 ### 7.1 VS Code 命令
 
-当前只注册三个公众号命令（见 `package.json` 的 `contributes.commands`，实现在 `src/modules/wechat/proxyBindingCommand.ts`）：
+当前只注册三个云开发设备绑定命令（见 `package.json` 的 `contributes.commands`，实现在 `src/modules/wechat/proxyBindingCommand.ts`）；这些命令是全局设备绑定，不只服务公众号中转：
 
 | Command ID | 标题 | 说明 |
 |------------|------|------|
-| `zhai.wechat.bindDevice` | 绑定公众号中转设备 | 走中转平台设备绑定流程 |
-| `zhai.wechat.createPairingCodeAndBind` | 生成配对码并绑定本机设备 | 生成一次性配对码并把本机设备绑定到中转平台 |
-| `zhai.wechat.revokeDevice` | 吊销公众号中转设备 | 吊销已绑定设备，断开其中转访问能力 |
+| `zhai.cloudbase.bindDevice` | 云开发设备绑定 | 走云开发设备绑定流程 |
+| `zhai.cloudbase.createPairingCodeAndBind` | 生成配对码并绑定云开发设备 | 生成一次性配对码并把本机设备绑定到云开发环境 |
+| `zhai.cloudbase.revokeDevice` | 吊销云开发设备 | 吊销已绑定设备，断开其云开发访问能力 |
 
 其余入口不是 VS Code 命令：账号与图文的增删改在仪表盘页内路由（`#/wechat`、`#/wechat/{accountId}`，见第 10~12 节），菜单 / 素材 / 统计 / 留言 / 用户 / 推送在工作流 wechat 专属分区（见第 13 节）。
 

@@ -64,7 +64,6 @@ import {
     isWechatStatsRequest,
 } from '@shared/types/wechat'
 import type { WechatPublishProgress } from '@shared/types/wechat'
-import { isWechatProxyPairRequest, isWechatProxyRevokeRequest, readPairingCode } from '@shared/types/wechatDevice'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import type { WechatAccountService } from './accountService'
 import type { WechatCommentService } from './commentService'
@@ -75,7 +74,6 @@ import type { WechatMaterialNewsService } from './materialNewsService'
 import type { WechatMaterialService } from './materialService'
 import type { WechatMenuService } from './menuService'
 import type { WechatNewsService } from './newsService'
-import type { WechatProxyAccess } from './proxyAccess'
 import type { WechatPublishService } from './publishService'
 import type { WechatQrcodeService } from './qrcodeService'
 import type { WechatStatsService } from './statsService'
@@ -105,8 +103,6 @@ export interface WechatRouteDeps {
     fanWrite: WechatFanWriteService
     stats: WechatStatsService
     comments: WechatCommentService
-    /** 平台接入：配对、设备列表、吊销与登出，未配置平台基址时由实现给出中文提示 */
-    proxy: WechatProxyAccess
     /** 在 VS Code 内置浏览器打开链接：原文跳转由本层取库校验后调用，未注入时该能力整体不可用 */
     openLink?: (url: string) => Promise<void>
 }
@@ -176,30 +172,6 @@ export class WechatRoutes {
                 }
                 return this.deps.accounts.sync(payload.id)
             }
-            case WECHAT_METHODS.proxyStatus:
-                // 只读且无参数：页面进入时查询一次，用于展示配对状态与设备引导
-                return this.deps.proxy.status()
-            case WECHAT_METHODS.proxyDevices:
-                return this.deps.proxy.devices()
-            case WECHAT_METHODS.proxyPair: {
-                if (!isWechatProxyPairRequest(payload)) {
-                    throw new Error(
-                        `${WECHAT_METHODS.proxyPair} 参数非法：配对码须为 8 位字母数字，设备名须为 1~40 字符`,
-                    )
-                }
-                return this.deps.proxy.pair({
-                    pairingCode: readPairingCode(payload.pairingCode),
-                    deviceName: payload.deviceName.trim(),
-                })
-            }
-            case WECHAT_METHODS.proxyRevoke: {
-                if (!isWechatProxyRevokeRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.proxyRevoke} 参数非法：clientId 须为云端签发的设备标识`)
-                }
-                return this.deps.proxy.revoke(payload.clientId)
-            }
-            case WECHAT_METHODS.proxyLogout:
-                return this.deps.proxy.logout()
             case WECHAT_METHODS.news: {
                 if (!isWechatNewsRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.news} 参数非法：accountId 须为合法账号标识或 null`)

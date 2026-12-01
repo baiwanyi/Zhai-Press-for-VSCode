@@ -9,6 +9,7 @@
  */
 import * as vscode from 'vscode'
 import { assembleAiLayer } from './activation/aiLayer'
+import { assembleCloudbaseLayer } from './activation/cloudbaseLayer'
 import { assembleEditorLayer } from './activation/editorLayer'
 import { registerLifecycleHooks } from './activation/lifecycle'
 import { assembleWechatLayer } from './activation/wechatLayer'
@@ -383,6 +384,13 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     // 用箭头包装而不是直接传方法引用，避免 ChatService 内部 this 丢失
     dashboardProvider.attachAiScopeJanitor({ adoptScope: (scope) => ai.chat.adoptScope(scope) })
 
+    // 云开发设备绑定：会话装配必须先于公众号层（公众号业务经同一会话中转）
+    // onPaired 用闭包延迟取 wechatLayer，避免装配顺序导致的循环依赖
+    const cloudbaseLayer = assembleCloudbaseLayer({
+        context,
+        onPaired: (): Promise<{ synced: number; failed: number }> => wechatLayer.syncAccountsAfterPairing(),
+    })
+    dashboardProvider.attachCloudbaseRoutes(cloudbaseLayer.routes)
     // 公众号：独立 wechat.db 承载账号与推送批次；中转模式下密钥只留云端
     // 鉴权失效经 EventEmitter 广播给两个面板；账号协议同样由仪表盘面板承接；
     // 账号删除后其会话归入通用对话，回调同样在 AI 层装配后才能提供

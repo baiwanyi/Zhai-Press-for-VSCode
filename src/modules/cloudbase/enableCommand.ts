@@ -1,6 +1,7 @@
 /**
- * 启用 CloudBase 命令：收集 envId、检查 CLI 登录态、创建环境级配置并部署云函数。
- * 复用约定：所有 CloudBase CLI 调用集中在本模块，进度通过 VSCode 通知与 ToastService 呈现。
+ * CloudBase 环境启用：收集 envId、检查 CLI 登录态、创建环境级配置并部署云函数。
+ * 复用约定：所有 CloudBase CLI 调用集中在本模块，进度由调用方注入的 step 呈现；
+ * 命令注册与配对流程的自动补齐共用同一套 provisionCloudbase 流程。
  * 关键约束：envId 写入 VSCode 设置；API Key 与主密钥只写入本机 cloudbase/.env 供部署注入，
  * 不写日志、不回显、不进入 Webview。
  */
@@ -253,6 +254,46 @@ async function initializeMeta(envId: string, cwd: string, notify: (message: stri
     }
 }
 
+/**
+ * 执行环境配置、云函数部署与元数据初始化：命令与配对自动补齐共用。
+ * 返回 false 表示用户在环境 ID 输入处取消；失败以异常抛出，由调用方决定呈现方式。
+ */
+export async function provisionCloudbase(
+    context: vscode.ExtensionContext,
+    step: (message: string) => void,
+): Promise<boolean> {
+    step('检查环境 ID')
+    const envId = await ensureEnvId()
+    if (envId === null) return false
+    const extensionRoot = context.extensionUri.fsPath
+    const cloudbaseRoot = path.join(extensionRoot, 'cloudbase')
+    if (!existsSync(cloudbaseRoot)) {
+        throw new Error('扩展目录缺少 cloudbase 云函数工程')
+    }
+
+    step('检查 CloudBase CLI')
+    const version = await runCommand('tcb', ['--version'], extensionRoot, 20_000)
+    if (version.code !== 0) throw new Error('未找到 CloudBase CLI，请先安装 @cloudbase/cli')
+
+    await ensureLogin(extensionRoot, step)
+
+    step('准备环境配置')
+    const envPath = path.join(cloudbaseRoot, '.env')
+    const values = readEnvFile(envPath)
+    values.set('CLOUDBASE_ENV_ID', envId)
+    ensureMasterKeys(values)
+    await ensureApiKey(envId, extensionRoot, values, step)
+    writeEnvFile(envPath, values)
+
+    step('构建并部署云函数')
+    const deploy = await runCommand('pnpm', ['--dir', cloudbaseRoot, 'run', 'deploy'], extensionRoot, 15 * 60_000)
+    if (deploy.code !== 0) throw new Error('云函数部署失败，详见输出面板')
+
+    step('初始化云端数据')
+    await initializeMeta(envId, extensionRoot, step)
+    return true
+}
+
 /** 注册命令 */
 export function registerEnableCloudbaseCommand(
     context: vscode.ExtensionContext,
@@ -273,39 +314,11 @@ export function registerEnableCloudbaseCommand(
                     notify(message)
                 }
                 try {
-                    step('检查环境 ID')
-                    const envId = await ensureEnvId()
-                    if (envId === null) {
+                    const isProvisioned = await provisionCloudbase(context, step)
+                    if (!isProvisioned) {
                         toastService.notifyOrShow('warning', '已取消启用 CloudBase')
                         return
                     }
-                    const extensionRoot = context.extensionUri.fsPath
-                    const cloudbaseRoot = path.join(extensionRoot, 'cloudbase')
-                    if (!existsSync(cloudbaseRoot)) {
-                        throw new Error('扩展目录缺少 cloudbase 云函数工程')
-                    }
-
-                    step('检查 CloudBase CLI')
-                    const version = await runCommand('tcb', ['--version'], extensionRoot, 20_000)
-                    if (version.code !== 0) throw new Error('未找到 CloudBase CLI，请先安装 @cloudbase/cli')
-
-                    await ensureLogin(extensionRoot, step)
-
-                    step('准备环境配置')
-                    const envPath = path.join(cloudbaseRoot, '.env')
-                    const values = readEnvFile(envPath)
-                    values.set('CLOUDBASE_ENV_ID', envId)
-                    ensureMasterKeys(values)
-                    await ensureApiKey(envId, extensionRoot, values, step)
-                    writeEnvFile(envPath, values)
-
-                    step('构建并部署云函数')
-                    const deploy = await runCommand('pnpm', ['--dir', cloudbaseRoot, 'run', 'deploy'], extensionRoot, 15 * 60_000)
-                    if (deploy.code !== 0) throw new Error('云函数部署失败，详见输出面板')
-
-                    step('初始化云端数据')
-                    await initializeMeta(envId, extensionRoot, step)
-
                     toastService.notifyOrShow('info', 'CloudBase 已启用，云函数部署和初始化完成')
                 } catch (error) {
                     const message = error instanceof Error ? error.message : String(error)

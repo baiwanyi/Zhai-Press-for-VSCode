@@ -117,21 +117,26 @@ export class NotebookStore {
     }
 
     /**
-     * 自愈：磁盘上已不存在的笔记本不再出现在偏好里。
-     * 关键约束：只在集合真的变化时写回，避免每次打开面板都触发一次 globalState 写入。
+     * 自愈：磁盘上已不存在的笔记本不再出现在偏好里，入参由调用方一次读入后复用。
+     * 关键约束：只在集合真的变化时写回，避免每次打开面板都触发一次 globalState 写入；
+     * 回传自愈后的偏好与置顶列表，使调用方无需再次读取 Memento。
      */
-    public async prune(validIds: ReadonlySet<string>): Promise<void> {
-        const pinned = this.listPinned()
-        const prefs = this.readPrefs()
+    public async prune(
+        validIds: ReadonlySet<string>,
+        prefs: NotebookPrefs,
+        pinned: string[],
+    ): Promise<{ prefs: NotebookPrefs; pinned: string[] }> {
         const nextPinned = pinned.filter((item) => validIds.has(item))
         const nextOpen = prefs.openIds.filter((item) => validIds.has(item))
         const nextDefault = prefs.defaultId !== null && validIds.has(prefs.defaultId) ? prefs.defaultId : null
         if (nextPinned.length !== pinned.length) {
             await this.state.update(PINNED_IDS_KEY, nextPinned)
         }
+        const nextPrefs: NotebookPrefs = { sort: prefs.sort, openIds: nextOpen, defaultId: nextDefault }
         if (nextOpen.length !== prefs.openIds.length || nextDefault !== prefs.defaultId) {
-            await this.writePrefs({ sort: prefs.sort, openIds: nextOpen, defaultId: nextDefault })
+            await this.writePrefs(nextPrefs)
         }
+        return { prefs: nextPrefs, pinned: nextPinned }
     }
 
     /** 统一写入口径：只落三个受控字段，避免把调用方的临时结构写进 globalState */

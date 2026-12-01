@@ -8,6 +8,9 @@ import { ProxySession } from '@modules/deviceAuth/proxySession'
 
 /** 当前生效的设备会话，未配置云开发环境时为 null */
 let activeSession: ProxySession | null = null
+/** 设备绑定状态变化事件：配对或吊销成功后触发，供仪表盘等面板刷新 */
+const bindingChanged = new vscode.EventEmitter<void>()
+export const onDeviceBindingChanged = bindingChanged.event
 
 /** 装配设备会话：读取 zhai.cloudbase.envId 并创建唯一实例 */
 export function configureDeviceAuthTransport(context: vscode.ExtensionContext): void {
@@ -28,4 +31,9 @@ export function configureDeviceAuthTransport(context: vscode.ExtensionContext): 
 /** 当前设备会话：供公众号入口与云开发信息客户端共用 */
 export function getDeviceAuthSession(): ProxySession | null {
     return activeSession
+}
+
+/** 通知面板设备绑定状态已变化：由配对/吊销命令在成功后调用 */
+export function notifyDeviceBindingChanged(): void {
+    bindingChanged.fire()
 }

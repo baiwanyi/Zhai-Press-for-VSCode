@@ -16,7 +16,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from '@components/ui/progress'
 import { Skeleton } from '@components/ui/skeleton'
 import type { CloudbaseInfoPayload, CloudbaseStatusPayload } from '@shared/types/cloudbase'
-import { request } from '@shared/utils/bridge'
+import { onState, request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
 import type { JSX } from 'react'
 
@@ -29,7 +29,7 @@ const BIND_COMMAND_TIMEOUT_MS = 300_000
 /** 启用 CloudBase：宿主白名单已在 webviewCommands 登记 */
 const ENABLE_CLOUDBASE_COMMAND = 'zhai.cloudbase.enable'
 /** 插件内生成配对码并绑定：宿主白名单已在 webviewCommands 登记 */
-const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.wechat.createPairingCodeAndBind'
+const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.cloudbase.createPairingCodeAndBind'
 /** 数字格式化器 */
 const NUMBER_FORMATTER = new Intl.NumberFormat('zh-CN')
 
@@ -118,12 +118,17 @@ export function DashboardCloudBaseInfo(): JSX.Element {
     const [state, dispatch] = useReducer(reducer, INITIAL_STATE)
     const [isEnabling, setIsEnabling] = useState(false)
 
-    const load = useCallback(async (): Promise<void> => {
+    // 首次加载或绑定后刷新时，CLI 临时凭据与设备会话可能尚未就绪；失败自动重试一次
+    const load = useCallback(async (retryOnFailure = true): Promise<void> => {
         dispatch({ type: 'loading' })
         try {
             const data = await request<CloudbaseInfoPayload>('cloudbase/info', undefined, REQUEST_TIMEOUT_MS)
             dispatch({ type: 'success', data })
         } catch (error) {
+            if (retryOnFailure) {
+                await load(false)
+                return
+            }
             dispatch({ type: 'failure', message: toErrorText(error) })
         }
     }, [])
@@ -143,6 +148,13 @@ export function DashboardCloudBaseInfo(): JSX.Element {
     useEffect(() => {
         void loadStatus()
     }, [loadStatus])
+
+    // 配对/吊销由命令面板触发时 Webview 收不到响应，靠宿主广播的 cloudbase 通道重读状态
+    useEffect(() => onState((message) => {
+        if (message.channel === 'cloudbase') {
+            void loadStatus()
+        }
+    }), [loadStatus])
 
     useEffect(() => {
         if (state.lastRefreshAt === 0) return
@@ -190,7 +202,9 @@ export function DashboardCloudBaseInfo(): JSX.Element {
         }
     }, [loadStatus])
 
-    if (state.status === 'loading' && state.data === null && state.paired === null) {
+    // 状态已确认配对但信息尚未回来时也要显示骨架，避免闪现「暂无可用信息」；
+    // 已确认未配对（paired=false）时不显示骨架，让下面的引导卡片立即呈现。
+    if (state.status === 'loading' && state.data === null && state.paired !== false) {
         return <Skeleton className="h-28 w-full" />
     }
 
