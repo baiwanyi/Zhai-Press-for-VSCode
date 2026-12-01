@@ -26,14 +26,14 @@
  * 提示词目录归属        modules/common/promptRoot.ts（imagegen / press / images / rules 由同一父目录派生）
  */
 export { PromptRuleService } from './ruleService'
-export { migrateLegacyTagDir, PromptTagService, type PromptTagSegment } from './tagService'
+export { PromptTagService, type PromptTagSegment } from './tagService'
 export { parseTagId, parseTagMarkdown, serializeTagMarkdown, tagIdOf, type TagMarkdownEntry } from './tagMarkdown'
 export { STYLE_HINTS } from './styleHints'
 export { buildImageInstruction, type ImageInstructionInput } from './instruction'
+export { MAX_PROMPT_LENGTH } from '@modules/ai/finalPrompt'
 export {
     MAX_CONTEXT_LENGTH,
     MAX_CONTEXTS,
-    MAX_PROMPT_LENGTH,
     MAX_PROMPT_TAG_LENGTH,
     MAX_PROMPT_TAGS,
     MAX_RULE_CONTENT,

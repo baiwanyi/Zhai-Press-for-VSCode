@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardStats, RecentFile } from '@shared/types/dashboard'
 import type { ListNotebookNotesResult, NotebookSort, NotebookSummary } from '@shared/types/notebook'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { NotebookNotesEntry } from '../note/types'
 
 /** 空集合常量：避免每次渲染新建数组导致下游 memo 失效；声明为只读，防止下游原地改写污染常量 */

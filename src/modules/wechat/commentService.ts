@@ -215,7 +215,6 @@ export class WechatCommentService {
         let access = await requireWechatToken(this.deps, accountId)
         let outcome = await action(access.appId)
         if (!outcome.ok && TOKEN_INVALID_CODES.has(outcome.errorCode)) {
-            this.deps.tokens.invalidate(accountId)
             access = await requireWechatToken(this.deps, accountId)
             outcome = await action(access.appId)
         }

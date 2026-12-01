@@ -39,7 +39,6 @@ import {
     deleteProject,
     deleteVolume,
     moveChapter,
-    migrateLegacyChapterDirectory,
     openChapterByPath,
     openProjectByDir,
     renameVolume,
@@ -762,34 +761,5 @@ describe('moveChapter', () => {
                 chapterPaths: [],
             }),
         ).rejects.toThrow('章节路径非法')
-    })
-})
-
-describe('migrateLegacyChapterDirectory', () => {
-    it('旧作品只有 Chapter 时整体迁移到 Chapters，文件随目录搬走', async () => {
-        setDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter'))
-        setFileContent(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter', '01-卷1', '01-初见.md'), '# 初见')
-
-        await migrateLegacyChapterDirectory('press/剑来')
-
-        expect(hasDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters'))).toBe(true)
-        expect(hasDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter'))).toBe(false)
-        expect(readFileContent(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1', '01-初见.md'))).toBe(
-            '# 初见',
-        )
-    })
-
-    it('新目录已存在时不动旧目录，避免覆盖已有章节', async () => {
-        setDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter'))
-        setFileContent(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter', '01-卷1', '01-初见.md'), '旧内容')
-        setDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters'))
-        setFileContent(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1', '01-初见.md'), '新内容')
-
-        await migrateLegacyChapterDirectory('press/剑来')
-
-        expect(hasDirectory(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapter'))).toBe(true)
-        expect(readFileContent(path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1', '01-初见.md'))).toBe(
-            '新内容',
-        )
     })
 })

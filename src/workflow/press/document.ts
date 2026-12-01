@@ -2,15 +2,13 @@
  * 作品文档解析：把 README.md、世界观.md、金手指.md、势力.md、地点.md、物品.md、
  * 设定.md、角色设定.md、大纲.md 的原文解析成工作台的 OutlineWorkspace。
  * 复用约定：字段语义与 types.ts 一致；基本信息取自 README 的一级标题与「作品设定」段，
- * 世界观与金手指各取自己的文档（旧的 设定.md 仅在这两份缺失时兜底），
- * 角色按「## 角色名」切块（旧文件为「# 角色名」），资料条目按「## 名称」切块。
+ * 世界观与金手指各取自己的分组文档，角色按「## 角色名」切块，资料条目按「## 名称」切块。
  * 大纲按功能模块分段落解析：结构纲 / 卷纲 / 章节内容 / 伏笔线索，
- * 卷纲与章节内容各按「卷 → 章 → 场景」切块；字段读取统一走「标题优先、键值兜底」，旧格式的 `- 键：值` 行仍认。
- * 故事核、人物纲、设定纲、节奏情绪与时间线都不属于大纲模块：旧文档里的这些段落原样留在文件中，不再解析也不再回写。
+ * 卷纲与章节内容各按「卷 → 章 → 场景」切块；字段读取统一走标题承载。
+ * 故事核、人物纲、设定纲、节奏情绪与时间线都不属于大纲模块，这些段落原样留在文件中，不解析也不回写。
  * 关键约束：解析必须容错——文件缺失、区块改名、字段写法变化都只让对应字段为空，绝不抛错；
  * 卷章只认新结构：「## 卷纲」与「## 章节内容」两个段落各按三级标题（纯卷名）分卷，
- * 卷序按出现顺序、章序按章块顺序推导，兼容仍带「第N卷」前缀的存量文档；
- * 旧的「## 分卷规划」与把卷写成二级标题的写法都不再解析；
+ * 卷序按出现顺序、章序按章块顺序推导；
  * 章块解析只读章标题到第一个五级标题之间的键值行，计划梗概 / 节拍 / 场景分别在五级与六级标题下；
  * 章纲的 summary 表示计划、actualSummary 与 wordCount 表示已写事实，三者不互相推导；
  * 未识别的名称不进入 characterIds，避免正文引用到不存在的人物卡。
@@ -75,90 +73,45 @@ const HEADING_PATTERNS: Readonly<Record<number, RegExp>> = {
     6: /^######\s+(.+)$/,
 }
 
-/** 角色分类标签到枚举：中英文写法都接受，未识别按配角处理 */
+/** 角色分类白名单：未识别按配角处理 */
 const ROLE_LABELS: Readonly<Record<string, CharacterRole>> = {
     protagonist: 'protagonist',
-    主角: 'protagonist',
     supporting: 'supporting',
-    配角: 'supporting',
     antagonist: 'antagonist',
-    反派: 'antagonist',
     neutral: 'neutral',
-    中立: 'neutral',
     extra: 'extra',
-    龙套: 'extra',
 }
 
-/** 性别标签到枚举：建卡必选其一，未识别按男处理 */
+/** 性别白名单：建卡必选其一，未识别按男处理 */
 const GENDER_LABELS: Readonly<Record<string, CharacterGender>> = {
     male: 'male',
-    男: 'male',
     female: 'female',
-    女: 'female',
 }
 
-/** 节奏类型映射：中文标签写进文档，解析时归一成枚举 */
+/** 节奏类型白名单 */
 const PACING_KIND_LABELS: Readonly<Record<string, PacingKind>> = {
     tension: 'tension',
-    紧张: 'tension',
     setup: 'setup',
-    铺垫: 'setup',
     payoff: 'payoff',
-    爽点: 'payoff',
     sorrow: 'sorrow',
-    虐点: 'sorrow',
     breath: 'breath',
-    喘息: 'breath',
 }
 
-/** 伏笔状态映射：未回收 / 已回收 / 已废弃 */
+/** 伏笔状态白名单 */
 const CLUE_STATUS_LABELS: Readonly<Record<string, ClueStatus>> = {
     planted: 'planted',
-    未回收: 'planted',
     'paid-off': 'paid-off',
-    paid: 'paid-off',
-    已回收: 'paid-off',
     dropped: 'dropped',
-    已废弃: 'dropped',
-    discarded: 'dropped',
 }
 
-/** 伏笔类型映射：兼容英文枚举与中文标签，旧文档缺项按未指定处理 */
-const CLUE_KIND_LABELS: Readonly<Record<string, ClueKind>> = {
-    none: 'none',
-    未指定: 'none',
-    character: 'character',
-    人物: 'character',
-    plot: 'plot',
-    情节: 'plot',
-    item: 'item',
-    道具: 'item',
-    setting: 'setting',
-    设定: 'setting',
-}
+/** 伏笔类型白名单：只接受类型允许的值 */
+const CLUE_KINDS: readonly ClueKind[] = ['none', 'character', 'plot', 'item', 'setting']
 
-/** 章节修订标记映射：兼容英文枚举与中文标签，旧文档缺项按正常处理 */
-const REVISION_LABELS: Readonly<Record<string, ChapterRevision>> = {
-    normal: 'normal',
-    正常: 'normal',
-    revise: 'revise',
-    待改: 'revise',
-    discard: 'discard',
-    废弃: 'discard',
-}
+/** 章节修订标记白名单 */
+const REVISIONS: readonly ChapterRevision[] = ['normal', 'revise', 'discard']
 
-/** 章末钩子映射：兼容英文枚举与中文标签 */
-const HOOK_LABELS: Readonly<Record<string, HookKind>> = {
-    suspense: 'suspense',
-    悬念: 'suspense',
-    twist: 'twist',
-    反转: 'twist',
-    emotion: 'emotion',
-    情绪: 'emotion',
-    情绪高点: 'emotion',
-    none: 'none',
-    无: 'none',
-}
+/** 章末钩子白名单 */
+const HOOKS: readonly HookKind[] = ['suspense', 'twist', 'emotion', 'none']
 
 /** 结局倾向白名单：只接受类型允许的三个值 */
 const ENDING_LABELS: readonly EndingKind[] = ['HE', 'BE', '开放', '真相', '喜忧参半']
@@ -172,12 +125,6 @@ const DEFAULT_CHAPTER_WORD_GOAL = 2500
 /** 张力下限与上限：与 types.ts 的 1-5 约定一致 */
 const MIN_TENSION = 1
 const MAX_TENSION = 5
-
-/** 兜底文本长度上限：区块段落作为字段兜底时只留一句概述，避免把整篇设定塞进表单 */
-const FALLBACK_TEXT_LIMIT = 200
-
-/** 长文本字段的长度上限：世界观总述与情节脉络本身就是多句描述，沿用概述长度会被截断成半句 */
-const LONG_TEXT_LIMIT = 600
 
 /** 拆分数组文本：支持「[a, b]」与「a、b」两种写法 */
 function toList(value: string | undefined): string[] {
@@ -280,17 +227,6 @@ function readHeadingFields(text: string): Map<string, string> {
     return values
 }
 
-/** 块内字段：标题承载优先，旧格式的 `- 键：值` 兜底，同名字段以标题为准 */
-function readBlockFields(content: string): Map<string, string> {
-    const values = new Map(readHeadingFields(content))
-    for (const [key, value] of readKeyValues(content)) {
-        if (!values.has(key)) {
-            values.set(key, value)
-        }
-    }
-    return values
-}
-
 /** 在键值表里按候选键取首个命中值：键名允许新旧并存，先出现的候选优先 */
 function readFirst(values: ReadonlyMap<string, string>, keys: readonly string[]): string | undefined {
     for (const key of keys) {
@@ -331,21 +267,6 @@ function readPlainLines(text: string): string {
         .filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('>'))
         .map((line) => line.replace(/^[-*]\s+/u, ''))
         .join('；')
-}
-
-/**
- * 区块文本合并：用于「组织势力」「写作约束」这类自由书写区块。
- * 优先取自然段落；只有列表项时（如逐条列势力）退化为列表文本，避免整段丢失。
- * limit 供世界观总述这类多句字段放宽截断长度。
- */
-function readSectionText(sections: DocumentSection[], titles: readonly string[], limit = FALLBACK_TEXT_LIMIT): string {
-    const target = sections.find((section) => titles.some((title) => section.title.includes(title)))
-    if (target === undefined) {
-        return ''
-    }
-    const paragraphs = readParagraphs(target.content)
-    const text = paragraphs.length > 0 ? paragraphs.join('；') : readPlainLines(target.content)
-    return text.length > limit ? `${text.slice(0, limit)}…` : text
 }
 
 /**
@@ -454,33 +375,23 @@ const SETTING_SECTION_TITLE = '提取设定'
 
 /**
  * 解析作品设定：基本信息取自 README 的一级标题与「作品设定」段，
- * 世界观与金手指各取自自己的文档，旧的 设定.md 只在对应分组文档缺失时兜底。
- * 关键约束：分组文档存在时独占该分组字段——只在文档缺失时才回落旧文档，
- * 否则用户清空的字段会被旧值重新填回来。
+ * 世界观与金手指各取自自己的分组文档。
+ * 关键约束：分组文档存在时独占该分组字段，缺失即为空，由作者或提取环节补齐。
  */
 function parseSetting(
     readme: string,
-    settingDoc: string,
     outlineDoc: string,
     settingSections: PressSettingSectionFiles,
     fallbackTitle: string,
 ): ProjectSetting {
     const readmeBody = readme
     const readmeValues = readKeyValues(readmeBody)
-    const legacyValues = readKeyValues(settingDoc)
     const worldValues = readKeyValues(settingSections.world)
     const powerValues = readKeyValues(settingSections.power)
     const readmeSections = splitSections(readmeBody, 2)
-    const legacySections = splitSections(settingDoc, 2)
     const basicSection = readmeSections.find((section) => section.title.includes(BASIC_SECTION_TITLE))
     const basicValues = basicSection === undefined ? null : readKeyValues(basicSection.content)
-    /** 标题承载的字段：新格式的首选来源，旧格式文档读出来是空表，自动回落键值 */
     const basicFields = basicSection === undefined ? new Map<string, string>() : readHeadingFields(basicSection.content)
-    // 「提取设定」段落存在才算工作台写过这一组：新建/导入作品的分组文档只有一级标题，
-    // 此时必须继续从旧 设定.md 读，否则导入的世界观与金手指会在页面上凭空消失
-    const sectionMark = `## ${SETTING_SECTION_TITLE}`
-    const hasWorldDoc = settingSections.world.includes(sectionMark)
-    const hasPowerDoc = settingSections.power.includes(sectionMark)
     const worldSection = splitSections(settingSections.world, 2).find((section) =>
         section.title.includes(SETTING_SECTION_TITLE),
     )
@@ -489,22 +400,17 @@ function parseSetting(
     )
     const worldFields = worldSection === undefined ? new Map<string, string>() : readHeadingFields(worldSection.content)
     const powerFields = powerSection === undefined ? new Map<string, string>() : readHeadingFields(powerSection.content)
-    /** 基本信息：有「作品设定」段时只认该段（标题优先、键值兜底），否则先 README 键值、再回落旧 设定.md */
+    /** 基本信息：有「作品设定」段时只认该段（标题优先、键值兜底），否则只读 README 根级键值 */
     const readBasicValue = (keys: readonly string[]): string | undefined => {
         if (basicValues === null) {
-            return readFirst(readmeValues, keys) ?? readFirst(legacyValues, keys)
+            return readFirst(readmeValues, keys)
         }
         return readFirst(basicFields, keys) ?? readFirst(basicValues, keys)
     }
-    /** 世界观：专属文档存在时独占（标题优先、键值兜底），缺失时回落旧 设定.md */
     const readWorldValue = (keys: readonly string[]): string | undefined =>
-        readFirst(worldFields, keys) ?? readFirst(hasWorldDoc ? worldValues : legacyValues, keys)
-    /** 金手指：专属文档存在时独占（标题优先、键值兜底），缺失时回落旧 设定.md */
+        readFirst(worldFields, keys) ?? readFirst(worldValues, keys)
     const readPowerValue = (keys: readonly string[]): string | undefined =>
-        readFirst(powerFields, keys) ?? readFirst(hasPowerDoc ? powerValues : legacyValues, keys)
-    /** 旧 设定.md 的段落兜底：分组文档存在时不再读段落，避免同一字段出现两份口径 */
-    const readLegacySection = (titles: readonly string[], limit?: number): string =>
-        hasWorldDoc ? '' : readSectionText(legacySections, titles, limit)
+        readFirst(powerFields, keys) ?? readFirst(powerValues, keys)
     const synopsisSections = readmeSections.filter((section) => section.title.includes('简介'))
     const synopsisParagraphs = synopsisSections.flatMap((section) => readParagraphs(section.content))
     const outlineMain = splitSections(outlineDoc, 2).find((section) => section.title.includes('主线'))
@@ -546,16 +452,13 @@ function parseSetting(
         ending: ENDING_LABELS.find((item) => endingText.includes(item)) ?? '开放',
         period: PERIOD_OPTIONS.find((item) => periodText.includes(item)) ?? '现代',
         place: PLACE_OPTIONS.find((item) => placeText.includes(item)) ?? '中国',
-        // 世界观总述与力量体系都曾回落到「## 世界观」段落：两者取同一段会让字段互相覆盖，
-        // 现在各认专属键名与专属段落，段落缺失才退化为空，由作者或提取环节补齐
-        worldview:
-            readWorldValue(['世界观总述', '世界设定', '世界观']) ?? readLegacySection(['世界观'], LONG_TEXT_LIMIT),
-        geography: readWorldValue(['地理', '地域', '地理格局']) ?? readLegacySection(['地理', '地域']),
+        worldview: readWorldValue(['世界观总述', '世界设定', '世界观']) ?? '',
+        geography: readWorldValue(['地理', '地域', '地理格局']) ?? '',
         era: readWorldValue(['时代', '年代']) ?? '',
-        factions: readWorldValue(['势力', '组织势力']) ?? readLegacySection(['组织势力']),
-        powerSystem: readWorldValue(['力量体系', '修炼体系']) ?? readLegacySection(['修炼体系']),
-        concepts: readWorldValue(['核心概念', '独有名词', '概念']) ?? readLegacySection(['核心概念'], LONG_TEXT_LIMIT),
-        taboo: readWorldValue(['禁忌']) ?? readLegacySection(['写作约束']),
+        factions: readWorldValue(['势力', '组织势力']) ?? '',
+        powerSystem: readWorldValue(['力量体系', '修炼体系']) ?? '',
+        concepts: readWorldValue(['核心概念', '独有名词', '概念']) ?? '',
+        taboo: readWorldValue(['禁忌']) ?? '',
         goldenFingerType: readPowerValue(['金手指类型', '类型']) ?? '',
         goldenFingerAbility: readPowerValue(['金手指能力', '能力']) ?? '',
         goldenFingerCost: readPowerValue(['金手指代价', '代价']) ?? '',
@@ -585,19 +488,9 @@ function buildStableId(name: string): string {
 /** 角色文档里不是角色块的标题：文件抬头与索引段 */
 const CHARACTER_DOC_HEADINGS: readonly string[] = ['角色设定', '角色索引']
 
-/**
- * 角色块：新格式以二级标题起条（三级分组 + 四级字段），旧文件是一级标题 + 键值行。
- * 优先按二级切块；一个二级块都没有时说明是旧文件，回落一级；
- * 两者并存（迁移到一半的文档）时二级优先、同名一级块去重后补齐，避免尚未升级的角色被漏掉。
- */
+/** 角色块：以二级标题起条（三级分组 + 四级字段），文件抬头与索引段不算角色 */
 function readCharacterSections(text: string): DocumentSection[] {
-    const levelTwo = splitSections(text, 2).filter((section) => !CHARACTER_DOC_HEADINGS.includes(section.title))
-    const levelOne = splitSections(text, 1).filter((section) => !CHARACTER_DOC_HEADINGS.includes(section.title))
-    if (levelTwo.length === 0) {
-        return levelOne
-    }
-    const migrated = new Set(levelTwo.map((section) => section.title))
-    return [...levelTwo, ...levelOne.filter((section) => !migrated.has(section.title))]
+    return splitSections(text, 2).filter((section) => !CHARACTER_DOC_HEADINGS.includes(section.title))
 }
 
 /**
@@ -609,7 +502,7 @@ function parseCharacters(text: string): CharacterCard[] {
     const cards: CharacterCard[] = []
     const usedIds = new Set<string>()
     for (const section of readCharacterSections(text)) {
-        const values = readBlockFields(section.content)
+        const values = readHeadingFields(section.content)
         const name = values.get('姓名') ?? section.title
         if (name.length === 0) {
             continue
@@ -677,7 +570,7 @@ function parseLoreEntries(text: string, kind: LoreKind, characterIndex: Map<stri
             continue
         }
         const headingValues = readHeadingFields(section.content)
-        const values = readBlockFields(section.content)
+        const values = readHeadingFields(section.content)
         const rawId = values.get('id')
         let id = rawId !== undefined && isPressLoreId(rawId) ? rawId : buildStableId(name)
         let salt = 1
@@ -833,8 +726,8 @@ function parseChapter(
             .filter((characterId): characterId is string => characterId !== undefined),
         location: values.get('地点') ?? '',
         wordCount: written ?? toNumber(values.get('已写')) ?? 0,
-        revision: REVISION_LABELS[readLabel(values.get('修订'), 'normal')] ?? 'normal',
-        hook: HOOK_LABELS[hookLabel] ?? 'none',
+        revision: REVISIONS.find((item) => item === readLabel(values.get('修订'), 'normal')) ?? 'normal',
+        hook: HOOKS.find((item) => item === hookLabel) ?? 'none',
         pacing,
         tension: Math.min(MAX_TENSION, Math.max(MIN_TENSION, tension)),
     }
@@ -1063,7 +956,7 @@ function parseClues(content: string, characterIndex: Map<string, string>): Outli
         .map((section, index) => {
             const values = readKeyValues(section.content)
             const status = CLUE_STATUS_LABELS[readLabel(values.get('状态'), 'planted')] ?? 'planted'
-            const kind = CLUE_KIND_LABELS[readLabel(values.get('类型'), 'none')] ?? 'none'
+            const kind = CLUE_KINDS.find((item) => item === readLabel(values.get('类型'), 'none')) ?? 'none'
             return {
                 id: values.get('id') ?? `clue-${String(index + 1)}`,
                 name: section.title.trim(),
@@ -1166,7 +1059,7 @@ export function parseProjectWorkspace(
     const characters = parseCharacters(files.characters)
     const characterIndex = buildCharacterIndex(characters)
     return {
-        setting: parseSetting(files.readme, files.setting, files.outline, settingSections, fallbackTitle),
+        setting: parseSetting(files.readme, files.outline, settingSections, fallbackTitle),
         characters,
         // 三份条目文档各按自己的分类解析，顺序固定为势力 → 地点 → 物品
         lore: [

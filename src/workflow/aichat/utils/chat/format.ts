@@ -8,7 +8,7 @@
  * 未知工具原样透出，不得据此推断权限。
  */
 import type { AiContextRef, AiMessage, AiNotebookPackMode, AiStep } from '@shared/types/aiChat'
-import { readStorageRootPath, replaceStorageRootPaths, toZhaiDisplayPath } from '@shared/utils/zhaiPath'
+import { readStorageRootPath, replaceStorageRootPaths, toZhaiDisplayPath } from '@shared/utils/zhaiDisplayPath'
 
 /** 笔记本打包档位的中文标注：全文不额外标注，其余三档各自说明 */
 const NOTEBOOK_PACK_LABELS: Readonly<Record<AiNotebookPackMode, string>> = {

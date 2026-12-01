@@ -9,7 +9,8 @@ import { useCallback, useState } from 'react'
 import type { WeiboEmoticonItem, WeiboEmoticonsResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 /** 模块级缓存：表情配置在会话内基本不变，取到后不再请求 */

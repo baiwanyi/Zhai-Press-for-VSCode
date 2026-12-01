@@ -30,7 +30,7 @@ import type {
     AiStep,
 } from '@shared/types/aiChat'
 import { onStream, request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { Phase } from '../utils/chat/view'
 import { patchMessage, upsertStep } from '../utils/chat/session'
 import { appendNoticeMessage, applyDonePatch, readContextUsage, readStreamEvent } from '../utils/chat/stream'

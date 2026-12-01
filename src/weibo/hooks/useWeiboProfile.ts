@@ -9,7 +9,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { WeiboProfile, WeiboProfileResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 interface ProfileState {
     profile: WeiboProfile | null

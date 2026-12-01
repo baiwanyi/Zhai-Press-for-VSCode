@@ -26,7 +26,6 @@ import {
     CHAPTER_DIR_NAMES,
     DEFAULT_VOLUME_DIR,
     DEFAULT_VOLUME_ORDER,
-    LEGACY_PROJECT_CHAPTER_DIR,
     PROJECT_CHAPTER_DIR,
     PROJECT_FACTION_DOC_NAME,
     PROJECT_ITEM_DOC_NAME,
@@ -206,33 +205,6 @@ interface ChapterPlacement {
 /** 卷目录名 → 该卷已登记章节的最大序号（无序号前缀记为 0） */
 type VolumeMaxOrders = Map<string, number>
 
-/**
- * 迁移旧版章节目录：把作品下的 `Chapter` 整体重命名为 Chapters。
- * 关键约束：只在新目录不存在、旧目录存在时动盘——新目录已存在说明此前迁移过，不碰旧目录；
- * 重命名失败只记日志、不抛错，读取与索引仍兼容旧目录，用户可重试；
- * 迁移后索引里的旧路径由 watcher 的删除回调自然清理，本函数不直接改索引库。
- * @param dirPath 作品目录，形如 press/{作品名}
- */
-export async function migrateLegacyChapterDirectory(dirPath: string): Promise<void> {
-    const segments = readProjectSegments(dirPath)
-    const root = resolveStorageRoot()
-    const target = buildStorageUri(root, [...segments, PROJECT_CHAPTER_DIR])
-    if (await isPathExisting(target)) {
-        return
-    }
-    const legacy = buildStorageUri(root, [...segments, LEGACY_PROJECT_CHAPTER_DIR])
-    if (!(await isPathExisting(legacy))) {
-        return
-    }
-    try {
-        await vscode.workspace.fs.rename(legacy, target, { overwrite: false })
-        logger.info(`章节目录已迁移：${dirPath}（${LEGACY_PROJECT_CHAPTER_DIR} → ${PROJECT_CHAPTER_DIR}）`)
-    } catch (cause) {
-        const detail = cause instanceof Error ? cause.message : String(cause)
-        logger.warn(`章节目录迁移失败，继续读取旧目录：${dirPath}，原因：${detail}`)
-    }
-}
-
 /** 章节路径相对作品目录的部分：新旧章节目录名都认，迁移前旧作品仍能正确取到卷与章 */
 function readChapterRelativePath(dirPath: string, path: string): string | null {
     for (const chapterDirName of CHAPTER_DIR_NAMES) {
@@ -383,7 +355,6 @@ function resolveChapterPlacement(dirPath: string, chapterPaths: string[], volume
  */
 export async function openProjectByDir(dirPath: string): Promise<void> {
     // 打开即迁移旧章节目录：此后所有入口都按新目录读写，不会再出现两套目录并存
-    await migrateLegacyChapterDirectory(dirPath)
     const root = resolveStorageRoot()
     const segments = readProjectSegments(dirPath)
     const readme = buildStorageUri(root, [...segments, PROJECT_README_NAME])
@@ -461,7 +432,6 @@ export async function createChapter(
 ): Promise<CreatedChapterHandle> {
     const segments = readProjectSegments(request.dirPath)
     // 写盘前先迁移：旧目录还在时直接写新目录会留下两份章节树
-    await migrateLegacyChapterDirectory(request.dirPath)
     const root = resolveStorageRoot()
     // 用归一化后的段拼装前缀，保证与索引库的相对路径口径一致
     const placement = resolveChapterPlacement(segments.join('/'), request.chapterPaths, request.volumeDir)
@@ -494,7 +464,6 @@ export async function createVolume(
     request: CreateVolumeRequest,
 ): Promise<CreatedVolumeHandle> {
     const segments = readProjectSegments(request.dirPath)
-    await migrateLegacyChapterDirectory(request.dirPath)
     const root = resolveStorageRoot()
     const volumeMaxOrders = collectVolumeMaxOrders(segments.join('/'), request.chapterPaths)
     const existingVolumeDirs = [...volumeMaxOrders.keys()]
@@ -544,7 +513,6 @@ export async function renameVolume(
     request: RenameVolumeRequest,
 ): Promise<RenamedVolumeHandle> {
     const segments = readProjectSegments(request.dirPath)
-    await migrateLegacyChapterDirectory(request.dirPath)
     const currentDir = readVolumeDir(request.volumeDir)
     const name = request.name.trim()
     const invalidReason = validateVolumeName(name)
@@ -590,7 +558,6 @@ export async function renameVolume(
  */
 export async function deleteVolume(indexer: ProjectIndexer, request: DeleteVolumeRequest): Promise<void> {
     const segments = readProjectSegments(request.dirPath)
-    await migrateLegacyChapterDirectory(request.dirPath)
     const volumeDir = readVolumeDir(request.volumeDir)
     const root = resolveStorageRoot()
     const chapterRoot = [...segments, PROJECT_CHAPTER_DIR]

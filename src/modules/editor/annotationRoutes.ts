@@ -6,13 +6,7 @@
  * 跳转前必须校验文件存在——文档已删除给 missing-file，定位失效给 orphaned，都不打开空白编辑器。
  */
 import * as vscode from 'vscode'
-import {
-    buildStorageUri,
-    isPathExisting,
-    normalizeStoredDocPath,
-    toSafeSegments,
-    toStorageRelativePath,
-} from '@modules/common/storagePath'
+import { buildStorageUri, isPathExisting, toSafeSegments, toStorageRelativePath } from '@modules/common/storagePath'
 import type {
     AnnotationCursor,
     AnnotationListQuery,
@@ -163,10 +157,9 @@ export class AnnotationRoutes {
         }
         let uri: vscode.Uri
         try {
-            const relativePath = toStorageRelativePath(normalizeStoredDocPath(record.docPath), '标注')
+            const relativePath = toStorageRelativePath(record.docPath, '标注')
             uri = buildStorageUri(this.deps.root(), toSafeSegments(relativePath, '标注'))
         } catch {
-            // 路径折算不出来（存储根之外的历史记录）：判失效并把结论留在库里，不抛裸错误
             this.invalidateDoc(record.docPath)
             return { revealed: false, reason: 'missing-file' }
         }

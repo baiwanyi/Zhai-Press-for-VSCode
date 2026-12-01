@@ -7,8 +7,13 @@
  * 新建可指定落点笔记本，未指定时宿主落到「未分类」，但笔记本 id 同样须经宿主白名单校验；
  * 活跃笔记快照由宿主权威下发，前端不自造选中态。
  */
+import { isNonEmptyString } from '@shared/utils/typeGuards'
 import { isNotebookId } from './notebook'
 import type { RecentFile } from './dashboard'
+
+/** 搜索请求的分页与关键词上限 */
+const MAX_SEARCH_LIMIT = 200
+const MAX_QUERY_LENGTH = 1000
 
 /** 新建空笔记的结果 */
 export interface CreatedNote {
@@ -88,10 +93,13 @@ export function isSearchNotesRequest(payload: unknown): payload is SearchNotesRe
         return false
     }
     const candidate = payload as { query?: unknown; limit?: unknown }
-    if (typeof candidate.query !== 'string' || candidate.query.trim().length === 0) {
+    if (typeof candidate.query !== 'string' || candidate.query.trim().length === 0 || candidate.query.length > MAX_QUERY_LENGTH) {
         return false
     }
-    return candidate.limit === undefined || (typeof candidate.limit === 'number' && candidate.limit > 0)
+    return (
+        candidate.limit === undefined ||
+        (typeof candidate.limit === 'number' && Number.isInteger(candidate.limit) && candidate.limit >= 1 && candidate.limit <= MAX_SEARCH_LIMIT)
+    )
 }
 
 /** 判断是否为合法的创建请求：未带笔记本时放行，带了则必须是合法笔记本 id */
@@ -115,7 +123,7 @@ export function isDeleteNotesRequest(payload: unknown): payload is DeleteNotesRe
     if (!Array.isArray(candidate.paths) || candidate.paths.length === 0) {
         return false
     }
-    return candidate.paths.every((item: unknown) => typeof item === 'string' && item.length > 0)
+    return candidate.paths.every(isNonEmptyString)
 }
 
 /** 判断是否为合法的置顶请求（类型收窄辅助） */
@@ -124,10 +132,10 @@ export function isPinNotesRequest(payload: unknown): payload is PinNotesRequest 
         return false
     }
     const candidate = payload as { paths?: unknown; isPinned?: unknown }
-    if (typeof candidate.isPinned !== 'boolean' || !Array.isArray(candidate.paths)) {
+    if (typeof candidate.isPinned !== 'boolean' || !Array.isArray(candidate.paths) || candidate.paths.length === 0) {
         return false
     }
-    return candidate.paths.every((item: unknown) => typeof item === 'string')
+    return candidate.paths.every(isNonEmptyString)
 }
 
 /** 判断是否为合法的打开请求（类型收窄辅助） */

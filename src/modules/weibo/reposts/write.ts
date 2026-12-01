@@ -121,8 +121,7 @@ export async function createPostRepost(options: CreateRepostOptions): Promise<We
     const timeoutMs = options.timeoutMs ?? MUTATE_TIMEOUT_MS
 
     if (mode === 'commentWithRepost') {
-        // 实测：comments/create 带 is_repost=1 会一次生成「评论 + 转发」，回包 data.repostId 即转发 id，
-        // 不再需要第二次 normal_repost（原先两步的失败补偿随之取消）
+        // comments/create 带 is_repost=1 会一次生成「评论 + 转发」，回包 data.repostId 即转发 id
         const result = await createPostComment({
             cookie: options.cookie,
             id: options.id,

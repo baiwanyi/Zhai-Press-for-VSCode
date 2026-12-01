@@ -6,7 +6,6 @@
 import Database from 'better-sqlite3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WechatTokenAccessDeps } from '../src/modules/wechat/accountToken'
-import type { WechatSecretStore } from '../src/modules/wechat/credentials'
 import type { WechatTokenService } from '../src/modules/wechat/tokenService'
 
 /** 测试桩里的平台页结果 */
@@ -101,7 +100,6 @@ VALUES ('acc-1', 'o-stale', NULL, '已取关用户', NULL, 1, '2026-01-01T00:00:
 function createDeps(db: Database.Database): WechatTokenAccessDeps {
     return {
         db,
-        secrets: {} as WechatSecretStore,
         tokens: {} as WechatTokenService,
     }
 }

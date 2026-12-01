@@ -5,7 +5,7 @@
  * reset 自增序号，关闭面板后仍在途的回包不得再写回；loading 只在最新序号上复位。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 检索骨架的对外依赖：load 需为稳定引用，否则 search 会随每次渲染重建 */
 export interface UseAiChatSearchOptions<T> {

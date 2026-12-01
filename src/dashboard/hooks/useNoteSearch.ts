@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RecentFile } from '@shared/types/dashboard'
 import type { SearchNotesResult } from '@shared/types/note'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 输入去抖时长：够快又不会每敲一个字就发一次请求 */
 const SEARCH_DEBOUNCE_MS = 250

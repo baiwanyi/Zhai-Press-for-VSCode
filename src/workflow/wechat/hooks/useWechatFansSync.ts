@@ -7,7 +7,7 @@
  */
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { WechatFansState } from './useWechatFans'
 import { describeSyncResult } from '../fans/utils/syncText'
 

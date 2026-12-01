@@ -2,9 +2,8 @@
  * 会话来源标签：把会话作用域键反向解析成「类型 + 展示名」，供历史浮层「全部」态标注来源。
  * 复用约定：作用域口径由 workflow/layout/contentScope 的 readScopeDir 决定，本文件只做反向解析，
  * 不新增第五种粒度；路径片段校验复用 common/storagePath 的 toSafeSegments，作品目录常量取 common/projectPath。
- * 关键约束：不查库、不依赖公众号 / 作品模块，标签只按路径段派生——作品取第二段（兼容旧版按章的文档路径），
- * 公众号取 appid（账号名映射留作后续增强）；存量脏数据解析失败一律按「通用对话」兜底，
- * 不能让一行脏值挡住整个历史列表。
+ * 关键约束：不查库、不依赖公众号 / 作品模块，标签只按路径段派生；作品取第二段，公众号取 appid；
+ * 解析失败一律按「通用对话」兜底，不能让一行脏值挡住整个历史列表。
  */
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { toSafeSegments } from '@modules/common/storagePath'

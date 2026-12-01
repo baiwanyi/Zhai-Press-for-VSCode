@@ -15,7 +15,7 @@ import type {
     AiContextSourceScope,
 } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { AiContextTarget } from '../utils/context/types'
 
 /** 单批条数：与「最近 20 篇 + 滚动加载」的交互一致 */

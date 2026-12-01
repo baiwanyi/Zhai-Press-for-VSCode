@@ -9,7 +9,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Alert as AlertPrimitive, AlertAction, AlertDescription, AlertTitle } from '@components/ui/alert'
-import { toErrorDetail, toErrorText } from '@shared/utils/error'
+import { toErrorDetail, toErrorText } from '@shared/utils/errorText'
 import { ButtonLoadingContent } from '@webview/blocks/ButtonLoadingContent'
 import { Button } from '@webview/components/Button'
 import type { ComponentProps, JSX, ReactElement } from 'react'

@@ -8,19 +8,12 @@ import * as path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetWorkspaceState, setConfigValue } from './stubs/vscode'
 import { resolvePreviewSrc } from '../src/modules/markdown/zhaiImagePreview'
-import {
-    formatZhaiDisplayPath,
-    isZhaiPath,
-    joinStorageBase,
-    parseZhaiTarget,
-    readZhaiRelativePath,
-    readZhaiTargets,
-    replaceStorageRootPaths,
-    resolveZhaiSrc,
-} from '../src/shared/utils/zhaiPath'
+import { formatZhaiDisplayPath, replaceStorageRootPaths } from '../src/shared/utils/zhaiDisplayPath'
+import { isZhaiPath, joinStorageBase, readZhaiRelativePath, resolveZhaiSrc } from '../src/shared/utils/zhaiPath'
+import { parseZhaiTarget, readZhaiTargets } from '../src/shared/utils/zhaiToken'
 
 const STORAGE_ROOT = 'd:/vault'
-const IMAGE = '@zhai/images/202610/20261023214848e3g8VP.png'
+const IMAGE = '@zhai/images/202610/20261023214848E3G8VP.png'
 
 beforeEach(() => {
     resetWorkspaceState()
@@ -42,7 +35,7 @@ describe('前缀判定', () => {
 
 describe('相对路径提取', () => {
     it('去掉前缀并保留子目录与文件名', () => {
-        expect(readZhaiRelativePath(IMAGE)).toBe('images/202610/20261023214848e3g8VP.png')
+        expect(readZhaiRelativePath(IMAGE)).toBe('images/202610/20261023214848E3G8VP.png')
     })
 
     it('拒绝越出存储根的 .. 段', () => {
@@ -85,7 +78,7 @@ describe('基址拼接', () => {
 describe('图片地址解析', () => {
     it('命中前缀时拼到基址', () => {
         expect(resolveZhaiSrc(IMAGE, 'https://host/root')).toBe(
-            'https://host/root/images/202610/20261023214848e3g8VP.png',
+            'https://host/root/images/202610/20261023214848E3G8VP.png',
         )
     })
 
@@ -189,7 +182,7 @@ describe('正文绝对路径改写', () => {
 describe('预览地址解析', () => {
     it('同一盘符下输出相对当前文档的路径', () => {
         const documentPath = path.join('d:/vault/press/剑来/Chapters', '第1章.md')
-        expect(resolvePreviewSrc(IMAGE, documentPath)).toBe('../../../images/202610/20261023214848e3g8VP.png')
+        expect(resolvePreviewSrc(IMAGE, documentPath)).toBe('../../../images/202610/20261023214848E3G8VP.png')
     })
 
     it('跨盘时退回 file:// 绝对地址', () => {
@@ -197,7 +190,7 @@ describe('预览地址解析', () => {
         const resolved = resolvePreviewSrc(IMAGE, documentPath)
         expect(resolved).not.toBeNull()
         expect(resolved?.startsWith('file:///')).toBe(true)
-        expect(resolved).toContain('20261023214848e3g8VP.png')
+        expect(resolved).toContain('20261023214848E3G8VP.png')
     })
 
     it('无当前文档时退回 file:// 绝对地址', () => {

@@ -6,6 +6,9 @@
 
 /** 本地日期转 YYYY-MM-DD 键：统计区间与平台按自然日对齐的口径 */
 export function formatDateKey(date: Date): string {
+    if (Number.isNaN(date.getTime())) {
+        return ''
+    }
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const day = String(date.getDate()).padStart(2, '0')
     return `${String(date.getFullYear())}-${month}-${day}`

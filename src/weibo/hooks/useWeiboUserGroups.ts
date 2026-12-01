@@ -16,7 +16,7 @@ import type {
 } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 分组弹窗状态：数据、加载态与两个写操作的进行态 */
 export interface UserGroupsState {

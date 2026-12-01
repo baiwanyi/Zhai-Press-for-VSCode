@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { AiUsageListResult, AiUsageModule, AiUsageRange } from '@shared/types/aiUsage'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { POLL_INTERVAL_MS } from '../constants'
 
 /** 一次请求的版本与是否强制重扫：版本变更触发 effect，force 原样透传宿主 */

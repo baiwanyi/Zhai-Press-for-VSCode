@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import * as os from 'node:os'
 import * as vscode from 'vscode'
 import type { ProxySession } from '@modules/deviceAuth/proxySession'
-import type { WechatDeviceSummary } from '@shared/types/wechat'
+import type { WechatDeviceSummary } from '@shared/types/wechatDevice'
 
 /** 隐私说明：与 6.11 的三类信息逐项对应，绑定前必须展示 */
 const PRIVACY_NOTICE = [

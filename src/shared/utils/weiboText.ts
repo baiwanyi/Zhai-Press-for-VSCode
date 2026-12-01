@@ -72,7 +72,7 @@ function toLinkSegment(token: string): WeiboTimelineSegment | null {
     }
     if (token.startsWith('#')) {
         return TOPIC_PATTERN.test(token)
-            ? { type: 'link', text: token, url: buildTopicSearchUrl(token), kind: 'topic' }
+            ? { type: 'link', text: token, url: buildTopicSearchUrl(token.slice(1, -1)), kind: 'topic' }
             : null
     }
     const url = normalizePlainUrl(token)

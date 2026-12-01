@@ -3,11 +3,7 @@
  * 全部为纯函数断言，不触网、不依赖 React。
  */
 import { describe, expect, it } from 'vitest'
-import {
-    WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH,
-    type WeiboTimelineMedia,
-    type WeiboTimelinePost,
-} from '../src/shared/types/weibo'
+import type { WeiboTimelineMedia, WeiboTimelinePost } from '../src/shared/types/weibo'
 import {
     addWeiboBlockedUser,
     EMPTY_WEIBO_BLOCK_RULES,
@@ -17,6 +13,7 @@ import {
     normalizeWeiboBlockList,
     parseWeiboBlockListText,
 } from '../src/shared/utils/weiboBlock'
+import { WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH } from '../src/shared/utils/weiboBlockItem'
 
 const EMPTY_MEDIA: WeiboTimelineMedia = {
     items: [],

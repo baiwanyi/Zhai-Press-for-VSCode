@@ -25,7 +25,7 @@ import { insertMedia } from '../src/modules/media/mediaRepository'
 import { PressCoverStore } from '../src/modules/media/pressCoverStore'
 
 const STORAGE_ROOT = 'd:/vault'
-const MEDIA_ID = '20261023214848e3g8VP'
+const MEDIA_ID = '20261023214848E3G8VP'
 const MEDIA_PATH = `images/202610/${MEDIA_ID}.png`
 const IMAGE_PATH = path.join(STORAGE_ROOT, 'images', '202610', `${MEDIA_ID}.png`)
 const CHAPTER_PATH = path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '第1章.md')
@@ -130,7 +130,7 @@ describe('插入到编辑器', () => {
     })
 
     it('图片文件缺失时拒绝插入且不动正文', async () => {
-        const missingId = '20261023214849Ab3dEf'
+        const missingId = '20261023214849AB3DEF'
         insertMedia(db, mediaOf(missingId, `images/202610/${missingId}.png`))
         focusDocument(CHAPTER_PATH, ['## 第1章', ''])
 

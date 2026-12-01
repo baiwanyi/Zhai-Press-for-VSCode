@@ -6,7 +6,6 @@
  * `appId` 是云端唯一能定位账号的标识，不得用于任何本机签名或直连调用。
  */
 import { findWechatAccount } from './db/accountRepository'
-import type { WechatSecretStore } from './credentials'
 import type { WechatAccountRow } from './db/accountRepository'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
@@ -14,11 +13,6 @@ import type Database from 'better-sqlite3'
 /** 取标识所需的依赖：账号表与凭据分发层 */
 export interface WechatTokenAccessDeps {
     db: Database.Database
-    /**
-     * 本机 AppSecret 存储：中转模式下已不参与取凭据（凭证由云端持有），
-     * 保留字段只为不打断既有装配，账号摘要展示仍会读它判断「是否配置过」。
-     */
-    secrets: WechatSecretStore
     tokens: WechatTokenService
 }
 

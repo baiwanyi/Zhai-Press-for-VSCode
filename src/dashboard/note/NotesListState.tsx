@@ -8,7 +8,7 @@
 import { FileText } from 'lucide-react'
 import { Item, ItemActions, ItemContent, ItemGroup } from '@components/ui/item'
 import { Skeleton } from '@components/ui/skeleton'
-import { toErrorDetail } from '@shared/utils/error'
+import { toErrorDetail } from '@shared/utils/errorText'
 import { Empty } from '@webview/blocks/Empty'
 import { Alert } from '@webview/components/Alert'
 import { Button } from '@webview/components/Button'

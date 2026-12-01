@@ -17,8 +17,8 @@ vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
 vi.mock('@shared/utils/error', () => ({ toastError: toastErrorMock }))
 
 const ITEM: MediaItem = {
-    id: '20260101010101AbCd12',
-    path: 'images/202601/20260101010101AbCd12.png',
+    id: '20260101010101ABCD12',
+    path: 'images/202601/20260101010101ABCD12.png',
     url: 'https://example.test/1.png',
     ext: 'png',
     byteSize: 1024,
@@ -116,8 +116,8 @@ describe('useImageLibrary', () => {
     it('部分失败时汇总提示一次，成功的那张仍标记为已删除', async () => {
         const SECOND: MediaItem = {
             ...ITEM,
-            id: '20260101010102EfGh34',
-            path: 'images/202601/20260101010102EfGh34.png',
+            id: '20260101010102EFGH34',
+            path: 'images/202601/20260101010102EFGH34.png',
         }
         requestMock.mockResolvedValueOnce(LIBRARY)
         const { result } = renderHook(() => useImageLibrary())

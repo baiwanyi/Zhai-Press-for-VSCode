@@ -27,12 +27,7 @@ import type {
     PressSemanticErrorCode,
     PressSemanticProgress,
 } from '@shared/types/press'
-import {
-    MATERIAL_FILE_NAMES,
-    analyzeProject,
-    isLikelyPersonName,
-    migrateLegacyMaterialDirectory,
-} from './importAnalysis'
+import { MATERIAL_FILE_NAMES, analyzeProject, isLikelyPersonName } from './importAnalysis'
 import type Database from 'better-sqlite3'
 
 /** 角色卡批次：每次处理几个角色，信息密度足够又不至于互相干扰 */
@@ -751,7 +746,6 @@ export class ImportSemanticService {
             throw new SemanticError('internal', '已有归纳任务在进行中，请等待完成')
         }
         // 先迁移旧目录：产物在 _import 里时不能被判成「没有角色卡」而重跑耗配额
-        await migrateLegacyMaterialDirectory(dirPath)
         const ready = await this.provider.checkReady()
         if (!ready.ready) {
             throw new SemanticError('not-ready', ready.reason ?? 'AI 通道未就绪，请先登录或检查配置')
@@ -801,7 +795,6 @@ export class ImportSemanticService {
      * 章节仍照常返回，保证未做 AI 归纳时「提取大纲」同样可用。
      */
     public async extractOutline(dirPath: string): Promise<{ volumes: PressExtractedVolume[]; message: string }> {
-        await migrateLegacyMaterialDirectory(dirPath)
         const indexUri = resolveMaterialFile(dirPath, MATERIAL_FILE_NAMES.index)
         if ((await readTextFile(indexUri)).trim().length === 0) {
             await analyzeProject(dirPath)
@@ -885,7 +878,6 @@ export class ImportSemanticService {
      * 线索由本地素材带出、不依赖模型输出，便于用户对照核实。
      */
     public async extractSetting(dirPath: string): Promise<{ setting: PressExtractedSetting | null; message: string }> {
-        await migrateLegacyMaterialDirectory(dirPath)
         const goldenUri = resolveMaterialFile(dirPath, MATERIAL_FILE_NAMES.goldenFinger)
         const worldUri = resolveMaterialFile(dirPath, MATERIAL_FILE_NAMES.worldClues)
         const isMaterialMissing =

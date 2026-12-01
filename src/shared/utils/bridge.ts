@@ -46,6 +46,9 @@ const streamListeners = new Set<(message: StreamMessage) => void>()
 const stateListeners = new Set<(message: StateMessage) => void>()
 
 window.addEventListener('message', (event: MessageEvent) => {
+    if (event.source !== window) {
+        return
+    }
     const message: unknown = event.data
     if (isStreamMessage(message)) {
         for (const listener of streamListeners) {

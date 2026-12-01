@@ -13,7 +13,6 @@ import { WechatAccountService } from '@modules/wechat/accountService'
 import { createWechatAuthFailureHandler, type WechatAuthFailureListener } from '@modules/wechat/authFailureHandler'
 import { configureWechatProxy } from '@modules/wechat/client'
 import { WechatCommentService } from '@modules/wechat/commentService'
-import { createWechatSecretStore } from '@modules/wechat/credentials'
 import { openWechatDatabase } from '@modules/wechat/db/connection'
 import { WechatFanService } from '@modules/wechat/fanService'
 import { WechatFanSyncService } from '@modules/wechat/fanSyncService'
@@ -84,8 +83,6 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     const { context, cacheRoot, indexDb, snapshot, onAccountRemoved } = deps
     const wechatDb = openWechatDatabase(cacheRoot)
     context.subscriptions.push({ dispose: () => wechatDb.close() })
-    // 密钥与 Token 缓存全模块共用一份：账号鉴权与素材上传走同一把 Token，避免各自刷新互相失效
-    const secrets = createWechatSecretStore(context.secrets)
     // 鉴权失败的广播出口：面板拿到本层后订阅（账号测试、素材上传、草稿提交与群发都经过它）
     const authFailure = new vscode.EventEmitter<WechatAccountAuthFailureEvent>()
     context.subscriptions.push(authFailure)
@@ -106,7 +103,6 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     )
     const accounts = new WechatAccountService({
         db: wechatDb,
-        secrets,
         tokens,
         state: context.globalState,
         // 账号保存后自动同步至中转平台：平台基址未配置时由传输层给出可重试的中文提示
@@ -159,25 +155,22 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     // 素材服务按存储根解析本地图片：存储根可随配置变更，故用函数惰性取值
     const materials = new WechatMaterialService({
         db: wechatDb,
-        secrets,
         tokens,
         openLink,
         resolveRoot: (): string => resolveStorageRoot().fsPath,
     })
     const publish = new WechatPublishService({
         db: wechatDb,
-        secrets,
         tokens,
         materials,
         news,
         snapshot,
     })
-    // 四个运营服务只依赖账号表、密钥与 Token 缓存，共用同一组依赖
-    const tokenDeps = { db: wechatDb, secrets, tokens }
+    // 四个运营服务只依赖账号表与 Token 缓存，共用同一组依赖
+    const tokenDeps = { db: wechatDb, tokens }
     // 素材库图文：列表与摘要复用图文服务，群发复用发布服务，本层只补打开与二维码
     const materialNews = new WechatMaterialNewsService({
         db: wechatDb,
-        secrets,
         tokens,
         news,
         publish,

@@ -22,9 +22,16 @@ const CHARACTER_DOC = `# 角色设定
 
 ## 林岚
 
-- id：12345678
-- 姓名：林岚
-- 分类：主角
+### 身份档案
+
+#### id
+12345678
+
+#### 姓名
+林岚
+
+#### 分类
+protagonist
 `
 
 const CHARACTERS: CharacterCard[] = [

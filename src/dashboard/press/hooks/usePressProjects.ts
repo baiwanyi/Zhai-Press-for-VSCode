@@ -13,7 +13,8 @@ import type {
     PressProjectSummary,
 } from '@shared/types/press'
 import { onState, request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { PressStatus } from '../utils'
 
 export interface PressProjectsState {

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { WeiboHotRankItem, WeiboHotRankRequest, WeiboHotRankResult, WeiboHotRankTab } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 榜单状态：取数提升到面板层后，热搜页与顶栏刷新共用这一份 */
 export interface WeiboHotRankState {

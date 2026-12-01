@@ -110,7 +110,6 @@ export class WechatMenuService {
         if (first.ok || (first.errorCode !== 40001 && first.errorCode !== 42001)) {
             return first
         }
-        this.deps.tokens.invalidate(accountId)
         const retried = await requireWechatToken(this.deps, accountId)
         return run(retried.appId)
     }

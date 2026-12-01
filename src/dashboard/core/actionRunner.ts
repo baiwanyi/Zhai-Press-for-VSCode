@@ -7,7 +7,7 @@
 import { toast } from 'sonner'
 import type { HostMethodName } from '@shared/types/messages'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { BatchOutcomeOptions } from '../utils'
 import { readBatchOutcome } from '../utils'
 

@@ -24,7 +24,6 @@ import type {
 } from '@shared/types/press'
 import { parseNovel, sanitizeSegment } from './importParser'
 import { PROJECT_CHAPTER_DIR, buildChapterDocument, buildProjectDocuments, validateProjectName } from './projectFactory'
-import { migrateLegacyChapterDirectory } from './projectService'
 import type { ParsedNovel } from './importParser'
 import type { ProjectIndexer } from './projectService'
 import type { Buffer } from 'node:buffer'
@@ -348,7 +347,6 @@ export class PressImportService {
     }): Promise<ImportOutcome> {
         const { jobId, dirPath, name, audience, parsed, controller, onProgress } = job
         // 导进已有作品时先迁移旧章节目录，否则会在 Chapter 旁边再建一棵 Chapters 树
-        await migrateLegacyChapterDirectory(dirPath)
         const root = resolveStorageRoot()
         const segments = job.dirPath.split('/')
         await vscode.workspace.fs.createDirectory(buildStorageUri(root, segments))

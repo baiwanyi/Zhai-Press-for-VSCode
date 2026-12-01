@@ -7,7 +7,7 @@
 import { useCallback, useState } from 'react'
 import type { AiContextRef, AiContextScope } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 上下文 hook 的对外依赖：错误由共享提示 hook 持有 */
 export interface UseAiChatContextsOptions {

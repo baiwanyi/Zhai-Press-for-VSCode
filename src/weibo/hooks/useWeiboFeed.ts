@@ -12,7 +12,7 @@ import type { WeiboBlockRules, WeiboFeedSource, WeiboTimelinePost, WeiboTimeline
 import { WEIBO_FEED_DEFAULT_COUNT } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { mergeById } from '@shared/utils/mergeById'
 import { EMPTY_WEIBO_BLOCK_RULES, filterWeiboPosts } from '@shared/utils/weiboBlock'
 

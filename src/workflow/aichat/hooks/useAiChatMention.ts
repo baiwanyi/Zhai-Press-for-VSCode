@@ -9,7 +9,7 @@
 import { useCallback } from 'react'
 import type { AiContextScope, AiMentionCandidate } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useAiChatSearch } from './useAiChatSearchResults'
 
 /** 粘贴引用目标：存储根相对路径与可选行范围 */

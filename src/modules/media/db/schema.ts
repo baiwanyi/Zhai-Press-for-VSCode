@@ -3,17 +3,13 @@
  * 复用约定：与 index.db / press.db 同为 better-sqlite3 手写 DDL（Drizzle 无法表达部分索引与约束），
  * 版本号写 user_version，迁移标记写 media_meta，避免再引入一张表。
  * 关键约束：media_usage 的唯一键保证「同一张图 × 同一引用方」只有一行，重复扫描不产生重复记录；
- * 出图参数（prompt / ratio / style / enhanced_from）不在索引库里——它们落图片同目录的 settings.json，
- * 旧库由服务层导出后调用 dropLegacyParameterColumns 移除这四列，此后只认 json；
+ * 出图参数（prompt / ratio / style / enhanced_from）不在索引库里——它们落图片同目录的 settings.json；
  * usage 表不建外键级联——删除媒体时由服务层显式清理，避免删表行时连带丢失引用审计。
  */
 import type Database from 'better-sqlite3'
 
-/** 索引结构版本：新增列或索引时递增，供将来做结构迁移 */
+/** 索引结构版本：新增列或索引时递增 */
 const SCHEMA_VERSION = 2
-
-/** 旧库遗留的出图参数列：升级时导出到磁盘后移除 */
-export const LEGACY_PARAMETER_COLUMNS = ['prompt', 'ratio', 'style', 'enhanced_from'] as const
 
 const DDL_STATEMENTS = [
     `CREATE TABLE IF NOT EXISTS media (
@@ -62,41 +58,16 @@ const DDL_STATEMENTS = [
     )`,
 ] as const
 
-/** 旧库的入库方式只有两档：历史 import / migrate 一律折算为 upload */
-const LEGACY_ORIGIN_FIX = "UPDATE media SET origin = 'upload' WHERE origin NOT IN ('generate', 'upload')"
-
-/**
- * 确保表结构与版本号就位；返回是否为全新建库。
- * 旧库在这里只做入库方式收敛（纯 SQL、幂等），参数列的导出与移除需要写磁盘，交给服务层完成。
- */
+/** 确保表结构与版本号就位；返回是否为全新建库 */
 export function ensureMediaSchema(db: Database.Database): boolean {
     const isCreated = db.pragma('user_version', { simple: true }) === 0
     db.transaction(() => {
         for (const ddl of DDL_STATEMENTS) {
             db.exec(ddl)
         }
-        db.exec(LEGACY_ORIGIN_FIX)
         if (isCreated) {
             db.pragma(`user_version = ${SCHEMA_VERSION}`)
         }
     })()
     return isCreated
-}
-
-/** 索引库里是否还留有旧参数列 */
-export function hasLegacyParameterColumns(db: Database.Database): boolean {
-    const columns = db.pragma('table_info(media)') as { name: string }[]
-    return LEGACY_PARAMETER_COLUMNS.some((name) => columns.some((column) => column.name === name))
-}
-
-/** 移除旧参数列并把结构版本推进到最新：调用方必须先确认数据已导出到磁盘 */
-export function dropLegacyParameterColumns(db: Database.Database): void {
-    db.transaction(() => {
-        if (hasLegacyParameterColumns(db)) {
-            for (const name of LEGACY_PARAMETER_COLUMNS) {
-                db.exec(`ALTER TABLE media DROP COLUMN ${name}`)
-            }
-        }
-        db.pragma(`user_version = ${SCHEMA_VERSION}`)
-    })()
 }

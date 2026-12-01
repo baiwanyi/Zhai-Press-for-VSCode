@@ -9,7 +9,7 @@
  */
 import { cn } from 'cn'
 import type { AiContextRef } from '@shared/types/aiChat'
-import { toZhaiDisplayPath } from '@shared/utils/zhaiPath'
+import { toZhaiDisplayPath } from '@shared/utils/zhaiDisplayPath'
 import { Badge } from '@webview/blocks/Badge'
 import { TOOLTIP_CLASS, Tooltip, TooltipContent, TooltipTrigger } from '@webview/components/Tooltip'
 import type { JSX } from 'react'

@@ -28,7 +28,6 @@ import {
     listWechatMaterials,
 } from './db/materialRepository'
 import { deleteWechatMaterialByMediaId, fetchWechatMaterialImage, isWechatMaterialImageUrl } from './openapi'
-import type { WechatSecretStore } from './credentials'
 import type { WechatMaterialRow } from './db/materialRepository'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
@@ -59,10 +58,9 @@ export type WechatImageEnsureResult =
     | { kind: 'external' }
     | { kind: 'missing'; reason: string }
 
-/** 服务依赖：库、密钥、Token 缓存与存储根解析（存储根可随配置变更，故用函数而非快照） */
+/** 服务依赖：库、Token 缓存与存储根解析（存储根可随配置变更，故用函数而非快照） */
 export interface WechatMaterialServiceDeps {
     db: Database.Database
-    secrets: WechatSecretStore
     tokens: WechatTokenService
     resolveRoot: () => string
     /** 在 VS Code 内置浏览器打开：素材图片地址由本层查库校验后交给宿主 */

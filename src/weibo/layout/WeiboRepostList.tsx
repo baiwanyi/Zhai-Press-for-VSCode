@@ -11,7 +11,7 @@
 import { Repeat2 } from 'lucide-react'
 import { useState } from 'react'
 import { Spinner } from '@components/ui/spinner'
-import { toErrorDetail } from '@shared/utils/error'
+import { toErrorDetail } from '@shared/utils/errorText'
 import { Empty } from '@webview/blocks/Empty'
 import { LoadMoreSentinel } from '@webview/blocks/LoadMoreSentinel'
 import { Alert } from '@webview/components/Alert'

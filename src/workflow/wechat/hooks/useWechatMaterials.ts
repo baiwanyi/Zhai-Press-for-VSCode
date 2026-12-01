@@ -22,7 +22,8 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 把待请求 id 按宿主上限切成多批，避免超过 20 条被整体拒绝 */
 function toChunks(ids: readonly string[]): string[][] {

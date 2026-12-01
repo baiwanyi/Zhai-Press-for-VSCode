@@ -5,7 +5,7 @@
  * 关键约束：clientSecret 与 refreshToken 只进 SecretStorage，sessionToken 只留内存；
  * 续期请求不得自动重试——旧 refreshToken 重用会触发云端吊销该设备全部会话。
  */
-import type { WechatDeviceSummary } from '@shared/types/wechat'
+import type { WechatDeviceSummary } from '@shared/types/wechatDevice'
 import { signProxyRequest, toSignatureHeaders } from './proxySigner'
 
 /** 请求超时：云函数超时 60 秒 + 5 秒余量 */
@@ -14,16 +14,16 @@ const REQUEST_TIMEOUT_MS = 65_000
 /** 会话提前续期窗口（秒） */
 const REFRESH_AHEAD_SECONDS = 300
 
-/** SecretStorage 的键名：值保持历史兼容，避免已绑定设备失效 */
+/** SecretStorage 的键名：设备凭据独立命名空间 */
 export const SECRET_KEYS = {
-    clientSecret: 'zhai.wechat.proxy.clientSecret',
-    refreshToken: 'zhai.wechat.proxy.refreshToken',
+    clientSecret: 'zhai.deviceAuth.clientSecret',
+    refreshToken: 'zhai.deviceAuth.refreshToken',
 } as const
 
 /** globalState 的键名：clientId 与 deviceId 都不是秘密 */
 export const STATE_KEYS = {
-    clientId: 'zhai.wechat.proxy.clientId',
-    deviceId: 'zhai.wechat.proxy.deviceId',
+    clientId: 'zhai.deviceAuth.clientId',
+    deviceId: 'zhai.deviceAuth.deviceId',
 } as const
 
 /** 会话依赖的宿主能力 */

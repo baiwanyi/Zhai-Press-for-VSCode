@@ -1,21 +1,14 @@
 /**
  * 工作台草稿转可回写段落片段，格式与 document.ts 的解析口径严格对齐。
- * 复用约定：中文标签取 constants 元数据表；大纲分结构纲 / 卷纲 / 章节内容 / 伏笔线索四段。
+ * 复用约定：展示文案取 constants 元数据表，枚举字段直接写英文值；大纲分结构纲 / 卷纲 / 章节内容 / 伏笔线索四段。
  * 关键约束：只产出段落片段、落点由宿主 writer 决定；段内只能用三级及更深标题；
  * 键名改动须同步 document.ts 读取键，否则回写后内容凭空丢失。
  */
 import type { PressApplyBlock, PressApplyMeta } from '@shared/types/press'
 import {
     ACT_KIND_META,
-    CHAPTER_REVISION_META,
     CHARACTER_BODY_TYPE_META,
-    CHARACTER_GENDER_META,
-    CHARACTER_ROLE_META,
-    CLUE_KIND_META,
-    CLUE_STATUS_META,
     GROWTH_TRACK_META,
-    HOOK_OPTIONS,
-    PACING_META,
 } from './constants'
 import { sceneTitleLabel, stripChapterOrderPrefix, stripVolumeOrderPrefix } from './utils'
 import type {
@@ -137,8 +130,8 @@ function buildCharacterBlock(character: CharacterCard): string {
                 ['id', character.id],
                 ['姓名', character.name],
                 ['别名', character.alias],
-                ['分类', CHARACTER_ROLE_META[character.role].label],
-                ['性别', CHARACTER_GENDER_META[character.gender].label],
+                ['分类', character.role],
+                ['性别', character.gender],
                 ['年龄', character.age],
                 ['身高', character.height],
                 ['体型', CHARACTER_BODY_TYPE_META[character.bodyType].label],
@@ -260,7 +253,7 @@ function buildSceneBlock(scene: OutlineScene): string {
  * 解析端读取键值行前会先剥离五级及更深的块，因此场景与章可以同名键而不互相污染。
  */
 function buildChapterBlock(chapter: OutlineChapter, nameById: ReadonlyMap<string, string>): string {
-    const hook = HOOK_OPTIONS.find((option) => option.value === chapter.hook)?.label ?? '无'
+    const hook = chapter.hook
     // 解析端按「角色名 → id」映射，这里必须写名称而不是 id
     const characterNames = chapter.characterIds
         .map((id) => nameById.get(id))
@@ -279,11 +272,11 @@ function buildChapterBlock(chapter: OutlineChapter, nameById: ReadonlyMap<string
             ['情绪', chapter.emotion],
             ['实际', chapter.actualSummary],
             ['钩子', hook],
-            ['节奏', PACING_META[chapter.pacing].label],
+            ['节奏', chapter.pacing],
             ['张力', String(chapter.tension)],
             ['字数', String(chapter.wordCount)],
-            // 正常态不落盘：旧文档缺省即正常，避免给每章都加一行无意义标记
-            ['修订', chapter.revision === 'normal' ? '' : CHAPTER_REVISION_META[chapter.revision].label],
+            // 正常态不落盘，缺省即正常
+            ['修订', chapter.revision === 'normal' ? '' : chapter.revision],
             ['地点', chapter.location],
             ['人物', characterNames.join('、')],
         ]),
@@ -394,11 +387,11 @@ function buildClueBlock(clue: OutlineClue, nameById: ReadonlyMap<string, string>
         `### ${clue.name}`,
         ...buildKeyLines([
             ['id', clue.id],
-            ['类型', CLUE_KIND_META[clue.kind].label],
+            ['类型', clue.kind],
             ['埋设章', formatChapterRef(clue.plant)],
             ['回收章', formatChapterRef(clue.payoff)],
             ['触发者', nameById.get(clue.triggerId) ?? ''],
-            ['状态', CLUE_STATUS_META[clue.status].label],
+            ['状态', clue.status],
             ['备注', clue.note],
         ]),
     ].join('\n')

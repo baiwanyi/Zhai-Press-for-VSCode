@@ -20,7 +20,8 @@ import type {
     ProofreadTarget,
 } from '@shared/types/proofread'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError, toErrorText } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 本地检查状态：loading 读取目标、empty 无目标、running 检查中、ready 有结果、error 失败 */
 export type ProofreadStatus = 'loading' | 'empty' | 'running' | 'ready' | 'error'

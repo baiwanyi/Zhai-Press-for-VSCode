@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { WechatNewsSummary, WechatNewsRequest } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 export interface WechatNewsSourcesState {
     news: WechatNewsSummary[]

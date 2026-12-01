@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WeiboTopicsResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 /** 输入去抖：够用户连打一个词，又不至于让每次按键都打一次接口 */

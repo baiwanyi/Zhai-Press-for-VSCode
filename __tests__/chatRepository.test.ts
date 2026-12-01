@@ -20,7 +20,6 @@ import {
     listConversations,
     listMessages,
     listRecentConversations,
-    mergeLegacyScopes,
     sumTokensSince,
     updateConversationContextUsage,
     updateConversationScope,
@@ -281,56 +280,6 @@ describe('scope adoption', () => {
         const row = getConversation(db, 'conv-scope-move')
         expect(row?.projectDir).toBe('press/to')
         expect(row?.updatedAt).toBe('2026-09-07T00:00:00.000Z')
-    })
-})
-
-describe('legacy scope merge', () => {
-    it('按章节的旧会话归到作品目录，公众号旧路径保持原样', () => {
-        insertConversation(db, makeConversation({ id: 'conv-legacy-ch1', projectDir: 'press/legacy-book/第一章.md' }))
-        insertConversation(db, makeConversation({ id: 'conv-legacy-ch2', projectDir: 'press/legacy-book/第二章.md' }))
-        insertConversation(
-            db,
-            makeConversation({ id: 'conv-legacy-post', projectDir: 'wechat/wx1234567890/post/202611021530/a.md' }),
-        )
-        expect(mergeLegacyScopes(db)).toBe(2)
-        expect(getConversation(db, 'conv-legacy-ch1')?.projectDir).toBe('press/legacy-book')
-        expect(getConversation(db, 'conv-legacy-ch2')?.projectDir).toBe('press/legacy-book')
-        expect(getConversation(db, 'conv-legacy-post')?.projectDir).toBe('wechat/wx1234567890/post/202611021530/a.md')
-    })
-
-    it('已是新口径的会话不动', () => {
-        insertConversation(db, makeConversation({ id: 'conv-fresh-press', projectDir: 'press/fresh-book' }))
-        insertConversation(db, makeConversation({ id: 'conv-fresh-wechat', projectDir: 'wechat/wx1234567890' }))
-        insertConversation(db, makeConversation({ id: 'conv-fresh-note', projectDir: 'notes/随手记.md' }))
-        insertConversation(db, makeConversation({ id: 'conv-fresh-weibo', projectDir: 'weibo' }))
-        insertConversation(db, makeConversation({ id: 'conv-fresh-global', projectDir: null }))
-        expect(mergeLegacyScopes(db)).toBe(0)
-        expect(getConversation(db, 'conv-fresh-press')?.projectDir).toBe('press/fresh-book')
-        expect(getConversation(db, 'conv-fresh-wechat')?.projectDir).toBe('wechat/wx1234567890')
-        expect(getConversation(db, 'conv-fresh-note')?.projectDir).toBe('notes/随手记.md')
-        expect(getConversation(db, 'conv-fresh-weibo')?.projectDir).toBe('weibo')
-        expect(getConversation(db, 'conv-fresh-global')?.projectDir).toBeNull()
-    })
-
-    it('归并不刷新活跃时间', () => {
-        insertConversation(
-            db,
-            makeConversation({
-                id: 'conv-legacy-time',
-                projectDir: 'press/time-book/第一章.md',
-                updatedAt: '2026-09-01T00:00:00.000Z',
-            }),
-        )
-        expect(mergeLegacyScopes(db)).toBe(1)
-        const row = getConversation(db, 'conv-legacy-time')
-        expect(row?.projectDir).toBe('press/time-book')
-        expect(row?.updatedAt).toBe('2026-09-01T00:00:00.000Z')
-    })
-
-    it('非账号形态的旧路径不猜，保持原样', () => {
-        insertConversation(db, makeConversation({ id: 'conv-legacy-odd', projectDir: 'wechat/临时/x.md' }))
-        expect(mergeLegacyScopes(db)).toBe(0)
-        expect(getConversation(db, 'conv-legacy-odd')?.projectDir).toBe('wechat/临时/x.md')
     })
 })
 

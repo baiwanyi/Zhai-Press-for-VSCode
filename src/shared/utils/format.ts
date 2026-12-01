@@ -26,6 +26,9 @@ export function formatDateTime(value: string): string {
 
 /** token 数紧凑展示：过千折算 k、过百万折算 M；用量页与对话页共用同一口径 */
 export function formatTokens(value: number): string {
+    if (!Number.isFinite(value) || value < 0) {
+        return '—'
+    }
     if (value >= 1_000_000) {
         return `${(value / 1_000_000).toFixed(1)}M`
     }
@@ -40,7 +43,7 @@ export function formatTokens(value: number): string {
  * 未对账与「确实没消耗」是两种含义，账单页与对话工具栏共用同一口径。
  */
 export function formatCredits(credits: number | null): string {
-    return credits === null ? '—' : credits.toFixed(2)
+    return credits === null || !Number.isFinite(credits) ? '—' : credits.toFixed(2)
 }
 
 /** 毫秒与秒、秒与分钟的换算基数 */

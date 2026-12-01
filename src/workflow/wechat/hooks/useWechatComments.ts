@@ -26,7 +26,8 @@ import type {
 import { WECHAT_COMMENT_PAGE_SIZE } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 写后重拉的最大页数：多拉一页的收益递减，超过这个量宁可保留截断也不让一次点击连发多请求 */
 const REFRESH_MAX_PAGES = 3

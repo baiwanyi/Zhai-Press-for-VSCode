@@ -93,22 +93,23 @@ export function findAdjacentChip(host: HTMLElement | null, direction: 'backward'
 }
 
 /** 在光标处插入纯文本：选区落在芯片上时先收敛到末尾，避免连带删除芯片 */
-export function insertPlainText(host: HTMLElement, text: string): void {
+export function insertPlainText(host: HTMLElement, text: string, depth = 0): void {
     const selection = window.getSelection()
-    if (!selection || selection.rangeCount === 0) {
+    if (!selection || selection.rangeCount === 0 || depth > 0) {
         host.appendChild(document.createTextNode(text))
         return
     }
     const range = selection.getRangeAt(0)
     const anchor = range.startContainer
+    const parent = anchor.parentElement
     const isInsideChip =
         anchor instanceof HTMLElement
             ? anchor.closest('[data-chip]') !== null
-            : anchor.parentElement?.closest('[data-chip]') !== null
-    if (!host.contains(anchor) || isInsideChip === true) {
+            : parent !== null && parent.closest('[data-chip]') !== null
+    if (!host.contains(anchor) || isInsideChip) {
         host.focus()
         moveCaretToEnd(host)
-        insertPlainText(host, text)
+        insertPlainText(host, text, depth + 1)
         return
     }
     range.deleteContents()

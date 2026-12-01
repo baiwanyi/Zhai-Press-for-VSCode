@@ -8,7 +8,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { AiConversationSummary } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { AiChatHistoryMode } from '../history/utils/historyFilters'
 
 interface UseAiChatHistoryOptions {

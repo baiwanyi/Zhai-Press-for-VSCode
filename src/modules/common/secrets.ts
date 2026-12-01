@@ -8,7 +8,6 @@ import type * as vscode from 'vscode'
 const SECRET_KEYS = {
     codebuddyApiKey: 'zhai.codebuddy.apiKey',
     weiboAccessToken: 'zhai.weibo.accessToken',
-    wechatAccessToken: 'zhai.wechat.accessToken',
     zhuqueApiKey: 'zhai.zhuque.apiKey',
     /** Unsplash 在线图库的 Access Key：只在宿主侧读，前端只回尾号 */
     unsplashAccessKey: 'zhai.unsplash.accessKey',

@@ -6,7 +6,7 @@
  */
 import { useCallback, useMemo } from 'react'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 登录 CodeBuddy 账号的宿主命令：空状态与运行时提示共用 */
 const LOGIN_CODEBUDDY_COMMAND = 'zhai.ai.loginCodebuddy'

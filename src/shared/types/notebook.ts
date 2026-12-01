@@ -124,11 +124,19 @@ export interface ListNotebookNotesResult {
 }
 
 /** 笔记本 id 的形态：notes/<单段目录>，未分类同样落在该形态内 */
-const NOTEBOOK_ID_PATTERN = /^notes\/[^/\\:]+$/
+const NOTEBOOK_ID_PATTERN = /^notes\/[^/\\:\p{Cc}]+$/u
+const NOTEBOOK_NAME_MAX_LENGTH = 64
 
 /** 判断是否为合法笔记本 id（类型收窄辅助） */
 export function isNotebookId(value: unknown): value is string {
-    return typeof value === 'string' && NOTEBOOK_ID_PATTERN.test(value)
+    if (typeof value !== 'string' || !NOTEBOOK_ID_PATTERN.test(value)) {
+        return false
+    }
+    const name = value.slice('notes/'.length)
+    if (name === '.' || name === '..' || name.length > NOTEBOOK_NAME_MAX_LENGTH) {
+        return false
+    }
+    return name.trim() === name
 }
 
 /** 判断是否为合法排序方式（类型收窄辅助） */
@@ -200,5 +208,8 @@ export function isListNotebookNotesRequest(payload: unknown): payload is ListNot
     if (!isNotebookId(candidate.id)) {
         return false
     }
-    return candidate.limit === undefined || (typeof candidate.limit === 'number' && candidate.limit > 0)
+    return (
+        candidate.limit === undefined ||
+        (typeof candidate.limit === 'number' && Number.isInteger(candidate.limit) && candidate.limit >= 1 && candidate.limit <= 200)
+    )
 }

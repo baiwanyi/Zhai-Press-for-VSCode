@@ -14,7 +14,7 @@ describe('splitPlainTextLinks', () => {
             {
                 type: 'link',
                 text: '#热门话题#',
-                url: 'https://s.weibo.com/weibo?q=%23%E7%83%AD%E9%97%A8%E8%AF%9D%E9%A2%98%23',
+                url: 'https://s.weibo.com/weibo?q=%E7%83%AD%E9%97%A8%E8%AF%9D%E9%A2%98',
                 kind: 'topic',
             },
             { type: 'text', text: '，原文 ' },

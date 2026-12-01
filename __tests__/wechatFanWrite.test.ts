@@ -6,7 +6,6 @@
 import Database from 'better-sqlite3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WechatTokenAccessDeps } from '../src/modules/wechat/accountToken'
-import type { WechatSecretStore } from '../src/modules/wechat/credentials'
 import type { WechatTokenService } from '../src/modules/wechat/tokenService'
 
 /** 测试桩状态：failCode 非 null 时所有写接口返回失败 */
@@ -78,7 +77,6 @@ CREATE TABLE wechat_sync_tasks (
 function createDeps(db: Database.Database): WechatTokenAccessDeps {
     return {
         db,
-        secrets: {} as WechatSecretStore,
         tokens: {} as WechatTokenService,
     }
 }

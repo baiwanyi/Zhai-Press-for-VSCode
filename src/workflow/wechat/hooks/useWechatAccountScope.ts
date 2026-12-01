@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { WechatAccountSummary, WechatAccountsResult } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 账号读取状态：ready 表示已拿到快照（account 可能为 null，表示未选） */
 export type WechatScopeStatus = 'loading' | 'ready' | 'error'

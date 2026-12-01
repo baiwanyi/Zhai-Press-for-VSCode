@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DashboardStats } from '@shared/types/dashboard'
 import { onState, request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 重建期间轮询间隔，使按钮态与统计随宿主进度收敛 */
 const POLL_INTERVAL_MS = 1500

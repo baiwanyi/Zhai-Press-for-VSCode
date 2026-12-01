@@ -8,7 +8,7 @@
 import { FileText, Layers, Library, MessageSquare, PencilRuler, TextSelect } from 'lucide-react'
 import type { AiContextRef } from '@shared/types/aiChat'
 import type { ImageReferenceItem } from '@shared/types/imageReference'
-import { toZhaiDisplayPath } from '@shared/utils/zhaiPath'
+import { toZhaiDisplayPath } from '@shared/utils/zhaiDisplayPath'
 import { Image } from '@webview/components/Image'
 import type { RichChip } from './RichChipInput'
 import type { JSX } from 'react'

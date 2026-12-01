@@ -9,7 +9,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { AiModelChoices, AiReasoningEffort } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 模型清单请求的超时上限：拉起 CLI 比普通请求慢，默认 10 秒不够 */
 const MODELS_TIMEOUT_MS = 30_000

@@ -125,7 +125,10 @@ export function composeAcceptedText(oldText: string, hunks: readonly DiffHunk[],
     const lines: string[] = []
     let cursor = 0
     for (const [index, hunk] of hunks.entries()) {
-        const oldStart = hunk.oldStartLine - 1
+        if (!Number.isInteger(hunk.oldStartLine) || hunk.oldStartLine < 1) {
+            continue
+        }
+        const oldStart = Math.max(hunk.oldStartLine - 1, cursor)
         // 未被任何 hunk 覆盖的原行原样保留
         for (let line = cursor; line < oldStart; line += 1) {
             const source = oldLines[line]

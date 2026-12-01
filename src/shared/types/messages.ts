@@ -151,7 +151,12 @@ export function isToastPayload(payload: unknown): payload is ToastPayload {
         return false
     }
     const { level, message } = payload as { level?: unknown; message?: unknown }
-    if (typeof message !== 'string' || message.length === 0) {
+    if (
+        typeof message !== 'string' ||
+        message.length === 0 ||
+        message.length > 2000 ||
+        /\p{Cc}/u.test(message)
+    ) {
         return false
     }
     return level === 'info' || level === 'success' || level === 'warning' || level === 'error'
@@ -400,6 +405,7 @@ function isStateChannel(value: unknown): value is StateMessage['channel'] {
         value === 'note' ||
         value === 'press' ||
         value === 'workflow' ||
+        value === 'press-workspace' ||
         value === 'press-import' ||
         value === 'press-semantic' ||
         value === 'imagegen' ||
@@ -424,7 +430,14 @@ export function isStreamMessage(input: unknown): input is StreamMessage {
         delta?: unknown
         done?: unknown
     }
-    return type === 'stream' && typeof reqId === 'string' && typeof delta === 'string' && typeof done === 'boolean'
+    return (
+        type === 'stream' &&
+        typeof reqId === 'string' &&
+        reqId.length <= 128 &&
+        typeof delta === 'string' &&
+        delta.length <= 100_000 &&
+        typeof done === 'boolean'
+    )
 }
 
 /** 收窄状态广播：channel 必须在白名单内，payload 的具体形状由各通道自行再校验 */

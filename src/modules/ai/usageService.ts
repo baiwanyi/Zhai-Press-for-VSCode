@@ -82,7 +82,7 @@ export class AiUsageService {
     /**
      * 汇总明细行：本地记账一轮一行，CLI 记录只按请求 id 补积分。
      * 关键约束：列表可见性由本地记账决定，CLI 文件缺失或改格式时只丢积分、不丢明细；
-     * CLI 中有而本地无的轮次（记账上线前的历史或在其它工具中发起）仍按未归属补回，避免历史凭空消失。
+     * CLI 中有而本地无的轮次（在其它工具中发起）仍按未归属补回。
      */
     private collectEntries(): AiUsageItem[] {
         const creditByRequestId = new Map<string, number>()

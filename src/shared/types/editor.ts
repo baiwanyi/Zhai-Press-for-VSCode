@@ -6,6 +6,7 @@
  * 宿主恒返回 editable: true，渲染不出的语法按纯文本呈现，不设源码块标识也不转只读；
  * 块下标只在同一版本内有效，插入 / 删除块会让后续下标整体位移，故回写一律带 start/end。
  */
+import { isFiniteNumber, isNonNegativeInteger } from '@shared/utils/typeGuards'
 
 /** 一个顶层块的渲染结果：html 供 TipTap 输入，start/end 为全文偏移，回写时替换该区间 */
 export interface EditorBlock {
@@ -141,8 +142,8 @@ export function isEditorChatContextRequest(input: unknown): input is EditorChatC
     return (
         typeof request.quote === 'string' &&
         request.quote.trim() !== '' &&
-        (request.blockIndex === undefined || typeof request.blockIndex === 'number') &&
-        (request.endBlockIndex === undefined || typeof request.endBlockIndex === 'number')
+        (request.blockIndex === undefined || isNonNegativeInteger(request.blockIndex)) &&
+        (request.endBlockIndex === undefined || isNonNegativeInteger(request.endBlockIndex))
     )
 }
 
@@ -261,7 +262,7 @@ export function isEditorSelectionRequest(input: unknown): input is EditorSelecti
     return (
         typeof value.path === 'string' &&
         typeof value.quote === 'string' &&
-        typeof value.blockIndex === 'number' &&
+        isNonNegativeInteger(value.blockIndex) &&
         typeof value.isEmpty === 'boolean'
     )
 }
@@ -279,7 +280,13 @@ export function isEditorRevealPayload(input: unknown): input is EditorRevealPayl
         return false
     }
     const value = input as { kind?: unknown; quote?: unknown; blockIndex?: unknown }
-    return value.kind === 'reveal' && typeof value.quote === 'string' && typeof value.blockIndex === 'number'
+    return (
+        value.kind === 'reveal' &&
+        typeof value.quote === 'string' &&
+        typeof value.blockIndex === 'number' &&
+        Number.isInteger(value.blockIndex) &&
+        value.blockIndex >= -1
+    )
 }
 
 /** 一条查询历史：缓存与历史共用同一张表，此处只暴露回看所需字段 */
@@ -326,7 +333,7 @@ export function isEditorDocSnapshot(input: unknown): input is EditorDocSnapshot 
     }
     if (
         typeof path !== 'string' ||
-        typeof version !== 'number' ||
+        !isFiniteNumber(version) ||
         typeof editable !== 'boolean' ||
         !Array.isArray(blocks)
     ) {
@@ -337,7 +344,12 @@ export function isEditorDocSnapshot(input: unknown): input is EditorDocSnapshot 
             return false
         }
         const { html, start, end } = block as { html?: unknown; start?: unknown; end?: unknown }
-        return typeof html === 'string' && typeof start === 'number' && typeof end === 'number'
+        return (
+            typeof html === 'string' &&
+            isNonNegativeInteger(start) &&
+            isNonNegativeInteger(end) &&
+            start <= end
+        )
     })
 }
 
@@ -430,7 +442,7 @@ export function isAnnotationDraft(input: unknown): input is AnnotationDraft {
         return false
     }
     const numberKeys: readonly string[] = ['startOffset', 'endOffset', 'blockIndex']
-    if (!numberKeys.every((key) => typeof draft[key] === 'number')) {
+    if (!numberKeys.every((key) => isNonNegativeInteger(draft[key]))) {
         return false
     }
     return draft.quote !== ''
@@ -490,7 +502,7 @@ export function isEditorChangeRequest(input: unknown): input is EditorChangeRequ
         return false
     }
     const { path, version, edits } = input as { path?: unknown; version?: unknown; edits?: unknown }
-    if (typeof path !== 'string' || typeof version !== 'number' || !Array.isArray(edits)) {
+    if (typeof path !== 'string' || !isFiniteNumber(version) || !Array.isArray(edits)) {
         return false
     }
     return edits.every((item) => {
@@ -498,7 +510,7 @@ export function isEditorChangeRequest(input: unknown): input is EditorChangeRequ
             return false
         }
         const { start, end, htmls } = item as { start?: unknown; end?: unknown; htmls?: unknown }
-        if (typeof start !== 'number' || typeof end !== 'number' || start < 0 || end < start) {
+        if (!isNonNegativeInteger(start) || !isNonNegativeInteger(end) || end < start) {
             return false
         }
         return Array.isArray(htmls) && htmls.every((html) => typeof html === 'string')

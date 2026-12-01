@@ -139,16 +139,9 @@ function readChapterSnapshotInterval(value: number): number {
 /** CodeBuddy 站点：仅开放中国站（cn）与国际站（ai） */
 export type CodebuddySite = 'cn' | 'ai'
 
-/**
- * 收窄站点取值：非法值按中国站处理。
- * 关键约束：历史配置保存的是 china / international，读取时一并归一到 cn / ai，
- * 避免升级后站点被误判导致登录态与调用端点错配。
- */
+/** 收窄站点取值：非法值按中国站处理 */
 function readCodebuddySite(value: string): CodebuddySite {
-    if (value === 'ai' || value === 'international') {
-        return 'ai'
-    }
-    return 'cn'
+    return value === 'ai' ? 'ai' : 'cn'
 }
 
 /** 读取当前生效的插件配置（每次调用即时求值，跟随用户修改） */

@@ -57,16 +57,14 @@ import {
     isWechatMaterialUploadRequest,
     isWechatMenuRequest,
     isWechatMenuSaveRequest,
-    isWechatProxyPairRequest,
-    isWechatProxyRevokeRequest,
     isWechatPublishDraftRequest,
     isWechatPublishQuotaRequest,
     isWechatPublishRequest,
     isWechatStatsQueryRequest,
     isWechatStatsRequest,
-    readPairingCode,
 } from '@shared/types/wechat'
 import type { WechatPublishProgress } from '@shared/types/wechat'
+import { isWechatProxyPairRequest, isWechatProxyRevokeRequest, readPairingCode } from '@shared/types/wechatDevice'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import type { WechatAccountService } from './accountService'
 import type { WechatCommentService } from './commentService'

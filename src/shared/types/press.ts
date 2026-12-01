@@ -4,6 +4,15 @@
  * 关键约束：作品名与路径不可信，宿主须白名单校验或索引回查；导入源文件只回传宿主签发的 token；
  * 模型输出只作草案，宿主须收窄长度与白名单（含线索 id），由 Webview 决定合并策略后再落盘。
  */
+import { isNonBlankString, isObjectLike, isOneOf } from '@shared/utils/typeGuards'
+
+/** 作品名上限：与宿主目录与文件名规则一致 */
+const MAX_PRESS_NAME_LENGTH = 100
+
+/** 作品名：去空白后非空且不超过上限 */
+function isPressName(value: unknown): value is string {
+    return isNonBlankString(value) && value.length <= MAX_PRESS_NAME_LENGTH
+}
 
 /** 目标读者：写入 README 正文「作品设定」段，同时作为添加作品时的唯一选项来源 */
 export const PRESS_AUDIENCES = ['男频', '女频'] as const
@@ -22,8 +31,7 @@ export const DEFAULT_PRESS_AUDIENCE: PressAudience = '男频'
 export const PRESS_IMPORT_DIR = 'Materials'
 
 /**
- * 旧版素材目录名：早期版本用 `_import`。读取素材时须回退兼容，写入前须整体迁移到 PRESS_IMPORT_DIR；
- * 索引排除同时保留它，迁移失败的旧目录同样不能污染字数统计。
+ * 素材目录别称 `_import`：与 PRESS_IMPORT_DIR 并列参与读取与索引排除，避免存量作品素材不可见。
  */
 export const LEGACY_PRESS_IMPORT_DIR = '_import'
 
@@ -166,7 +174,7 @@ export const PRESS_LORE_KINDS: readonly PressLoreKind[] = ['faction', 'place', '
 
 /** 条目分类收窄：命名字段来自磁盘与索引行，非法值一律判否，不做默认归类 */
 export function isPressLoreKind(value: unknown): value is PressLoreKind {
-    return PRESS_LORE_KINDS.some((item) => item === value)
+    return isOneOf(value, PRESS_LORE_KINDS)
 }
 
 /**
@@ -206,7 +214,7 @@ export function isPressWorkspaceRequest(payload: unknown): payload is PressWorks
     if (payload === undefined) {
         return true
     }
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const dirPath = (payload as { dirPath?: unknown }).dirPath
@@ -286,11 +294,7 @@ export interface DeletePressProjectResult {
 
 /** 判断是否为删除作品的请求（类型收窄辅助）：dirPath 须为非空字符串，形态由服务侧再校验 */
 export function isDeletePressProjectRequest(payload: unknown): payload is DeletePressProjectRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    const dirPath = (payload as { dirPath?: unknown }).dirPath
-    return typeof dirPath === 'string' && dirPath.length > 0
+    return isPressDirPath(payload)
 }
 
 /** press/deleteChapter 请求：单章移入回收站 */
@@ -326,7 +330,7 @@ export function isRenamePressVolumeRequest(payload: unknown): payload is RenameP
     }
     const candidate = payload as { volumeDir?: unknown; name?: unknown }
     const isValidVolumeDir = typeof candidate.volumeDir === 'string' && candidate.volumeDir.length > 0
-    const isValidName = typeof candidate.name === 'string' && candidate.name.trim().length > 0
+    const isValidName = isPressName(candidate.name)
     return isValidVolumeDir && isValidName
 }
 
@@ -377,18 +381,19 @@ export interface OpenPressChapterRequest {
 
 /** 判断是否为合法的新建作品请求（类型收窄辅助） */
 export function isCreatePressProjectRequest(payload: unknown): payload is CreatePressProjectRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { name?: unknown; audience?: unknown }
-    const isValidName = typeof candidate.name === 'string' && candidate.name.trim().length > 0
-    const isValidAudience = candidate.audience === undefined || typeof candidate.audience === 'string'
+    const isValidName = isPressName(candidate.name)
+    const isValidAudience =
+        candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
     return isValidName && isValidAudience
 }
 
 /** 判断是否为合法的作品目录入参（类型收窄辅助）：详情、新建章节等协议共用同一形状 */
 export function isPressDirPath(payload: unknown): payload is { dirPath: string } {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { dirPath?: unknown }
@@ -397,7 +402,7 @@ export function isPressDirPath(payload: unknown): payload is { dirPath: string }
 
 /** 判断是否为合法的打开作品文档请求（类型收窄辅助）：文档键必须在白名单内 */
 export function isPressOpenDocRequest(payload: unknown): payload is PressOpenDocRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { dirPath?: unknown; doc?: unknown }
@@ -407,7 +412,7 @@ export function isPressOpenDocRequest(payload: unknown): payload is PressOpenDoc
 
 /** 判断是否为合法的打开章节请求（类型收窄辅助） */
 export function isOpenPressChapterRequest(payload: unknown): payload is OpenPressChapterRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { path?: unknown }
@@ -1024,13 +1029,14 @@ export interface PressSemanticProgress {
 
 /** 判断是否为合法的导入启动请求（类型收窄辅助）：token 与作品名均须非空，目标读者可缺省 */
 export function isPressImportStartRequest(payload: unknown): payload is PressImportStartRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { token?: unknown; name?: unknown; audience?: unknown }
     const isValidToken = typeof candidate.token === 'string' && candidate.token.length > 0
-    const isValidName = typeof candidate.name === 'string' && candidate.name.trim().length > 0
-    const isValidAudience = candidate.audience === undefined || typeof candidate.audience === 'string'
+    const isValidName = isPressName(candidate.name)
+    const isValidAudience =
+        candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
     return isValidToken && isValidName && isValidAudience
 }
 
@@ -1417,17 +1423,17 @@ function isApplyOutlineSections(value: unknown): boolean {
     if (value === undefined) {
         return true
     }
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    if (!isObjectLike(value)) {
         return false
     }
-    return Object.entries(value as Record<string, unknown>).every(
+    return Object.entries(value).every(
         ([key, text]) => PRESS_OUTLINE_SECTION_KEYS.some((item) => item === key) && isApplySectionText(text),
     )
 }
 
 /** 校验 README 元信息：标题与读者允许为空，但类型与字数目标必须合法 */
 function isApplyMeta(value: unknown): value is PressApplyMeta {
-    if (typeof value !== 'object' || value === null) {
+    if (!isObjectLike(value)) {
         return false
     }
     const meta = value as { title?: unknown; audience?: unknown; genres?: unknown; wordGoal?: unknown }
@@ -1741,10 +1747,10 @@ function isChapterPathShape(value: unknown): value is string {
     if (typeof value !== 'string' || value.length === 0 || value.length > 512) {
         return false
     }
-    if (value.includes('..') || value.includes(':')) {
+    if (value.includes('..') || value.includes(':') || value.includes('\\') || /\p{Cc}/u.test(value)) {
         return false
     }
-    if (value.startsWith('/') || value.startsWith('\\')) {
+    if (value.startsWith('/')) {
         return false
     }
     return value.toLowerCase().endsWith('.md')
@@ -1795,7 +1801,7 @@ export interface PressActiveState {
 
 /** 判断是否为合法的活跃作品快照（类型收窄辅助） */
 export function isPressActiveState(payload: unknown): payload is PressActiveState {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { activeProjectDirPath?: unknown }
@@ -1813,7 +1819,7 @@ export interface PressWorkspaceChangedState {
 
 /** 判断是否为合法的作品结构变更通知（类型收窄辅助） */
 export function isPressWorkspaceChangedState(payload: unknown): payload is PressWorkspaceChangedState {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { dirPath?: unknown }

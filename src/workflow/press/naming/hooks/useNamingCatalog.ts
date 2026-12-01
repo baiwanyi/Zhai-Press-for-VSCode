@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import type { NamingCatalog } from '@shared/types/naming'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 选项摘要 hook 的对外状态 */
 export interface NamingCatalogState {

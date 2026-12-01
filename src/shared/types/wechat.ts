@@ -8,8 +8,13 @@
  * 客户端不持有任何密钥——AppSecret 只在云端，本地既不采集也不回传密钥形态。
  */
 
+import { readNormalizedText, readUtf8ByteLength } from '@shared/utils/textNormalize'
+import { isIntegerInRange, isObjectLike, isOneOf, isOptional } from '@shared/utils/typeGuards'
+import { isHttpUrl } from '@shared/utils/url'
+import { WECHAT_MODULE_KEY } from './workflow'
+
 /** 公众号在存储根下的一级目录名：其下存放账号的图文正文 */
-export const WECHAT_MODULE_DIR = 'wechat'
+export const WECHAT_MODULE_DIR = WECHAT_MODULE_KEY
 
 /** 图文文档路径：wechat/{YYYYMMDD-HHmm-NN}/{序号}-{标题}.md */
 const WECHAT_NEWS_DOC_PATTERN = /^wechat\/\d{8}-\d{4}-\d{2,}\/[^/]+\.md$/
@@ -256,10 +261,7 @@ export function readWechatAccountType(value: unknown): WechatAccountType {
  * 关键约束：空名称返回空串，由调用方判定为非法，不在此处兜底成默认名。
  */
 export function readWechatAccountName(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ACCOUNT_NAME_MAX)
+    return readNormalizedText(value, WECHAT_ACCOUNT_NAME_MAX)
 }
 
 /** 收窄本地账号 id：形态不符直接拒绝，避免任意字符串流入库查询与路由 */
@@ -269,15 +271,12 @@ export function isWechatAccountId(value: unknown): value is string {
 
 /** 收窄 AppID：形态不符即拒绝，不在前端做前缀判断 */
 export function isWechatAppId(value: unknown): value is string {
-    return typeof value === 'string' && APP_ID_PATTERN.test(value.trim())
+    return typeof value === 'string' && APP_ID_PATTERN.test(value)
 }
 
 /** 收窄备注：折叠空白并截断到上限，空串表示清除备注 */
 export function readWechatAccountRemark(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ACCOUNT_REMARK_MAX)
+    return readNormalizedText(value, WECHAT_ACCOUNT_REMARK_MAX)
 }
 
 /** 收窄账号设置里的可选字段：类型、默认作者与备注都只接受字符串 */
@@ -286,7 +285,10 @@ function isWechatAccountProfileInput(payload: object): boolean {
     if (typeof candidate.name !== 'string' || readWechatAccountName(candidate.name).length === 0) {
         return false
     }
-    if (candidate.accountType !== undefined && typeof candidate.accountType !== 'string') {
+    if (
+        candidate.accountType !== undefined &&
+        !isOneOf(candidate.accountType, WECHAT_ACCOUNT_TYPES)
+    ) {
         return false
     }
     if (candidate.defaultAuthor !== undefined && typeof candidate.defaultAuthor !== 'string') {
@@ -302,7 +304,7 @@ export function isCreateWechatAccountRequest(payload: unknown): payload is Creat
 
 /** 判断是否为更新账号设置请求：id 合法 + 名称非空 */
 export function isUpdateWechatAccountRequest(payload: unknown): payload is UpdateWechatAccountRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     if (!isWechatAccountId((payload as { id?: unknown }).id)) {
@@ -315,40 +317,36 @@ export function isUpdateWechatAccountRequest(payload: unknown): payload is Updat
 export function isSaveWechatAccountCredentialsRequest(
     payload: unknown,
 ): payload is SaveWechatAccountCredentialsRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { id?: unknown; appId?: unknown }
     return isWechatAccountId(candidate.id) && isWechatAppId(candidate.appId)
 }
 
+/** 单字段守卫：对象形态合法且指定字段通过给定守卫 */
+function hasValidField(payload: unknown, key: string, guard: (v: unknown) => boolean): boolean {
+    return isObjectLike(payload) && guard(payload[key])
+}
+
 /** 判断是否为删除账号请求 */
 export function isRemoveWechatAccountRequest(payload: unknown): payload is RemoveWechatAccountRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    return isWechatAccountId((payload as { id?: unknown }).id)
+    return hasValidField(payload, 'id', isWechatAccountId)
 }
 
 /** 判断是否为测试连接请求 */
 export function isTestWechatAccountRequest(payload: unknown): payload is TestWechatAccountRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    return isWechatAccountId((payload as { id?: unknown }).id)
+    return hasValidField(payload, 'id', isWechatAccountId)
 }
 
 /** 判断是否为关注二维码请求 */
 export function isWechatAccountQrcodeRequest(payload: unknown): payload is WechatAccountQrcodeRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    return isWechatAccountId((payload as { id?: unknown }).id)
+    return hasValidField(payload, 'id', isWechatAccountId)
 }
 
 /** 判断是否为选择当前账号请求：id 为 null 表示清除 */
 export function isSelectWechatAccountRequest(payload: unknown): payload is SelectWechatAccountRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const { id } = payload as { id?: unknown }
@@ -357,113 +355,7 @@ export function isSelectWechatAccountRequest(payload: unknown): payload is Selec
 
 /** 判断是否为账号同步请求 */
 export function isWechatAccountSyncRequest(payload: unknown): payload is WechatAccountSyncRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    return isWechatAccountId((payload as { id?: unknown }).id)
-}
-
-/**
- * 中转设备状态：active 表示可正常调用，revoked 表示已吊销且必须重新配对。
- * 关键约束：云端只回写这两个值，客户端不自行推断第三种状态。
- */
-export const WECHAT_DEVICE_STATUSES = ['active', 'revoked'] as const
-
-/** 中转设备状态取值 */
-export type WechatDeviceStatus = (typeof WECHAT_DEVICE_STATUSES)[number]
-
-/** 配对码形态：运维签发的一次性 8 位字母数字 */
-const PAIRING_CODE_PATTERN = /^[A-Za-z0-9]{8}$/
-
-/** 设备标识形态：云端签发的 clientId，禁止出现路径分隔符 */
-const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
-
-/** 设备名长度上限：仅用于设备列表展示与输入约束 */
-export const WECHAT_DEVICE_NAME_MAX = 40
-
-/** 设备摘要：字段由云端回写，客户端只做收窄，不新增本地推断字段 */
-export interface WechatDeviceSummary {
-    /** 设备在平台侧的唯一标识 */
-    clientId: string
-    /** 绑定设备时填写的设备名 */
-    deviceName: string
-    /** 设备状态 */
-    status: WechatDeviceStatus
-    /** 活跃会话数 */
-    activeSessions: number
-    /** 绑定时间（ISO 8601），云端未回写时为 null */
-    createdAt: string | null
-    /** 最近活跃时间（ISO 8601），云端未回写时为 null */
-    lastSeenAt: string | null
-    /** 是否为当前设备：吊销自己会立即失效，界面须二次确认 */
-    isCurrent: boolean
-}
-
-/** wechat/proxy/devices 响应 */
-export interface WechatDevicesResult {
-    devices: WechatDeviceSummary[]
-    /** 当前设备标识：未绑定时为 null */
-    currentClientId: string | null
-}
-
-/** wechat/proxy/status 响应：只暴露可观测状态，不含任何凭据 */
-export interface WechatProxyStatus {
-    /** 平台基址，未配置时为空串 */
-    baseUrl: string
-    /** 是否已配对（本地存在 clientId 与设备凭据） */
-    paired: boolean
-    /** 运行时是否已建立会话（仅内存，不落盘） */
-    hasSession: boolean
-    /** 当前设备标识，未绑定时为 null */
-    clientId: string | null
-}
-
-/** wechat/proxy/pair 请求：一次性配对码 + 设备名 */
-export interface WechatProxyPairRequest {
-    /** 8 位配对码，提交前统一转大写 */
-    pairingCode: string
-    /** 设备名，写入设备列表用于日后辨识 */
-    deviceName: string
-}
-
-/** wechat/proxy/revoke 请求：吊销指定设备 */
-export interface WechatProxyRevokeRequest {
-    /** 目标设备标识 */
-    clientId: string
-}
-
-/** 收窄配对码：形态不符返回空串，由调用方判定为非法 */
-export function readPairingCode(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    const code = value.trim().toUpperCase()
-    return PAIRING_CODE_PATTERN.test(code) ? code : ''
-}
-
-/** 判断是否为设备配对请求：配对码与设备名都必须合法 */
-export function isWechatProxyPairRequest(payload: unknown): payload is WechatProxyPairRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    const candidate = payload as { pairingCode?: unknown; deviceName?: unknown }
-    if (readPairingCode(candidate.pairingCode).length === 0) {
-        return false
-    }
-    if (typeof candidate.deviceName !== 'string') {
-        return false
-    }
-    const deviceName = candidate.deviceName.trim()
-    return deviceName.length > 0 && deviceName.length <= WECHAT_DEVICE_NAME_MAX
-}
-
-/** 判断是否为设备吊销请求：设备标识须符合云端签发形态 */
-export function isWechatProxyRevokeRequest(payload: unknown): payload is WechatProxyRevokeRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    const { clientId } = payload as { clientId?: unknown }
-    return typeof clientId === 'string' && DEVICE_ID_PATTERN.test(clientId)
+    return hasValidField(payload, 'id', isWechatAccountId)
 }
 
 /**
@@ -604,7 +496,7 @@ export const WECHAT_NEWS_MERGE_LIMIT = 20
 
 /** 判断是否为图文合并请求 */
 export function isWechatNewsMergeRequest(payload: unknown): payload is WechatNewsMergeRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { ids?: unknown; targetId?: unknown }
@@ -623,7 +515,7 @@ export function isWechatNewsMergeRequest(payload: unknown): payload is WechatNew
 
 /** 判断是否为批量删除请求 */
 export function isWechatNewsRemoveBatchRequest(payload: unknown): payload is WechatNewsRemoveBatchRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const ids = (payload as { ids?: unknown }).ids
@@ -819,26 +711,17 @@ export interface WechatArticleImportResult {
 
 /** 规整标题：折叠空白并截断到平台上限 */
 export function readWechatArticleTitle(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ARTICLE_TITLE_MAX)
+    return readNormalizedText(value, WECHAT_ARTICLE_TITLE_MAX)
 }
 
 /** 规整作者：平台上限 8 字，空串表示不填 */
 export function readWechatArticleAuthor(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ARTICLE_AUTHOR_MAX)
+    return readNormalizedText(value, WECHAT_ARTICLE_AUTHOR_MAX)
 }
 
 /** 规整摘要：平台上限 120 字，保留换行折叠为空格 */
 export function readWechatArticleDigest(value: unknown): string {
-    if (typeof value !== 'string') {
-        return ''
-    }
-    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ARTICLE_DIGEST_MAX)
+    return readNormalizedText(value, WECHAT_ARTICLE_DIGEST_MAX)
 }
 
 /** 收窄正文：超长直接拒绝，由调用方给出「超出公众号 2 万字上限」的提示 */
@@ -848,7 +731,7 @@ export function isWechatArticleBody(value: unknown): value is string {
 
 /** 判断是否为图文列表请求：accountId 允许为 null（不限账号） */
 export function isWechatNewsRequest(payload: unknown): payload is WechatNewsRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const { accountId } = payload as { accountId?: unknown }
@@ -857,7 +740,7 @@ export function isWechatNewsRequest(payload: unknown): payload is WechatNewsRequ
 
 /** 判断是否为新建图文请求：标题可缺省 */
 export function isWechatNewsCreateRequest(payload: unknown): payload is WechatNewsCreateRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; title?: unknown }
@@ -869,7 +752,7 @@ export function isWechatNewsCreateRequest(payload: unknown): payload is WechatNe
 
 /** 判断是否为图文详情请求 */
 export function isWechatNewsDetailRequest(payload: unknown): payload is WechatNewsDetailRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { id?: unknown }).id)
@@ -887,7 +770,7 @@ export function isWechatNewsId(value: unknown): value is string {
 
 /** 判断是否为新建文章请求 */
 export function isWechatArticleCreateRequest(payload: unknown): payload is WechatArticleCreateRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as {
@@ -914,7 +797,7 @@ export function isWechatArticleCreateRequest(payload: unknown): payload is Wecha
 
 /** 判断是否为更新文章请求：正文必填 */
 export function isWechatArticleUpdateRequest(payload: unknown): payload is WechatArticleUpdateRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as {
@@ -938,7 +821,7 @@ export function isWechatArticleUpdateRequest(payload: unknown): payload is Wecha
 
 /** 判断是否为快速新建文章请求：只需要图文标识 */
 export function isWechatArticleQuickCreateRequest(payload: unknown): payload is WechatArticleQuickCreateRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { newsId?: unknown }).newsId)
@@ -946,7 +829,7 @@ export function isWechatArticleQuickCreateRequest(payload: unknown): payload is 
 
 /** 判断是否为打开正文文件请求 */
 export function isWechatArticleOpenRequest(payload: unknown): payload is WechatArticleOpenRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { id?: unknown }).id)
@@ -954,7 +837,7 @@ export function isWechatArticleOpenRequest(payload: unknown): payload is WechatA
 
 /** 判断是否为文章元信息请求：id 必填；标题缺省表示不改标题，给出时须非空；封面与留言为可选 */
 export function isWechatArticleMetaRequest(payload: unknown): payload is WechatArticleMetaRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as {
@@ -980,7 +863,7 @@ export function isWechatArticleMetaRequest(payload: unknown): payload is WechatA
 
 /** 判断是否为调整文章顺序请求：id 合法且方向只接受 up / down */
 export function isWechatArticleMoveRequest(payload: unknown): payload is WechatArticleMoveRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { id?: unknown; direction?: unknown }
@@ -992,7 +875,7 @@ export function isWechatArticleMoveRequest(payload: unknown): payload is WechatA
 
 /** 判断是否为删除文章请求 */
 export function isWechatArticleRemoveRequest(payload: unknown): payload is WechatArticleRemoveRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { id?: unknown }).id)
@@ -1044,7 +927,7 @@ export interface WechatPublishProgress {
 
 /** 收窄进度载荷：Webview 收到的数据不可信，逐字段校验后才显示 */
 export function isWechatPublishProgress(payload: unknown): payload is WechatPublishProgress {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { kind?: unknown; newsId?: unknown; stage?: unknown; message?: unknown }
@@ -1054,12 +937,12 @@ export function isWechatPublishProgress(payload: unknown): payload is WechatPubl
     if (typeof candidate.message !== 'string' || candidate.message.length === 0) {
         return false
     }
-    return (WECHAT_PUBLISH_STAGES as readonly string[]).includes(String(candidate.stage))
+    return isOneOf(candidate.stage, WECHAT_PUBLISH_STAGES)
 }
 
 /** 判断是否为生成草稿请求 */
 export function isWechatPublishDraftRequest(payload: unknown): payload is WechatPublishDraftRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { newsId?: unknown }).newsId)
@@ -1102,7 +985,7 @@ export interface WechatPublishQuotaResult {
 
 /** 判断是否为群发请求 */
 export function isWechatPublishRequest(payload: unknown): payload is WechatPublishRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatNewsId((payload as { newsId?: unknown }).newsId)
@@ -1110,7 +993,7 @@ export function isWechatPublishRequest(payload: unknown): payload is WechatPubli
 
 /** 判断是否为额度查询请求 */
 export function isWechatPublishQuotaRequest(payload: unknown): payload is WechatPublishQuotaRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatAccountId((payload as { accountId?: unknown }).accountId)
@@ -1136,7 +1019,7 @@ export interface WechatMaterialListRequest {
 
 /** 判断是否为素材列表请求 */
 export function isWechatMaterialListRequest(payload: unknown): payload is WechatMaterialListRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatAccountId((payload as { accountId?: unknown }).accountId)
@@ -1170,7 +1053,7 @@ export interface WechatMaterialUploadResult {
 
 /** 判断是否为按路径上传素材请求：路径只校验非空与长度，归属由宿主再校验一次 */
 export function isWechatMaterialUploadRequest(payload: unknown): payload is WechatMaterialUploadRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const { accountId, path: target } = payload as { accountId?: unknown; path?: unknown }
@@ -1209,7 +1092,7 @@ export interface WechatMaterialNewsActionRequest {
 
 /** 判断是否为素材库图文动作请求 */
 export function isWechatMaterialNewsActionRequest(payload: unknown): payload is WechatMaterialNewsActionRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; newsId?: unknown }
@@ -1254,7 +1137,7 @@ export interface WechatAccountAuthFailureEvent {
 
 /** 收窄鉴权失败广播：逐字段校验后再展示 */
 export function isWechatAccountAuthFailureEvent(payload: unknown): payload is WechatAccountAuthFailureEvent {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as {
@@ -1277,12 +1160,16 @@ export function isWechatAccountAuthFailureEvent(payload: unknown): payload is We
 }
 
 /** 判断是否为素材删除请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
-export function isWechatMaterialRemoveRequest(payload: unknown): payload is WechatMaterialRemoveRequest {
-    if (typeof payload !== 'object' || payload === null) {
+/** 素材读写共用的载荷形态：账号 id 与素材 id 都必须是合法本地 id */
+function isWechatMaterialIdPayload(payload: unknown): boolean {
+    if (!isObjectLike(payload)) {
         return false
     }
-    const candidate = payload as { accountId?: unknown; id?: unknown }
-    return isWechatAccountId(candidate.accountId) && isWechatAccountId(candidate.id)
+    return isWechatAccountId(payload.accountId) && isWechatAccountId(payload.id)
+}
+
+export function isWechatMaterialRemoveRequest(payload: unknown): payload is WechatMaterialRemoveRequest {
+    return isWechatMaterialIdPayload(payload)
 }
 
 /**
@@ -1305,7 +1192,7 @@ export const WECHAT_MATERIAL_PREVIEW_LIMIT = 20
 
 /** 判断是否为素材图片预览请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
 export function isWechatMaterialPreviewRequest(payload: unknown): payload is WechatMaterialPreviewRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; ids?: unknown }
@@ -1334,11 +1221,7 @@ export interface WechatMaterialOpenResult {
 
 /** 判断是否为素材图片打开请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
 export function isWechatMaterialOpenRequest(payload: unknown): payload is WechatMaterialOpenRequest {
-    if (typeof payload !== 'object' || payload === null) {
-        return false
-    }
-    const candidate = payload as { accountId?: unknown; id?: unknown }
-    return isWechatAccountId(candidate.accountId) && isWechatAccountId(candidate.id)
+    return isWechatMaterialIdPayload(payload)
 }
 
 /**
@@ -1360,7 +1243,7 @@ export const WECHAT_COVER_PREVIEW_LIMIT = 20
 
 /** 判断是否为封面预览请求 */
 export function isWechatCoverPreviewRequest(payload: unknown): payload is WechatCoverPreviewRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const paths = (payload as { paths?: unknown }).paths
@@ -1372,7 +1255,7 @@ export function isWechatCoverPreviewRequest(payload: unknown): payload is Wechat
 
 /** 判断是否为封面原图读取请求：只校验非空与长度，路径归属由宿主再校验一次 */
 export function isWechatCoverSourceRequest(payload: unknown): payload is WechatCoverSourceRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const { path: target } = payload as { path?: unknown }
@@ -1384,7 +1267,7 @@ export function isWechatCoverSourceRequest(payload: unknown): payload is WechatC
  * 关键约束：长度上限先于解码判断，避免把超大字符串带进内存。
  */
 export function isWechatArticleCoverRequest(payload: unknown): payload is WechatArticleCoverRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const { id, dataUrl } = payload as { id?: unknown; dataUrl?: unknown }
@@ -1493,7 +1376,7 @@ export interface WechatCommentSwitchResult {
 
 /** 判断是否为「打开留言所属文章」请求：只要求账号与图文合法 */
 export function isWechatCommentArticleRequest(payload: unknown): payload is WechatCommentArticleRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; newsId?: unknown }
@@ -2165,7 +2048,7 @@ export interface WechatStatsQueryResult {
 
 /** 判断是否为菜单读取请求 */
 export function isWechatMenuRequest(payload: unknown): payload is WechatMenuRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatAccountId((payload as { accountId?: unknown }).accountId)
@@ -2173,7 +2056,7 @@ export function isWechatMenuRequest(payload: unknown): payload is WechatMenuRequ
 
 /** 判断是否为菜单保存请求：结构校验交给 readWechatMenuButtons，这里只挡明显非法载荷 */
 export function isWechatMenuSaveRequest(payload: unknown): payload is WechatMenuSaveRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; buttons?: unknown }
@@ -2182,7 +2065,7 @@ export function isWechatMenuSaveRequest(payload: unknown): payload is WechatMenu
 
 /** 判断是否为粉丝列表请求 */
 export function isWechatFanListRequest(payload: unknown): payload is WechatFanListRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; nextOpenid?: unknown }
@@ -2194,7 +2077,7 @@ export function isWechatFanListRequest(payload: unknown): payload is WechatFanLi
 
 /** 判断是否为标签请求 */
 export function isWechatFanTagsRequest(payload: unknown): payload is WechatFanTagsRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     return isWechatAccountId((payload as { accountId?: unknown }).accountId)
@@ -2228,7 +2111,7 @@ function isWechatFanRemark(value: unknown): value is string {
 
 /** 判断是否为粉丝检索请求 */
 export function isWechatFanSearchRequest(payload: unknown): payload is WechatFanSearchRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as {
@@ -2243,45 +2126,19 @@ export function isWechatFanSearchRequest(payload: unknown): payload is WechatFan
     if (!isWechatAccountId(candidate.accountId)) {
         return false
     }
-    if (
-        candidate.keyword !== undefined &&
-        (typeof candidate.keyword !== 'string' || candidate.keyword.length > WECHAT_FAN_KEYWORD_MAX)
-    ) {
-        return false
-    }
-    if (
-        candidate.tagId !== undefined &&
-        (typeof candidate.tagId !== 'number' || !Number.isInteger(candidate.tagId) || candidate.tagId <= 0)
-    ) {
-        return false
-    }
-    if (candidate.subscribeStatus !== undefined && candidate.subscribeStatus !== 0 && candidate.subscribeStatus !== 1) {
-        return false
-    }
-    if (candidate.isBlocked !== undefined && typeof candidate.isBlocked !== 'boolean') {
-        return false
-    }
-    if (
-        candidate.limit !== undefined &&
-        (typeof candidate.limit !== 'number' ||
-            !Number.isInteger(candidate.limit) ||
-            candidate.limit < 1 ||
-            candidate.limit > 200)
-    ) {
-        return false
-    }
-    if (
-        candidate.offset !== undefined &&
-        (typeof candidate.offset !== 'number' || !Number.isInteger(candidate.offset) || candidate.offset < 0)
-    ) {
-        return false
-    }
-    return true
+    return (
+        isOptional(candidate.keyword, (v): v is string => typeof v === 'string' && v.length <= WECHAT_FAN_KEYWORD_MAX) &&
+        isOptional(candidate.tagId, (v) => isIntegerInRange(v, 1, Number.MAX_SAFE_INTEGER)) &&
+        isOptional(candidate.subscribeStatus, (v) => v === 0 || v === 1) &&
+        isOptional(candidate.isBlocked, (v): v is boolean => typeof v === 'boolean') &&
+        isOptional(candidate.limit, (v) => isIntegerInRange(v, 1, 200)) &&
+        isOptional(candidate.offset, (v) => isIntegerInRange(v, 0, Number.MAX_SAFE_INTEGER))
+    )
 }
 
 /** 判断是否为粉丝详情请求 */
 export function isWechatFanDetailRequest(payload: unknown): payload is WechatFanDetailRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; openid?: unknown }
@@ -2290,7 +2147,7 @@ export function isWechatFanDetailRequest(payload: unknown): payload is WechatFan
 
 /** 判断是否为同步触发请求：taskId 为空表示新建 */
 export function isWechatFanSyncRequest(payload: unknown): payload is WechatFanSyncRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; taskId?: unknown }
@@ -2307,7 +2164,7 @@ export function isWechatFanSyncStatusRequest(payload: unknown): payload is Wecha
 
 /** 判断是否为标签新建请求 */
 export function isWechatFanTagCreateRequest(payload: unknown): payload is WechatFanTagCreateRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; name?: unknown }
@@ -2316,7 +2173,7 @@ export function isWechatFanTagCreateRequest(payload: unknown): payload is Wechat
 
 /** 判断是否为标签重命名请求 */
 export function isWechatFanTagRenameRequest(payload: unknown): payload is WechatFanTagRenameRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; id?: unknown; name?: unknown }
@@ -2331,7 +2188,7 @@ export function isWechatFanTagRenameRequest(payload: unknown): payload is Wechat
 
 /** 判断是否为标签删除请求 */
 export function isWechatFanTagRemoveRequest(payload: unknown): payload is WechatFanTagRemoveRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; id?: unknown }
@@ -2345,7 +2202,7 @@ export function isWechatFanTagRemoveRequest(payload: unknown): payload is Wechat
 
 /** 判断是否为打标与取消请求：openids 一次最多 100 个 */
 export function isWechatFanTagMembersRequest(payload: unknown): payload is WechatFanTagMembersRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; openids?: unknown; tagId?: unknown; action?: unknown }
@@ -2361,7 +2218,7 @@ export function isWechatFanTagMembersRequest(payload: unknown): payload is Wecha
 
 /** 判断是否为备注请求：空串表示清除备注 */
 export function isWechatFanRemarkRequest(payload: unknown): payload is WechatFanRemarkRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; openid?: unknown; remark?: unknown }
@@ -2374,7 +2231,7 @@ export function isWechatFanRemarkRequest(payload: unknown): payload is WechatFan
 
 /** 判断是否为黑名单请求：openids 一次最多 20 个，action 只接受 block 或 unblock */
 export function isWechatFanBlacklistRequest(payload: unknown): payload is WechatFanBlacklistRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; openids?: unknown; action?: unknown }
@@ -2387,7 +2244,7 @@ export function isWechatFanBlacklistRequest(payload: unknown): payload is Wechat
 
 /** 判断是否为数据统计请求：days 只接受 7 / 15 / 30 */
 export function isWechatStatsRequest(payload: unknown): payload is WechatStatsRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { accountId?: unknown; days?: unknown }
@@ -2412,37 +2269,19 @@ function readStatsDate(value: unknown): string | null {
     return new Date(time).toISOString().slice(0, 10) === value ? value : null
 }
 
-/** 判断是否为分维度统计请求：日期合法、起止有序且跨度不超过 30 天 */
-export function isWechatStatsQueryRequest(payload: unknown): payload is WechatStatsQueryRequest {
-    if (typeof payload !== 'object' || payload === null) {
+/** 收窄统计区间：days 只接受 7/15/30，custom 要求起止有序且跨度不超过 30 天 */
+function isStatsRange(value: unknown): boolean {
+    if (!isObjectLike(value)) {
         return false
     }
-    const candidate = payload as { accountId?: unknown; dimension?: unknown; view?: unknown; range?: unknown }
-    if (!isWechatAccountId(candidate.accountId)) {
+    if (value.kind === 'days') {
+        return value.days === 7 || value.days === 15 || value.days === 30
+    }
+    if (value.kind !== 'custom') {
         return false
     }
-    if (!(WECHAT_STATS_DIMENSIONS as readonly unknown[]).includes(candidate.dimension)) {
-        return false
-    }
-    if (!(WECHAT_STATS_VIEWS as readonly unknown[]).includes(candidate.view)) {
-        return false
-    }
-    const meta = WECHAT_STATS_VIEW_META[candidate.view as WechatStatsView]
-    if (meta.dimension !== candidate.dimension) {
-        return false
-    }
-    if (typeof candidate.range !== 'object' || candidate.range === null) {
-        return false
-    }
-    const range = candidate.range as { kind?: unknown; days?: unknown; beginDate?: unknown; endDate?: unknown }
-    if (range.kind === 'days') {
-        return range.days === 7 || range.days === 15 || range.days === 30
-    }
-    if (range.kind !== 'custom') {
-        return false
-    }
-    const beginDate = readStatsDate(range.beginDate)
-    const endDate = readStatsDate(range.endDate)
+    const beginDate = readStatsDate(value.beginDate)
+    const endDate = readStatsDate(value.endDate)
     if (beginDate === null || endDate === null || beginDate > endDate) {
         return false
     }
@@ -2450,9 +2289,27 @@ export function isWechatStatsQueryRequest(payload: unknown): payload is WechatSt
     return spanDays <= 30
 }
 
-/** UTF-8 字节数：菜单名按字节限制，不能用字符数近似（一个汉字占 3 字节） */
+/** 判断是否为分维度统计请求：账号、维度与视图交叉一致，区间合法 */
+export function isWechatStatsQueryRequest(payload: unknown): payload is WechatStatsQueryRequest {
+    if (!isObjectLike(payload)) {
+        return false
+    }
+    const candidate = payload as { accountId?: unknown; dimension?: unknown; view?: unknown; range?: unknown }
+    if (!isWechatAccountId(candidate.accountId)) {
+        return false
+    }
+    if (!isOneOf(candidate.dimension, WECHAT_STATS_DIMENSIONS) || !isOneOf(candidate.view, WECHAT_STATS_VIEWS)) {
+        return false
+    }
+    if (WECHAT_STATS_VIEW_META[candidate.view].dimension !== candidate.dimension) {
+        return false
+    }
+    return isStatsRange(candidate.range)
+}
+
+/** UTF-8 字节数：菜单名按字节限制，实现见 shared/utils/textNormalize */
 export function readByteLength(value: string): number {
-    return new TextEncoder().encode(value).length
+    return readUtf8ByteLength(value)
 }
 
 /** 读取可选非空字符串：只收窄本类型真正用到的字段 */
@@ -2467,12 +2324,68 @@ function readMenuLinkUrl(value: unknown): string | undefined {
     if (text === undefined || readByteLength(text) > WECHAT_MENU_URL_BYTES) {
         return undefined
     }
-    try {
-        const parsed = new URL(text)
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? text : undefined
-    } catch {
-        return undefined
+    return isHttpUrl(text) ? text : undefined
+}
+
+/** 菜单内容候选字段：按 kind 取各自需要的键 */
+type MenuContentCandidate = Record<string, unknown>
+
+/** 链接内容：只放行 http(s)，保留用户原串 */
+function readLinkMenuContent(candidate: MenuContentCandidate): WechatMenuContent | null {
+    const linkUrl = readMenuLinkUrl(candidate.linkUrl)
+    return linkUrl === undefined ? null : { kind: 'link', linkUrl }
+}
+
+/** 图片内容：三个必填字段齐备，可选名称单独收窄 */
+function readImageMenuContent(candidate: MenuContentCandidate): WechatMenuContent | null {
+    const materialId = readMenuText(candidate.materialId)
+    const mediaId = readMenuText(candidate.mediaId)
+    const url = readMenuText(candidate.url)
+    if (materialId === undefined || mediaId === undefined || url === undefined) {
+        return null
     }
+    const materialName = readMenuText(candidate.materialName)
+    return materialName === undefined
+        ? { kind: 'image', materialId, mediaId, url }
+        : { kind: 'image', materialId, mediaId, url, materialName }
+}
+
+/** 图文内容：覆盖地址与篇数为可选，篇数夹取到非负 */
+function readNewsMenuContent(candidate: MenuContentCandidate): WechatMenuContent | null {
+    const newsId = readMenuText(candidate.newsId)
+    const articleId = readMenuText(candidate.articleId)
+    const title = readMenuText(candidate.title)
+    if (newsId === undefined || articleId === undefined || title === undefined) {
+        return null
+    }
+    const content: WechatMenuContent = { kind: 'news', newsId, articleId, title }
+    const coverUrl = readMenuText(candidate.coverUrl)
+    if (coverUrl !== undefined) {
+        content.coverUrl = coverUrl
+    }
+    if (typeof candidate.articleCount === 'number' && Number.isInteger(candidate.articleCount)) {
+        content.articleCount = Math.max(0, candidate.articleCount)
+    }
+    return content
+}
+
+/** 小程序内容：appid 必须小写，url 为旧版本兜底网页 */
+function readMiniProgramMenuContent(candidate: MenuContentCandidate): WechatMenuContent | null {
+    const appid = readMenuText(candidate.appid)
+    const pagepath = readMenuText(candidate.pagepath)
+    const miniUrl = readMenuLinkUrl(candidate.miniUrl)
+    if (appid === undefined || appid !== appid.toLowerCase() || pagepath === undefined || miniUrl === undefined) {
+        return null
+    }
+    return { kind: 'miniprogram', appid, pagepath, miniUrl }
+}
+
+/** 内容 reader 表：按 kind 分派，避免一函数内四段并列分支 */
+const MENU_CONTENT_READERS: Readonly<Record<WechatMenuContentKind, (candidate: MenuContentCandidate) => WechatMenuContent | null>> = {
+    link: readLinkMenuContent,
+    image: readImageMenuContent,
+    news: readNewsMenuContent,
+    miniprogram: readMiniProgramMenuContent,
 }
 
 /**
@@ -2480,69 +2393,14 @@ function readMenuLinkUrl(value: unknown): string | undefined {
  * 避免用户选好的内容在保存后静默丢失；可选字段非法时只丢弃该字段，不影响主要内容。
  */
 export function readWechatMenuContent(value: unknown): WechatMenuContent | null {
-    if (typeof value !== 'object' || value === null) {
+    if (!isObjectLike(value)) {
         return null
     }
-    const candidate = value as {
-        kind?: unknown
-        materialId?: unknown
-        mediaId?: unknown
-        url?: unknown
-        materialName?: unknown
-        newsId?: unknown
-        articleId?: unknown
-        title?: unknown
-        articleCount?: unknown
-        coverUrl?: unknown
-        linkUrl?: unknown
-        appid?: unknown
-        pagepath?: unknown
-        miniUrl?: unknown
+    const candidate = value as MenuContentCandidate
+    if (!isOneOf(candidate.kind, WECHAT_MENU_CONTENT_KINDS)) {
+        return null
     }
-    if (candidate.kind === 'link') {
-        const linkUrl = readMenuLinkUrl(candidate.linkUrl)
-        return linkUrl === undefined ? null : { kind: 'link', linkUrl }
-    }
-    if (candidate.kind === 'image') {
-        const materialId = readMenuText(candidate.materialId)
-        const mediaId = readMenuText(candidate.mediaId)
-        const url = readMenuText(candidate.url)
-        if (materialId === undefined || mediaId === undefined || url === undefined) {
-            return null
-        }
-        const materialName = readMenuText(candidate.materialName)
-        return materialName === undefined
-            ? { kind: 'image', materialId, mediaId, url }
-            : { kind: 'image', materialId, mediaId, url, materialName }
-    }
-    if (candidate.kind === 'news') {
-        const newsId = readMenuText(candidate.newsId)
-        const articleId = readMenuText(candidate.articleId)
-        const title = readMenuText(candidate.title)
-        if (newsId === undefined || articleId === undefined || title === undefined) {
-            return null
-        }
-        const content: WechatMenuContent = { kind: 'news', newsId, articleId, title }
-        const coverUrl = readMenuText(candidate.coverUrl)
-        if (coverUrl !== undefined) {
-            content.coverUrl = coverUrl
-        }
-        if (typeof candidate.articleCount === 'number' && Number.isInteger(candidate.articleCount)) {
-            content.articleCount = Math.max(0, candidate.articleCount)
-        }
-        return content
-    }
-    if (candidate.kind === 'miniprogram') {
-        const appid = readMenuText(candidate.appid)
-        const pagepath = readMenuText(candidate.pagepath)
-        const miniUrl = readMenuLinkUrl(candidate.miniUrl)
-        // 平台要求小程序 appid 必须小写
-        if (appid === undefined || appid !== appid.toLowerCase() || pagepath === undefined || miniUrl === undefined) {
-            return null
-        }
-        return { kind: 'miniprogram', appid, pagepath, miniUrl }
-    }
-    return null
+    return MENU_CONTENT_READERS[candidate.kind](candidate)
 }
 
 /** 动作类型与本地内容类型的对应关系，校验时据此拒绝内容与动作不匹配的菜单 */
@@ -2563,116 +2421,135 @@ const CONTENT_KIND_BY_TYPE: Readonly<Record<WechatMenuType, WechatMenuContentKin
  * id 必填且原样保留（平台无此字段，由读取链路生成），缺失直接拒绝以保证编辑坐标稳定。
  * 结构化字段只保留用得到的键，避免把前端多余字段带到平台侧。
  */
+/** 菜单按钮候选字段 */
+type MenuButtonCandidate = Record<string, unknown>
+
+/** 目录节点：递归收窄二级菜单，内容合法才保留 */
+function readMenuGroup(
+    candidate: MenuButtonCandidate,
+    identity: { id: string },
+    name: string,
+    allowSubButton: boolean,
+): WechatMenuButton | null {
+    // 平台仅支持两级：二级菜单不允许再携带 subButton
+    if (!allowSubButton || !Array.isArray(candidate.subButton)) {
+        return null
+    }
+    if (candidate.subButton.length === 0 || candidate.subButton.length > WECHAT_MENU_SUB_LIMIT) {
+        return null
+    }
+    const children = candidate.subButton.map((child) => readWechatMenuButton(child, false, false))
+    if (children.some((child) => child === null)) {
+        return null
+    }
+    const group: WechatMenuButton = { ...identity, name, subButton: children as WechatMenuButton[] }
+    if (candidate.content !== undefined) {
+        const content = readWechatMenuContent(candidate.content)
+        if (content !== null) {
+            group.content = content
+        }
+    }
+    return group
+}
+
+/** 动作字段与内容一致时构造叶子按钮：三种单字段动作共用，link 内容字段名为 linkUrl */
+function readSimpleMenuButton(
+    candidate: MenuButtonCandidate,
+    identity: { id: string },
+    name: string,
+    type: WechatMenuType,
+    field: 'url' | 'mediaId' | 'articleId',
+    contentField: 'linkUrl' | 'mediaId' | 'articleId',
+    content: WechatMenuContent | undefined,
+): WechatMenuButton | null {
+    const value = field === 'url' ? readMenuLinkUrl(candidate.url) : readMenuText(candidate[field])
+    if (value === undefined || (content !== undefined && content[contentField] !== value)) {
+        return null
+    }
+    return { ...identity, name, type, [field]: value, ...(content === undefined ? {} : { content }) }
+}
+
+/** 叶子按钮：按动作类型收窄字段，内容与动作字段必须一致 */
+function readMenuLeaf(
+    candidate: MenuButtonCandidate,
+    identity: { id: string },
+    name: string,
+    type: WechatMenuType,
+    content: WechatMenuContent | undefined,
+): WechatMenuButton | null {
+    if (type === 'view') {
+        return readSimpleMenuButton(candidate, identity, name, type, 'url', 'linkUrl', content)
+    }
+    if (type === 'media_id') {
+        return readSimpleMenuButton(candidate, identity, name, type, 'mediaId', 'mediaId', content)
+    }
+    if (type === 'article_id') {
+        return readSimpleMenuButton(candidate, identity, name, type, 'articleId', 'articleId', content)
+    }
+    const appid = readMenuText(candidate.appid)
+    const pagepath = readMenuText(candidate.pagepath)
+    const url = readMenuLinkUrl(candidate.url)
+    // 平台要求小程序 appid 必须小写
+    if (appid === undefined || appid !== appid.toLowerCase() || pagepath === undefined || url === undefined) {
+        return null
+    }
+    if (
+        content !== undefined &&
+        (content.appid !== appid || content.pagepath !== pagepath || content.miniUrl !== url)
+    ) {
+        return null
+    }
+    return {
+        ...identity,
+        name,
+        type,
+        url,
+        appid,
+        pagepath,
+        ...(content === undefined ? {} : { content }),
+    }
+}
+
+/** 收窄单个菜单按钮：id 与 name 必填并按层级限制字节数 */
+function readWechatMenuButton(item: unknown, isTop: boolean, allowSubButton: boolean): WechatMenuButton | null {
+    if (!isObjectLike(item)) {
+        return null
+    }
+    const candidate = item as MenuButtonCandidate
+    const name = typeof candidate.name === 'string' ? candidate.name.trim() : ''
+    const id = typeof candidate.id === 'string' ? candidate.id.trim() : ''
+    if (name.length === 0 || id.length === 0) {
+        return null
+    }
+    const identity = { id }
+    const nameLimit = isTop ? WECHAT_MENU_TOP_NAME_BYTES : WECHAT_MENU_SUB_NAME_BYTES
+    if (readByteLength(name) > nameLimit) {
+        return null
+    }
+    if (candidate.subButton !== undefined) {
+        return readMenuGroup(candidate, identity, name, allowSubButton)
+    }
+    if (!isOneOf(candidate.type, WECHAT_MENU_TYPES)) {
+        return null
+    }
+    const content = candidate.content === undefined ? undefined : readWechatMenuContent(candidate.content)
+    if (content === null || (content !== undefined && content.kind !== CONTENT_KIND_BY_TYPE[candidate.type])) {
+        return null
+    }
+    return readMenuLeaf(candidate, identity, name, candidate.type, content)
+}
+
+/**
+ * 校验并规整菜单结构：返回 null 表示结构非法，调用方据此给出可执行提示。
+ * 关键约束：一级 ≤3、二级 ≤5、名称按字节上限校验；目录节点忽略自身动作字段；
+ * 叶子必须有 name、id 与 type，content 存在时必须合法且与动作类型匹配；
+ * 结构化字段只保留用得到的键，避免把前端多余字段带到平台侧。
+ */
 export function readWechatMenuButtons(value: unknown): WechatMenuButton[] | null {
     if (!Array.isArray(value) || value.length === 0 || value.length > WECHAT_MENU_TOP_LIMIT) {
         return null
     }
-    const readLeaf = (item: unknown, isTop: boolean, allowSubButton: boolean): WechatMenuButton | null => {
-        if (typeof item !== 'object' || item === null) {
-            return null
-        }
-        const candidate = item as {
-            id?: unknown
-            name?: unknown
-            type?: unknown
-            url?: unknown
-            mediaId?: unknown
-            articleId?: unknown
-            appid?: unknown
-            pagepath?: unknown
-            subButton?: unknown
-            content?: unknown
-        }
-        const name = typeof candidate.name === 'string' ? candidate.name.trim() : ''
-        if (name.length === 0) {
-            return null
-        }
-        const id = typeof candidate.id === 'string' ? candidate.id.trim() : ''
-        if (id.length === 0) {
-            return null
-        }
-        const identity = { id }
-        const nameLimit = isTop ? WECHAT_MENU_TOP_NAME_BYTES : WECHAT_MENU_SUB_NAME_BYTES
-        if (readByteLength(name) > nameLimit) {
-            return null
-        }
-        if (candidate.subButton !== undefined) {
-            // 平台仅支持两级：二级菜单不允许再携带 subButton
-            if (!allowSubButton) {
-                return null
-            }
-            if (!Array.isArray(candidate.subButton) || candidate.subButton.length === 0) {
-                return null
-            }
-            if (candidate.subButton.length > WECHAT_MENU_SUB_LIMIT) {
-                return null
-            }
-            const children = candidate.subButton.map((child) => readLeaf(child, false, false))
-            if (children.some((child) => child === null)) {
-                return null
-            }
-            const group: WechatMenuButton = { ...identity, name, subButton: children as WechatMenuButton[] }
-            if (candidate.content !== undefined) {
-                const content = readWechatMenuContent(candidate.content)
-                if (content !== null) {
-                    group.content = content
-                }
-            }
-            return group
-        }
-        const type = candidate.type
-        if (type !== 'media_id' && type !== 'article_id' && type !== 'view' && type !== 'miniprogram') {
-            return null
-        }
-        const content = candidate.content === undefined ? undefined : readWechatMenuContent(candidate.content)
-        if (content === null || (content !== undefined && content.kind !== CONTENT_KIND_BY_TYPE[type])) {
-            return null
-        }
-        if (type === 'view') {
-            const url = readMenuLinkUrl(candidate.url)
-            if (url === undefined || (content !== undefined && content.linkUrl !== url)) {
-                return null
-            }
-            return { ...identity, name, type, url, ...(content === undefined ? {} : { content }) }
-        }
-        if (type === 'media_id') {
-            const mediaId = readMenuText(candidate.mediaId)
-            if (mediaId === undefined || (content !== undefined && content.mediaId !== mediaId)) {
-                return null
-            }
-            return { ...identity, name, type, mediaId, ...(content === undefined ? {} : { content }) }
-        }
-        if (type === 'article_id') {
-            const articleId = readMenuText(candidate.articleId)
-            if (articleId === undefined || (content !== undefined && content.articleId !== articleId)) {
-                return null
-            }
-            return { ...identity, name, type, articleId, ...(content === undefined ? {} : { content }) }
-        }
-        const appid = readMenuText(candidate.appid)
-        const pagepath = readMenuText(candidate.pagepath)
-        const url = readMenuLinkUrl(candidate.url)
-        // 平台要求小程序 appid 必须小写
-        if (appid === undefined || appid !== appid.toLowerCase() || pagepath === undefined || url === undefined) {
-            return null
-        }
-        if (
-            content !== undefined &&
-            (content.appid !== appid || content.pagepath !== pagepath || content.miniUrl !== url)
-        ) {
-            return null
-        }
-        return {
-            ...identity,
-            name,
-            type,
-            url,
-            appid,
-            pagepath,
-            ...(content === undefined ? {} : { content }),
-        }
-    }
-    const buttons = value.map((item) => readLeaf(item, true, true))
+    const buttons = value.map((item) => readWechatMenuButton(item, true, true))
     if (buttons.some((item) => item === null)) {
         return null
     }
@@ -2681,7 +2558,7 @@ export function readWechatMenuButtons(value: unknown): WechatMenuButton[] | null
 
 /** 判断是否为从文档导入请求 */
 export function isWechatArticleImportRequest(payload: unknown): payload is WechatArticleImportRequest {
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isObjectLike(payload)) {
         return false
     }
     const candidate = payload as { newsId?: unknown; sourceKind?: unknown }

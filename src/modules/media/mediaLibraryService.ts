@@ -18,8 +18,6 @@ import { buildBlockInsertion, readBlockContext } from '@modules/common/markdownB
 import { readProjectSegments } from '@modules/common/projectPath'
 import { buildStorageUri, deleteResource, isPathExisting } from '@modules/common/storagePath'
 import type { PressCoverStore } from '@modules/media/pressCoverStore'
-import { isImageRatio } from '@shared/types/imageRatio'
-import { isPortraitStyle } from '@shared/types/imageStyle'
 import type {
     MediaBatchDeleteResult,
     MediaCopyResult,
@@ -39,7 +37,6 @@ import { isMediaId, isMediaMonth, readMediaIdFromPath } from '@shared/types/medi
 import { WECHAT_MODULE_DIR } from '@shared/types/wechat'
 import { ZHAI_PATH_PREFIX } from '@shared/utils/zhaiPath'
 import { MAX_BATCH_DELETE } from './constants'
-import { hasLegacyParameterColumns, dropLegacyParameterColumns } from './db/schema'
 import { groupOwners } from './mediaOwners'
 import { clearCoverUsage, rescanReferences, setCoverUsage } from './mediaReferenceService'
 import {
@@ -56,7 +53,7 @@ import {
     listUsages,
 } from './mediaRepository'
 import { reconcileMedia, scanMediaFiles } from './mediaScan'
-import { mergeMonthParameters, readMediaParameters, removeMediaParameters } from './mediaSettingsStore'
+import { readMediaParameters, removeMediaParameters } from './mediaSettingsStore'
 import type { MediaDatabase } from './db/connection'
 import type { StoredMedia } from './mediaRepository'
 
@@ -207,43 +204,14 @@ function toAltText(row: StoredMedia): string {
     return `媒体 ${row.createdAt.slice(0, 10)}`
 }
 
-/** 旧库的索引行：升级时把出图参数导出到磁盘，列名与已移除的 DDL 一致 */
-interface LegacyParameterRow {
-    path: string
-    month: string
-    prompt: string | null
-    ratio: string | null
-    style: string | null
-    enhanced_from: string | null
-}
-
-/** 旧库行转生图参数：比例或画风不合法的行直接跳过，宁可丢失也不写入猜测值 */
-function toLegacyParameters(row: LegacyParameterRow): MediaParameters | null {
-    if (row.prompt === null && row.ratio === null && row.style === null) {
-        return null
-    }
-    if (!isImageRatio(row.ratio) || !isPortraitStyle(row.style)) {
-        return null
-    }
-    return {
-        prompt: row.prompt ?? '',
-        ratio: row.ratio,
-        style: row.style,
-        enhancedFrom: row.enhanced_from,
-    }
-}
-
 export class MediaLibraryService {
     /** 上次对账时刻：节流窗口内不重复遍历磁盘 */
     private lastReconcileAt = 0
-    /** 旧库参数列是否已完成导出与移除：成功一次即置位，失败留给下次重试 */
-    private isUpgraded = false
 
     public constructor(private readonly deps: MediaServiceDeps) {}
 
     /** 列举：month 为空返回全部，按年月与时间倒序；months 供下拉与分组头使用 */
     public async list(payload: unknown, toWebviewUri: (uri: vscode.Uri) => string): Promise<MediaListResult> {
-        await this.ensureUpgraded()
         await this.reconcileIfStale()
         const { db } = this.deps.openDatabase()
         const month = readListMonth(payload)
@@ -256,7 +224,6 @@ export class MediaLibraryService {
 
     /** 详情：条目本身 + 全部引用，出图参数按需从同目录 settings.json 读取 */
     public async detail(payload: unknown, toWebviewUri: (uri: vscode.Uri) => string): Promise<MediaDetailResult> {
-        await this.ensureUpgraded()
         const id = readMediaId(payload, 'media/detail')
         const { db } = this.deps.openDatabase()
         const row = findMedia(db, id)
@@ -450,7 +417,6 @@ export class MediaLibraryService {
      * 关键约束：默认走跨会话节流，重复进入页面不重复解析文档；force 为 true 时忽略节流强制重扫。
      */
     public async rescan(payload?: unknown): Promise<MediaRescanResult> {
-        await this.ensureUpgraded()
         const isForced =
             typeof payload === 'object' && payload !== null && (payload as { force?: unknown }).force === true
         if (!isForced && !this.isRescanDue()) {
@@ -506,46 +472,6 @@ export class MediaLibraryService {
         } catch (error) {
             // 对账失败不影响列表读取：索引里已有的图片照常展示
             logger.error('媒体目录对账失败', error)
-        }
-    }
-
-    /**
-     * 旧库升级：把索引库里的出图参数按月份导出到各目录 settings.json，全部成功后移除这四列。
-     * 关键约束：先写盘再删列——任一步失败都保留旧列，下次调用继续重试，不让参数凭空消失。
-     */
-    private async ensureUpgraded(): Promise<void> {
-        if (this.isUpgraded) {
-            return
-        }
-        const mediaDb = this.deps.openDatabase()
-        if (!hasLegacyParameterColumns(mediaDb.db)) {
-            this.isUpgraded = true
-            return
-        }
-        try {
-            const root = resolveStorageRoot()
-            const rows = mediaDb.db
-                .prepare('SELECT path, month, prompt, ratio, style, enhanced_from FROM media')
-                .all() as LegacyParameterRow[]
-            const buckets = new Map<string, Record<string, MediaParameters>>()
-            for (const row of rows) {
-                const params = toLegacyParameters(row)
-                if (params === null) {
-                    continue
-                }
-                const monthDir = row.month.replace('-', '')
-                const entries = buckets.get(monthDir) ?? {}
-                entries[readMediaIdFromPath(row.path)] = params
-                buckets.set(monthDir, entries)
-            }
-            for (const [monthDir, entries] of buckets) {
-                await mergeMonthParameters(root, monthDir, entries)
-            }
-            dropLegacyParameterColumns(mediaDb.db)
-            this.isUpgraded = true
-            logger.info(`媒体出图参数已迁出索引库：${String(buckets.size)} 个月`)
-        } catch (error) {
-            logger.error('媒体出图参数迁移失败，索引库暂保留旧列', error)
         }
     }
 

@@ -8,7 +8,7 @@
 import { useCallback } from 'react'
 import type { AiContextScope, AiReferenceEntry } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useAiChatSearch } from './useAiChatSearchResults'
 
 export interface UseAiChatReferenceOptions {

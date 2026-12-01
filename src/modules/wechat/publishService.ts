@@ -33,7 +33,6 @@ import {
 import { isWechatEmptyArticleSlot } from './newsDocument'
 import { renderWechatHtml } from './render'
 import type { WechatDraftArticle } from './client'
-import type { WechatSecretStore } from './credentials'
 import type { WechatMaterialService } from './materialService'
 import type { WechatNewsService } from './newsService'
 import type { WechatTokenService } from './tokenService'
@@ -47,10 +46,9 @@ export interface PushSnapshotWriter {
     capturePushDoc: (docPath: string, label?: string) => Promise<void>
 }
 
-/** 服务依赖：库、密钥、Token、素材服务与图文服务（复用其摘要组装） */
+/** 服务依赖：库、Token、素材服务与图文服务（复用其摘要组装） */
 export interface WechatPublishServiceDeps {
     db: Database.Database
-    secrets: WechatSecretStore
     tokens: WechatTokenService
     materials: WechatMaterialService
     news: WechatNewsService

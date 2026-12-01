@@ -9,8 +9,8 @@
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
-import { readZhaiTargets, spliceZhaiSegments } from '@shared/utils/zhaiPath'
-import type { ZhaiTarget } from '@shared/utils/zhaiPath'
+import { readZhaiTargets, spliceZhaiSegments } from '@shared/utils/zhaiToken'
+import type { ZhaiTarget } from '@shared/utils/zhaiToken'
 
 /** 目标是否落在存储根内：根自身不算，跨盘时 relative 返回绝对路径即判定越界 */
 function isInsideRoot(root: string, target: string): boolean {

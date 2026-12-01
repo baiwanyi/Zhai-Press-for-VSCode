@@ -16,8 +16,8 @@ const { requestMock, toastErrorMock } = vi.hoisted(() => ({ requestMock: vi.fn()
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
 vi.mock('@shared/utils/error', () => ({ toastError: toastErrorMock }))
 
-const ID_A = '20260101010101AbCd12'
-const ID_B = '20270101010101AbCd34'
+const ID_A = '20260101010101ABCD12'
+const ID_B = '20270101010101ABCD34'
 
 /** 造一份媒体条目：只有提示词不同，便于区分来源 */
 function itemOf(prompt: string): MediaItem {

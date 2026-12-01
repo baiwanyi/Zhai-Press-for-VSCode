@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { TrashItem, TrashListResult } from '@shared/types/trash'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 回收站加载状态：ready 表示已拿到快照，error 表示最近一次拉取失败 */
 export type TrashStatus = 'loading' | 'ready' | 'error'

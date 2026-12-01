@@ -5,11 +5,6 @@
  */
 
 /**
- * 会话形态：固定为写作执行（可读可写，写入范围固定为当前文档）。
- * 历史上有对话 / 写作两种模式，切换入口已移除，不再保留模式类型。
- */
-
-/**
  * 写入审批：ask 逐次确认、auto 白名单内直接写入。
  * 关键约束：只是宿主侧守卫的策略位，不映射 SDK 的 permissionMode ——
  * 后者一旦切到 acceptEdits，编辑类工具由 CLI 直接放行，路径校验会被整体绕过；
@@ -137,7 +132,7 @@ export type AiStepStatus = 'pending' | 'running' | 'done' | 'error'
 /**
  * 收窄一条执行步骤：宿主读库与 Webview 收流都会拿到不可信数据，
  * 缺 id 或工具名的整条丢弃，状态取白名单，其余字段按类型兜底。
- * 关键约束：未知状态按已完成处理 —— 历史脏数据不该让界面一直停在转圈状态。
+ * 关键约束：未知状态按已完成处理，避免界面一直停在转圈状态。
  */
 export function readAiStep(value: unknown): AiStep | null {
     if (typeof value !== 'object' || value === null) {
@@ -160,7 +155,10 @@ export function readAiStep(value: unknown): AiStep | null {
                 : 'done',
         error: typeof record.error === 'string' ? record.error : null,
         parentId: typeof record.parentId === 'string' ? record.parentId : null,
-        elapsedMs: typeof record.elapsedMs === 'number' && Number.isFinite(record.elapsedMs) ? record.elapsedMs : null,
+        elapsedMs:
+            typeof record.elapsedMs === 'number' && Number.isFinite(record.elapsedMs) && record.elapsedMs >= 0
+                ? record.elapsedMs
+                : null,
     }
 }
 

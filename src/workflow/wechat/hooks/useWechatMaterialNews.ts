@@ -23,7 +23,8 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useWechatStateEvent } from '@webview/dashboard/wechat/hooks/useWechatStateEvent'
 import type { WechatListStatus } from '@webview/dashboard/wechat/utils'
 

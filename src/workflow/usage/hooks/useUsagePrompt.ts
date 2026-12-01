@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import type { AiUsagePromptResult } from '@shared/types/aiUsage'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 提示词 hook 的对外状态 */
 export interface AiUsagePromptState {

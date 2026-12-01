@@ -110,9 +110,9 @@ const REFERENCE = {
 
 const GENERATED: ImageGenerateResult = {
     image: {
-        id: '20261025143000aB3xK9',
+        id: '20261025143000AB3XK9',
         kind: 'photo',
-        path: 'images/202610/20261025143000aB3xK9.png',
+        path: 'images/202610/20261025143000AB3XK9.png',
         url: 'https://example.test/photo.png',
         ext: 'png',
         byteSize: 1024,

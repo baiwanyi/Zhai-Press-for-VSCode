@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import type { AiContextAddItem, AiContextAddResult, AiContextScope } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 提交状态：isSubmitting 供调用方禁用列表，submitItems 供点选与批量添加复用 */
 export interface AddContextItemsState {

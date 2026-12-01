@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { PressExtractCharactersResult } from '@shared/types/press'
 import { onState, request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 请求超时：角色卡每批 4 人、单批最长 120s，按上限留足余量 */
 const EXTRACT_TIMEOUT_MS = 600_000

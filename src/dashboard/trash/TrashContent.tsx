@@ -8,7 +8,7 @@
 import { Trash2 } from 'lucide-react'
 import { ItemGroup } from '@components/ui/item'
 import type { TrashItem } from '@shared/types/trash'
-import { toErrorDetail } from '@shared/utils/error'
+import { toErrorDetail } from '@shared/utils/errorText'
 import { Empty } from '@webview/blocks/Empty'
 import { Alert } from '@webview/components/Alert'
 import { TRASH_RETENTION_HINT } from './constants'

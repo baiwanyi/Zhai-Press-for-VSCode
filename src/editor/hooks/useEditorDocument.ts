@@ -16,7 +16,7 @@ import { toast } from 'sonner'
 import { isEditorSnapshotMessage } from '@shared/types/editor'
 import type { EditorBlock, EditorChangeResult, EditorSnapshotMessage } from '@shared/types/editor'
 import { onState, request } from '@shared/utils/bridge'
-import { describeError } from '@shared/utils/error'
+import { describeError } from '@shared/utils/errorText'
 import type { BlockBaseline } from '../blocks/blockDiff'
 import type { Editor } from '@tiptap/react'
 import { buildBlockChanges, pairBaseline } from '../blocks/blockDiff'
@@ -63,8 +63,6 @@ function collectBlocks(editor: Editor): string[] {
 
 /** 快照状态：随推送变化的部分，与动作分开，避免 useState 被迫持有函数 */
 export interface EditorDocumentSnapshotState {
-    /** 是否允许编辑：宿主现在恒为 true，保留字段只为兼容既有分支 */
-    isEditable: boolean
     /** 当前文档相对路径：标注协议用它做路径校验 */
     path: string
     /** 块偏移快照：标注存全文偏移时用于换算 */
@@ -80,7 +78,6 @@ export interface EditorDocumentState extends EditorDocumentSnapshotState {
 
 export function useEditorDocument(editor: Editor | null): EditorDocumentState {
     const [state, setState] = useState<EditorDocumentSnapshotState>({
-        isEditable: true,
         path: '',
         blocks: [],
     })
@@ -130,7 +127,6 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
             versionRef.current = snapshot.version
             recoveryRef.current = 0
             setState({
-                isEditable: snapshot.editable,
                 path: snapshot.path,
                 blocks: snapshot.blocks,
             })

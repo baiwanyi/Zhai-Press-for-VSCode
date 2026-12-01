@@ -6,6 +6,7 @@
  * 关键约束：replacement 仅有确定性替换（错别字、标点、自定义词库）才非空，语义类问题只提示不替换；
  * 前端传入的路径与区间不可信，宿主须回查文档与长度后才可写盘或定位。
  */
+import { isOneOf } from '@shared/utils/typeGuards'
 
 /** 检查类别：错别字、病句、风险段落、自定义纠错 */
 export type ProofreadCategory = 'typo' | 'sentence' | 'risk' | 'custom'
@@ -248,7 +249,7 @@ export interface ProofreadDetectCache {
 
 /** 判断是否为合法类别（前端不可信载荷收窄用） */
 export function isProofreadCategory(value: unknown): value is ProofreadCategory {
-    return typeof value === 'string' && (PROOFREAD_CATEGORIES as readonly string[]).includes(value)
+    return isOneOf(value, PROOFREAD_CATEGORIES)
 }
 
 /** 判断是否为合法进度载荷：前端只认整数且不得超出上限的进度 */

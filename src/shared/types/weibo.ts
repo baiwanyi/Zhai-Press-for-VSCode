@@ -8,6 +8,8 @@
  * 表情图地址必须落在图床白名单内，发布图片路径必须落在 uploads 目录内，
  * 避免任意内容被拼进参数或渲染。
  */
+import { isOneOf } from '@shared/utils/typeGuards'
+import { normalizeWeiboBlockItem, WEIBO_BLOCK_LIST_MAX_ITEMS } from '@shared/utils/weiboBlockItem'
 import { isUploadPath } from './upload'
 
 /** 单页默认条数：与网页端首屏一致，上游超过 50 会被截断 */
@@ -864,15 +866,6 @@ export interface WeiboSaveCityRequest {
 }
 
 /**
- * 屏蔽名单条数上限：每条微博都要逐项比对，超大名单会让一次滚动做上百次匹配，
- * 这里给一个够用又可控的上限，超出部分在归一化时丢弃。
- */
-export const WEIBO_BLOCK_LIST_MAX_ITEMS = 200
-
-/** 单条名单长度上限：用户名与关键字都远短于此，超长项在归一化时截断 */
-export const WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH = 200
-
-/**
  * 屏蔽规则：两个名单都在设置弹窗里按「每行一项」维护。
  * 关键约束：匹配忽略首尾空白与英文大小写；用户名按整串精确匹配，关键字按正文包含匹配。
  */
@@ -1140,9 +1133,9 @@ function isOptionalTimelineId(value: unknown): value is string | null | undefine
     return value === null || value === undefined || isWeiboTimelineId(value)
 }
 
-/** 收窄可选整数：允许缺省，存在时必须是有限数字 */
-function isOptionalNumber(value: unknown): value is number | undefined {
-    return value === undefined || (typeof value === 'number' && Number.isFinite(value))
+/** 收窄可选整数：允许缺省，存在时必须是合法范围内的整数 */
+function isOptionalNumber(value: unknown, max: number): value is number | undefined {
+    return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max)
 }
 
 /** 收窄时间线入参：非法载荷由路由直接拒绝，不做尽力而为的修正 */
@@ -1155,15 +1148,15 @@ export function isWeiboTimelineRequest(value: unknown): value is WeiboTimelineRe
         isOptionalTimelineId(sinceId) &&
         isOptionalTimelineId(maxId) &&
         isOptionalTimelineId(uid) &&
-        isOptionalNumber(count) &&
-        isOptionalNumber(refresh) &&
-        isOptionalNumber(maxPages)
+        isOptionalNumber(count, WEIBO_TIMELINE_MAX_COUNT) &&
+        isOptionalNumber(refresh, 1) &&
+        isOptionalNumber(maxPages, WEIBO_TIMELINE_MAX_PAGES)
     )
 }
 
 /** 收窄热搜来源：只允许已登记端点，防止 tab 被当作路径片段拼接 */
 export function isWeiboHotRankTab(value: unknown): value is WeiboHotRankTab {
-    return typeof value === 'string' && (['band', ...WEIBO_HOT_RANK_TABS] as readonly string[]).includes(value)
+    return isOneOf(value, ['band', ...WEIBO_HOT_RANK_TABS])
 }
 
 /** 收窄热搜入参：refresh / tab / cityCode 都缺省合法，给了就必须符合各自形态 */
@@ -1195,12 +1188,13 @@ function isWeiboBlockListItems(value: unknown): value is string[] {
     if (!Array.isArray(value) || value.length > WEIBO_BLOCK_LIST_MAX_ITEMS) {
         return false
     }
-    return value.every(
-        (item) =>
-            typeof item === 'string' &&
-            item.trim().length > 0 &&
-            item.trim().length <= WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH,
-    )
+    return value.every((item) => {
+        if (typeof item !== 'string') {
+            return false
+        }
+        const trimmed = item.trim()
+        return trimmed.length > 0 && trimmed === normalizeWeiboBlockItem(item)
+    })
 }
 
 /** 收窄保存屏蔽名单入参：两个名单都必须给出，非法载荷整份拒绝而不是局部保留 */
@@ -1248,8 +1242,8 @@ export function isWeiboFeedRequest(value: unknown): value is WeiboFeedRequest {
     return (
         isOptionalTimelineId(sinceId) &&
         isOptionalTimelineId(maxId) &&
-        isOptionalNumber(count) &&
-        isOptionalNumber(maxPages)
+        isOptionalNumber(count, WEIBO_TIMELINE_MAX_COUNT) &&
+        isOptionalNumber(maxPages, WEIBO_TIMELINE_MAX_PAGES)
     )
 }
 
@@ -1286,7 +1280,7 @@ export function isWeiboUserBlogRequest(value: unknown): value is WeiboUserBlogRe
     if (!isOptionalTimelineId(uid) || !(screenName === undefined || isWeiboScreenName(screenName))) {
         return false
     }
-    if (!isOptionalNumber(page)) {
+    if (!isOptionalNumber(page, WEIBO_TIMELINE_MAX_PAGES)) {
         return false
     }
     return isWeiboTimelineId(uid) || isWeiboScreenName(screenName)
@@ -1349,7 +1343,11 @@ export function isWeiboUserRemarkRequest(value: unknown): value is WeiboUserRema
     if (!isWeiboTimelineId(uid) || typeof remark !== 'string') {
         return false
     }
-    return [...remark.trim()].length <= WEIBO_REMARK_MAX
+    const trimmed = remark.trim()
+    if (trimmed.length > WEIBO_REMARK_MAX * 2) {
+        return false
+    }
+    return [...trimmed].length <= WEIBO_REMARK_MAX
 }
 
 /** 收窄视频地址入参：长度上限与图片一致，域名白名单由宿主再次校验 */
@@ -1367,7 +1365,7 @@ export function isWeiboSaveCredentialRequest(value: unknown): value is WeiboSave
         return false
     }
     const { cookie } = value as Record<string, unknown>
-    return typeof cookie === 'string' && cookie.length > 0
+    return typeof cookie === 'string' && cookie.length > 0 && cookie.length <= 16_384
 }
 
 /** 收窄打开原微博入参 */
@@ -1397,7 +1395,7 @@ export function isWeiboCommentsRequest(value: unknown): value is WeiboCommentsRe
     if (typeof id !== 'string' || !WEIBO_ID_PATTERN.test(id)) {
         return false
     }
-    return isOptionalTimelineId(maxId) && isOptionalNumber(count)
+    return isOptionalTimelineId(maxId) && isOptionalNumber(count, WEIBO_TIMELINE_MAX_COUNT)
 }
 
 /** 收窄评论发布入参：id 为数字串，正文去空白后非空且不超上限，replyToId 可缺省 */
@@ -1443,43 +1441,61 @@ export function isWeiboCommentRepliesRequest(value: unknown): value is WeiboComm
     if (typeof id !== 'string' || !WEIBO_ID_PATTERN.test(id)) {
         return false
     }
-    return isOptionalTimelineId(maxId) && isOptionalNumber(count)
+    return isOptionalTimelineId(maxId) && isOptionalNumber(count, WEIBO_TIMELINE_MAX_COUNT)
 }
 
-/** 评论加入对话的字数与昵称上限：正文按上游评论上限留余量，昵称与卡片同口径 */
-const MAX_COMMENT_CHAT_TEXT = 4_000
-const MAX_COMMENT_CHAT_NAME = 64
-const MAX_COMMENT_CHAT_TIME = 64
+/** 加入对话的字数、昵称与时间上限：评论与转发同口径 */
+const MAX_CHAT_TEXT = 4_000
+const MAX_CHAT_NAME = 64
+const MAX_CHAT_TIME = 64
+
+/** 加入对话载荷的核心字段：评论与转发共用校验，id 字段名与可选回复者由调用方处理 */
+interface WeiboChatPayloadCore {
+    id: string
+    authorName: string
+    text: string
+    createdAt: string
+}
+
+/** 收窄加入对话载荷的公共字段：正文按不可信文本处理，不做 HTML 解析，超长截断 */
+function readWeiboChatPayloadCore(value: unknown, idKey: 'commentId' | 'repostId'): WeiboChatPayloadCore | null {
+    if (typeof value !== 'object' || value === null) {
+        return null
+    }
+    const payload = value as Record<string, unknown>
+    const id = payload[idKey]
+    if (typeof id !== 'string' || !WEIBO_ID_PATTERN.test(id)) {
+        return null
+    }
+    const { authorName, text, createdAt } = payload
+    if (typeof authorName !== 'string' || authorName.length > MAX_CHAT_NAME) {
+        return null
+    }
+    if (typeof text !== 'string' || typeof createdAt !== 'string' || createdAt.length > MAX_CHAT_TIME) {
+        return null
+    }
+    return { id, authorName, text: text.slice(0, MAX_CHAT_TEXT), createdAt }
+}
 
 /**
  * 收窄评论加入对话的载荷：结构性非法返回 null（由路由抛错），正文超长按上限截断。
- * 关键约束：正文按不可信文本处理，不做 HTML 解析；评论 id 必须是数字串，昵称超长直接判非法；
- * 时间只作展示，不参与任何请求构造。
+ * 关键约束：评论 id 必须是数字串，昵称超长直接判非法；时间只作展示，不参与任何请求构造。
  */
 export function readWeiboCommentChatPayload(value: unknown): WeiboCommentChatPayload | null {
     if (typeof value !== 'object' || value === null) {
         return null
     }
-    const { commentId, authorName, text, createdAt, replyToName } = value as Record<string, unknown>
-    if (typeof commentId !== 'string' || !WEIBO_ID_PATTERN.test(commentId)) {
+    const payload = value as Record<string, unknown>
+    const { replyToName } = payload
+    if (typeof replyToName !== 'string' || replyToName.length > MAX_CHAT_NAME) {
         return null
     }
-    if (typeof authorName !== 'string' || authorName.length > MAX_COMMENT_CHAT_NAME) {
+    const core = readWeiboChatPayloadCore(value, 'commentId')
+    if (core === null) {
         return null
     }
-    if (typeof text !== 'string' || typeof createdAt !== 'string' || createdAt.length > MAX_COMMENT_CHAT_TIME) {
-        return null
-    }
-    if (typeof replyToName !== 'string' || replyToName.length > MAX_COMMENT_CHAT_NAME) {
-        return null
-    }
-    return {
-        commentId,
-        authorName,
-        text: text.slice(0, MAX_COMMENT_CHAT_TEXT),
-        createdAt,
-        replyToName,
-    }
+    const { id, ...rest } = core
+    return { commentId: id, ...rest, replyToName }
 }
 
 /** 收窄转发列表入参：id 为数字微博 id，page 与 count 可缺省 */
@@ -1491,7 +1507,7 @@ export function isWeiboRepostsRequest(value: unknown): value is WeiboRepostsRequ
     if (typeof id !== 'string' || !WEIBO_ID_PATTERN.test(id)) {
         return false
     }
-    return isOptionalNumber(page) && isOptionalNumber(count)
+    return isOptionalNumber(page, WEIBO_TIMELINE_MAX_PAGES) && isOptionalNumber(count, WEIBO_TIMELINE_MAX_COUNT)
 }
 
 /** 收窄转发方式：三种取值以外的都算非法 */
@@ -1515,35 +1531,17 @@ export function isWeiboRepostCreateRequest(value: unknown): value is WeiboRepost
     return comment.trim().length <= maxLength
 }
 
-/** 转发加入对话的字数与昵称上限：正文按单次引用上限对齐，昵称与卡片同口径 */
-const MAX_REPOST_CHAT_TEXT = 4_000
-const MAX_REPOST_CHAT_NAME = 64
-const MAX_REPOST_CHAT_TIME = 64
-
 /**
  * 收窄转发加入对话的载荷：结构性非法返回 null（由路由抛错），正文超长按上限截断。
- * 关键约束：正文按不可信文本处理，不做 HTML 解析；转发 id 必须是数字串，昵称超长直接判非法。
+ * 关键约束：转发 id 必须是数字串，昵称超长直接判非法。
  */
 export function readWeiboRepostChatPayload(value: unknown): WeiboRepostChatPayload | null {
-    if (typeof value !== 'object' || value === null) {
+    const core = readWeiboChatPayloadCore(value, 'repostId')
+    if (core === null) {
         return null
     }
-    const { repostId, authorName, text, createdAt } = value as Record<string, unknown>
-    if (typeof repostId !== 'string' || !WEIBO_ID_PATTERN.test(repostId)) {
-        return null
-    }
-    if (typeof authorName !== 'string' || authorName.length > MAX_REPOST_CHAT_NAME) {
-        return null
-    }
-    if (typeof text !== 'string' || typeof createdAt !== 'string' || createdAt.length > MAX_REPOST_CHAT_TIME) {
-        return null
-    }
-    return {
-        repostId,
-        authorName,
-        text: text.slice(0, MAX_REPOST_CHAT_TEXT),
-        createdAt,
-    }
+    const { id, ...rest } = core
+    return { repostId: id, ...rest }
 }
 
 /** 收窄删除微博入参：id 必须是纯数字微博 id */

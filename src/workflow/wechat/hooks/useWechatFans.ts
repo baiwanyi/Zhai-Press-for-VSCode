@@ -29,7 +29,7 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 一次展示的快照条数：与平台资料批量上限一致 */
 const PAGE_SIZE = 100

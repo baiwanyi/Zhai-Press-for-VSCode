@@ -426,24 +426,3 @@ export class PromptTagService {
         return null
     }
 }
-
-/**
- * 旧生图词库目录迁移：把 {词库目录}/tags 整体改名为 imagegen。
- * 复用约定：目录名由 promptRoot 登记，迁移只动目录本身，md 内容与文件名一概不改。
- * 关键约束：目标目录已存在时不动手（用户可能两套并存），源目录不存在时直接返回；
- * 迁移失败只记日志，词库退化为空库，用户仍可在新目录重建，不阻断激活。
- */
-export async function migrateLegacyTagDir(): Promise<void> {
-    const legacy = promptDirUri('tags')
-    const next = promptDirUri('imagegen')
-    if (!(await isPathExisting(legacy)) || (await isPathExisting(next))) {
-        return
-    }
-    try {
-        await vscode.workspace.fs.rename(legacy, next, { overwrite: false })
-        logger.info(`提示词词库目录已迁移：${legacy.fsPath} → ${next.fsPath}`)
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        logger.warn(`提示词词库目录迁移失败，可在新目录重建：${message}`)
-    }
-}

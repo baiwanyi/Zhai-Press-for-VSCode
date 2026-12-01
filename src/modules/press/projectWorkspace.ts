@@ -19,7 +19,6 @@ import {
     PROJECT_README_NAME,
     PROJECT_WORLD_DOC_NAME,
 } from './projectFactory'
-import { migrateLegacyChapterDirectory } from './projectService'
 
 /** 工作台文档与文件名的对应关系：与 projectFactory 的骨架命名保持一致 */
 const WORKSPACE_FILE_NAMES: Readonly<Record<keyof PressWorkspaceFiles, string>> = {
@@ -51,7 +50,6 @@ export async function readProjectWorkspace(dirPath: string): Promise<PressWorksp
     if (segments.length !== PROJECT_DIR_DEPTH || segments[0] !== PRESS_MODULE_DIR) {
         throw new Error(`作品目录非法：${dirPath}`)
     }
-    await migrateLegacyChapterDirectory(dirPath)
     const name = segments[1] ?? ''
     const root = resolveStorageRoot()
     const toUri = (fileName: string): vscode.Uri => buildStorageUri(root, [PRESS_MODULE_DIR, name, fileName])

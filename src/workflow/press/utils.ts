@@ -972,14 +972,14 @@ export function summarizeWorkspace(volumes: readonly OutlineVolume[]): {
 /** 章节展示名：序号与标题拆开渲染，标题留空时回退为序号 */
 /**
  * 章标题展示：数据与文档只存纯名称，章号由位置决定，展示时补「第N章」。
- * 关键约束：名称里可能残留「第N章」前缀（存量数据），先剥掉再拼，避免「第1章 第3章 开局」。
+ * 关键约束：AI 草案与手写标题可能自带序号，先剥掉再拼，避免「第1章 第3章 开局」。
  */
 export function chapterTitleLabel(chapter: OutlineChapter): string {
     const name = stripChapterOrderPrefix(chapter.title)
     return name.length > 0 ? `第${chapter.order}章 ${name}` : `第${chapter.order}章`
 }
 
-/** 去掉标题里的「第N章」前缀：AI 草案、手写标题与存量数据都可能自带序号 */
+/** 去掉标题里的「第N章」前缀：AI 草案与手写标题都可能自带序号 */
 export function stripChapterOrderPrefix(title: string): string {
     return title.replace(/^第\s*[0-9]+\s*章\s*/u, '').trim()
 }

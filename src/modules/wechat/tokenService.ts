@@ -8,9 +8,6 @@
  */
 import type { WechatAuthOutcome } from './client'
 
-/** 别名的「有效期」：无实际过期，保留字段以维持既有返回形状 */
-const ALIAS_TTL_SECONDS = 7200
-
 /** 鉴权失败事件：中转模式下仅账号被停用等场景会用到 */
 export interface WechatAuthFailure {
     accountId: string
@@ -55,18 +52,7 @@ export class WechatTokenService {
         }
         return Promise.resolve({
             ok: true,
-            token: { appId: alias, expiresIn: ALIAS_TTL_SECONDS },
+            token: { appId: alias },
         })
-    }
-
-    /** 中转模式无本地缓存，保留空实现供既有调用点使用 */
-    public invalidate(accountId: string): void {
-        // 无需清理：凭据由云端持有，入参仅为保持既有调用签名
-        void accountId
-    }
-
-    /** 中转模式无本地缓存，保留空实现供既有调用点使用 */
-    public clear(): void {
-        // 无需清理：凭据由云端持有
     }
 }

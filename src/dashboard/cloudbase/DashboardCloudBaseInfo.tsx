@@ -17,7 +17,7 @@ import { Progress } from '@components/ui/progress'
 import { Skeleton } from '@components/ui/skeleton'
 import type { CloudbaseInfoPayload, CloudbaseStatusPayload } from '@shared/types/cloudbase'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import type { JSX } from 'react'
 
 /** 手动刷新冷却 */

@@ -17,7 +17,7 @@ const STORAGE_ROOT = 'd:/vault'
 const DIR_PATH = 'press/剑来'
 const PROJECT_DIR = path.join(STORAGE_ROOT, 'press', '剑来')
 const CHAPTERS_DIR = path.join(PROJECT_DIR, 'Chapters')
-const MEDIA_ID = '20261023214848e3g8VP'
+const MEDIA_ID = '20261023214848E3G8VP'
 const MEDIA_PATH = `images/202610/${MEDIA_ID}.png`
 
 let db: Database.Database

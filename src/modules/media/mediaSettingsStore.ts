@@ -132,13 +132,3 @@ export async function removeMediaParameters(root: vscode.Uri, mediaPath: string)
     delete next[id]
     await writeParametersFile(root, monthDir, next)
 }
-
-/** 合并写入整月参数：迁移旧数据时按月份批量落盘，已有键保持被新值覆盖的语义 */
-export async function mergeMonthParameters(
-    root: vscode.Uri,
-    monthDir: string,
-    entries: Record<string, MediaParameters>,
-): Promise<void> {
-    const all = await readMonthParameters(root, monthDir)
-    await writeParametersFile(root, monthDir, { ...all, ...entries })
-}

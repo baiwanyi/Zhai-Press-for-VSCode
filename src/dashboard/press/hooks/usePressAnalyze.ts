@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import type { PressAnalyzeResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 过程提示的固定 toast id：同一轮抽取始终更新同一条提示 */
 const ANALYZE_TOAST_ID = 'press-analyze'

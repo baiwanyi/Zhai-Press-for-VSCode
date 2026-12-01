@@ -16,7 +16,7 @@ import type {
 import { WECHAT_STATS_VIEW_META } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 预设区间档位：与宿主校验保持一致 */
 export type WechatStatsDays = 7 | 15 | 30

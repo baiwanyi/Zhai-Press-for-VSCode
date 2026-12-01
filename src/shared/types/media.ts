@@ -15,7 +15,7 @@ export type MediaScope = 'press' | 'note' | 'wechat' | 'general'
 
 /**
  * 入库方式：出图产出，或用户主动上传（含手工放入后由扫描补录）。
- * 历史值 import / migrate 在索引升级时统一折算为 upload，筛选只有这两档。
+ * 取值固定为 generate | upload 两档，筛选只按这两类。
  */
 export type MediaOrigin = 'generate' | 'upload'
 
@@ -39,7 +39,7 @@ export type MediaRefScope = 'storage' | 'absolute'
 export interface MediaItem {
     /** 媒体 id：文件名主干 */
     id: string
-    /** 相对存储根的路径：images/202610/20261029153045aB3xK9.png */
+    /** 相对存储根的路径：images/202610/20261029153045AB3XK9.png */
     path: string
     /** webview 可访问的完整 URL，仅本次会话有效 */
     url: string

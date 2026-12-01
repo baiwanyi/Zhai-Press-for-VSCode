@@ -29,10 +29,23 @@ export function isOpenableUrl(value: string): boolean {
     return parseOpenableUrl(value) !== null
 }
 
+/** 是否为 http(s) 地址：只判协议、不改写地址，供需要保留用户原串的字段复用 */
+export function isHttpUrl(value: string): boolean {
+    try {
+        const protocol = new URL(value).protocol
+        return protocol === 'http:' || protocol === 'https:'
+    } catch {
+        return false
+    }
+}
+
 /** 规范化写入侧链接：站内相对路径原样返回，未写协议的补 https，非法协议返回 null */
 export function normalizeHref(input: string): string | null {
     const value = input.trim()
     if (value.length === 0) {
+        return null
+    }
+    if (value.startsWith('//')) {
         return null
     }
     if (RELATIVE_HREF_PATTERN.test(value)) {

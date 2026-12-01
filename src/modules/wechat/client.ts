@@ -70,10 +70,9 @@ export async function invokeWechatAction(
     }
 }
 
-/** 账号标识：`appId` 即云端账号别名；`expiresIn` 仅保留既有返回形状，无实际过期 */
+/** 账号标识：`appId` 即云端账号别名 */
 export interface WechatTokenGrant {
     appId: string
-    expiresIn: number
 }
 
 /** 鉴权结果：失败时携带已归一的错误码与消息，由服务层落库为账号状态 */

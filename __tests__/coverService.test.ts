@@ -16,9 +16,9 @@ import { PressCoverStore } from '../src/modules/media/pressCoverStore'
 
 const STORAGE_ROOT = 'd:/vault'
 const DIR_PATH = 'press/剑来'
-const PHOTO_OLD = '20260101010101AbCd12'
-const PHOTO_NEW = '20270101010101EfGh34'
-const PORTRAIT = '20260101010102IjKl56'
+const PHOTO_OLD = '20260101010101ABCD12'
+const PHOTO_NEW = '20270101010101EFGH34'
+const PORTRAIT = '20260101010102IJKL56'
 /** 与 coverService 的候选上限保持一致：超过该数量应被截断 */
 const CANDIDATE_LIMIT = 60
 

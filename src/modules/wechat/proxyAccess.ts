@@ -7,7 +7,7 @@
  */
 import { ProxyClientError } from '@modules/deviceAuth/proxySession'
 import type { ProxySession } from '@modules/deviceAuth/proxySession'
-import type { WechatDevicesResult, WechatProxyPairRequest, WechatProxyStatus } from '@shared/types/wechat'
+import type { WechatDevicesResult, WechatProxyPairRequest, WechatProxyStatus } from '@shared/types/wechatDevice'
 
 /** 平台接入能力：装配层注入，路由只按协议调用，不感知会话与签名细节 */
 export interface WechatProxyAccess {

@@ -20,7 +20,8 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { onState, request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 文章元信息表单：正文由编辑器维护，这里只提交发布相关字段 */
 export interface WechatArticleMetaInput {

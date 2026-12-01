@@ -5,7 +5,7 @@
  * 剥离点只归一留白、段内缩进保留；输入区已锁定或卸载时剩余正文回落到受控值，不丢内容。
  */
 import { useCallback } from 'react'
-import { readZhaiTargets, splitZhaiSegments } from '@shared/utils/zhaiPath'
+import { readZhaiTargets, splitZhaiSegments } from '@shared/utils/zhaiToken'
 import type { AiPastedRefTarget } from './useAiChatMention'
 import type { ClipboardEvent } from 'react'
 

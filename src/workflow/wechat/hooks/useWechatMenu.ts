@@ -22,7 +22,8 @@ import {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { useDebouncedCallback } from '@webview/hooks/useDebouncedCallback'
 import { canAddSubMenu } from '../menu/utils/menuTree'
 

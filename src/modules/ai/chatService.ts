@@ -58,7 +58,6 @@ import {
     listConversations,
     listMessages,
     listRecentConversations,
-    mergeLegacyScopes,
     sumTokensSince,
     touchConversation,
     updateConversationContextUsage,
@@ -455,20 +454,6 @@ export class AiChatService implements vscode.Disposable {
             logger.info(`AI 会话已归入通用对话：${normalized}（${String(adopted)} 条）`)
         }
         return adopted
-    }
-
-    /**
-     * 归并旧粒度的会话作用域，返回改动条数。
-     * 背景：作用域从「作品按章 / 公众号按批次」收敛为「作品按作品 / 公众号按账号」，旧键在精确匹配下
-     * 永不命中；归并到父目录后同一作用域可能有多条会话，历史列表可见可切换，零丢失。
-     * 由装配层在升级后调用一次（globalState 记版本），失败不阻断激活、下次重试。
-     */
-    public mergeLegacyScopes(): number {
-        const merged = mergeLegacyScopes(this.db)
-        if (merged > 0) {
-            logger.info(`AI 会话旧作用域已归并：${String(merged)} 条`)
-        }
-        return merged
     }
 
     /** 待发送上下文的当前清单：对话按活跃会话取，生图取全局那一份 */

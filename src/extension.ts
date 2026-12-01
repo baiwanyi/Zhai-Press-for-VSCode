@@ -17,7 +17,7 @@ import { addQuoteToChat } from './modules/ai/commands'
 import { WorkflowRouter } from './modules/ai/workflowRouter'
 import { registerEnableCloudbaseCommand } from './modules/cloudbase/enableCommand'
 import { registerCommands } from './modules/common/commands'
-import { resolveCacheRoot, resolvePromptRoot, resolveStorageRoot } from './modules/common/config'
+import { resolveCacheRoot, resolveStorageRoot } from './modules/common/config'
 import { DashboardViewProvider } from './modules/common/dashboardProvider'
 import { openIndexDatabase } from './modules/common/db/connection'
 import { ensureSchema } from './modules/common/db/schema'
@@ -37,7 +37,7 @@ import { PressCoverService } from './modules/imagegen/coverService'
 import { ImageGenerateService } from './modules/imagegen/imageGenerateService'
 import { ImageSettingsService } from './modules/imagegen/imageSettingsService'
 import { PortraitService } from './modules/imagegen/portraitService'
-import { migrateLegacyTagDir, PromptRuleService, PromptTagService } from './modules/imagegen/prompt'
+import { PromptRuleService, PromptTagService } from './modules/imagegen/prompt'
 import { ReferenceImageService } from './modules/imagegen/referenceImageService'
 import { zhaiImagePathPlugin, type MarkdownItLike } from './modules/markdown/zhaiImagePreview'
 import { closeMediaDatabases, openMediaDatabase } from './modules/media/db/connection'
@@ -74,7 +74,6 @@ import { TodoService } from './modules/todo/todoService'
 import { TodoWatcher } from './modules/todo/todoWatcher'
 import { UploadRoutes } from './modules/upload/uploadRoutes'
 import { UploadService } from './modules/upload/uploadService'
-import { cleanupLegacyWechatSecrets } from './modules/wechat/upgrade'
 import {
     createWeiboAvatarGateway,
     createWeiboCache,
@@ -320,13 +319,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     const imageSettingsService = new ImageSettingsService()
     // 出图规则服务实例在上方提前创建，此处直接复用，避免两个实例各读一份目录
     // 提示词词库：生图落 {提示词目录}/imagegen，AI 对话的写作提示词落 {提示词目录}/press，
-    // 两套词库各自按分类存 md，由用户自行维护；旧的 tags 目录先整体改名，避免已有词条看不到。
-    // 扩展安装目录下的样例词库不参与迁移：那是仓库内的调试资源，改名会变成对源码树的意外改动
-    const promptRootPath = resolvePromptRoot().fsPath.replace(/\\/gu, '/').toLowerCase()
-    const extensionPath = context.extensionUri.fsPath.replace(/\\/gu, '/').toLowerCase()
-    if (!promptRootPath.startsWith(`${extensionPath}/`)) {
-        await migrateLegacyTagDir()
-    }
+    // 两套词库各自按分类存 md，由用户自行维护
     const promptTagService = new PromptTagService('imagegen')
     const chatPromptTagService = new PromptTagService('press')
     // 统一出图入口：新图落 Images 目录，出图前叠加规则、作品级补充与负向约束，与旧入口共用同一通道与每日额度
@@ -390,19 +383,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     // 用箭头包装而不是直接传方法引用，避免 ChatService 内部 this 丢失
     dashboardProvider.attachAiScopeJanitor({ adoptScope: (scope) => ai.chat.adoptScope(scope) })
 
-    // 公众号：独立 wechat.db 承载账号与推送批次；中转模式下密钥只留云端，
-    // 激活早期先清一次历史 AppSecret，再装配账号层，避免列表短暂读到旧密钥。
-    // 清理失败只记日志并写标记（见 upgrade.ts），不阻断激活。
-    const packageJson: unknown = context.extension.packageJSON
-    const extensionVersion =
-        typeof packageJson === 'object' && packageJson !== null && typeof Reflect.get(packageJson, 'version') === 'string'
-            ? String(Reflect.get(packageJson, 'version'))
-            : ''
-    await cleanupLegacyWechatSecrets({
-        secrets: context.secrets,
-        state: context.globalState,
-        version: extensionVersion,
-    })
+    // 公众号：独立 wechat.db 承载账号与推送批次；中转模式下密钥只留云端
     // 鉴权失效经 EventEmitter 广播给两个面板；账号协议同样由仪表盘面板承接；
     // 账号删除后其会话归入通用对话，回调同样在 AI 层装配后才能提供
     const wechatLayer = assembleWechatLayer({

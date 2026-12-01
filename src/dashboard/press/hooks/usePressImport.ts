@@ -16,7 +16,8 @@ import type {
     PressImportStartResult,
 } from '@shared/types/press'
 import { HostRequestError, onState, request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 进度提示的固定 toast id：同一任务的进度与终态始终更新同一条提示 */
 const IMPORT_TOAST_ID = 'press-import'

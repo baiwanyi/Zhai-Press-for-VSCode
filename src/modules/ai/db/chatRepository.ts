@@ -8,7 +8,6 @@
  * 上下文占用写库时不得顺带刷新 updated_at，否则每次生成都会把会话顶到历史列表最前；
  * steps 是 JSON 文本列，读写都按不可信输入处理 —— 解析失败一律当空数组，不能让脏数据挡住整条消息。
  */
-import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import type Database from 'better-sqlite3'
 
 /** conversations 表一行 */
@@ -175,47 +174,6 @@ export function adoptConversationScope(db: Database.Database, scope: string): nu
         )
         .run({ scope, prefix: `${escapeLike(scope)}/%` })
     return result.changes
-}
-
-/** 旧作用域的目标：press/{作品}/... → press/{作品}；wechat/{appid}/... → wechat/{appid}；其余返回 null */
-function readLegacyScopeTarget(scope: string): string | null {
-    if (scope.startsWith(`${PRESS_MODULE_DIR}/`)) {
-        const segments = scope.split('/')
-        return segments.length > 2 ? `${segments[0]}/${segments[1]}` : null
-    }
-    // 公众号作用域已收敛为模块键，旧的 wechat/{appid}/... 不再迁移，避免把历史会话拆到不可达的账号目录
-    return null
-}
-
-/**
- * 归并旧粒度的会话作用域，返回改动条数。
- * 背景：作用域口径从「作品按章 / 公众号按批次」收敛为「作品按作品 / 公众号按账号」，
- * 旧作用域键在精确匹配的查询下永不命中，会话成为不可达的存量；
- * 关键约束：只改 project_dir —— 不动 updated_at（迁移不改变活跃时间）与 sdk_session_id（不影响通道续接）；
- * 同一目标作用域已有会话时并列保留、不合并消息，历史列表可切换，零丢失；非账号形态的旧路径跳过不猜。
- */
-export function mergeLegacyScopes(db: Database.Database): number {
-    const rows = db
-        .prepare(
-            `SELECT id, project_dir FROM conversations
-              WHERE project_dir LIKE 'press/%/%' ESCAPE '\\'
-                 OR project_dir LIKE 'wechat/%/%' ESCAPE '\\'`,
-        )
-        .all() as { id: string; project_dir: string }[]
-    const update = db.prepare('UPDATE conversations SET project_dir = ? WHERE id = ?')
-    let merged = 0
-    const apply = db.transaction((entries: { id: string; project_dir: string }[]) => {
-        for (const entry of entries) {
-            const target = readLegacyScopeTarget(entry.project_dir)
-            if (target === null || target === entry.project_dir) {
-                continue
-            }
-            update.run(target, entry.id)
-            merged += 1
-        }
-    })
-    apply(rows)
-    return merged
 }
 
 /**

@@ -20,7 +20,7 @@ import {
 import { Spinner } from '@components/ui/spinner'
 import type { AiUsageItem, AiUsagePromptResult } from '@shared/types/aiUsage'
 import { copyToClipboard } from '@shared/utils/clipboard'
-import { toErrorDetail } from '@shared/utils/error'
+import { toErrorDetail } from '@shared/utils/errorText'
 import { formatCredits, formatDateTime, formatDuration, formatTokens } from '@shared/utils/format'
 import { Alert } from '@webview/components/Alert'
 import { Button } from '@webview/components/Button'

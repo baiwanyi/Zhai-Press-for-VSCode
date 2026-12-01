@@ -9,7 +9,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { ProofreadAiDetectResult, ProofreadAiDetectState, ProofreadDetectCache } from '@shared/types/proofread'
 import { request } from '@shared/utils/bridge'
-import { toastError, toErrorText } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 检测阶段：idle 待检测、running 进行中、done 有结果、error 失败 */
 export type ProofreadDetectStage = 'idle' | 'running' | 'done' | 'error'

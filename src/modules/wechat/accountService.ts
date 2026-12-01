@@ -49,7 +49,6 @@ import {
 import { deleteAccountFanData } from './db/fanRepository'
 import { deleteWechatMenuJson } from './db/menuRepository'
 import { removeWechatNewsDirectory } from './newsDocument'
-import type { WechatSecretStore } from './credentials'
 import type { WechatAccountSyncTransport } from './proxyAccountSync'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
@@ -70,7 +69,6 @@ const MISSING_TRANSPORT_HINT = '账号同步能力尚未就绪：请先配置中
 /** 服务依赖：库、密钥清理、Token 缓存、平台同步与当前账号的持久化位置 */
 export interface WechatAccountServiceDeps {
     db: Database.Database
-    secrets: WechatSecretStore
     tokens: WechatTokenService
     state: vscode.Memento
     /** 平台同步：未注入时同步直接标记失败并保留重试入口 */
@@ -209,13 +207,9 @@ export class WechatAccountService {
         if (duplicated !== null && duplicated.id !== existing.id) {
             throw new Error(`该账号别名已被其它账号使用：${appId}`)
         }
-        // 本地不再保存密钥：这里只清理历史残留键，删除不存在的键是幂等的
-        await this.deps.secrets.remove(existing.id)
-
         if (appId !== existing.app_id) {
             updateWechatAccountAppId(this.deps.db, existing.id, appId)
         }
-        this.deps.tokens.invalidate(existing.id)
         await this.authenticate(existing.id)
         await this.syncAfterSave(existing.id)
 
@@ -227,7 +221,7 @@ export class WechatAccountService {
     }
 
     /**
-     * 删除账号：同步清理历史密钥残留、Token 缓存与该账号的图文目录；当前账号被删时一并清空选择。
+     * 删除账号：清理 Token 缓存与该账号的图文目录；当前账号被删时一并清空选择。
      * 关键约束：图文稿目录是本模块生成的，账号没了就没有再保留的理由；删不掉只记日志，不阻断账号删除。
      */
     public async remove(id: string): Promise<RemoveWechatAccountResult> {
@@ -243,8 +237,6 @@ export class WechatAccountService {
         // 未配置 AppID 的账号以空串落库，此时不能拿它拼作用域——那会把整个公众号模块的会话一起归入。
         const adoptedConversations =
             existing.app_id.length === 0 ? 0 : (this.deps.onAccountRemoved?.(existing.app_id) ?? 0)
-        await this.deps.secrets.remove(id)
-        this.deps.tokens.invalidate(id)
         if (this.selectedId() === id) {
             await this.select(null)
         }
@@ -322,7 +314,6 @@ export class WechatAccountService {
             return { status: 'unauthenticated', hint: MISSING_SECRET_HINT }
         }
 
-        this.deps.tokens.invalidate(id)
         const outcome = await this.deps.tokens.getToken({ accountId: id, appId: row.app_id })
         if (outcome.ok) {
             updateWechatAccountAuth(this.deps.db, {

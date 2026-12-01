@@ -15,9 +15,8 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { countWords, parseTitle } from '@modules/common/db/fileMeta'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, isPathExisting } from '@modules/common/storagePath'
-import { LEGACY_PRESS_IMPORT_DIR, PRESS_IMPORT_DIR } from '@shared/types/press'
+import { PRESS_IMPORT_DIR } from '@shared/types/press'
 import { CHAPTER_DIR_NAMES } from './projectFactory'
-import { migrateLegacyChapterDirectory } from './projectService'
 
 /** 章节摘录长度：首、中、尾各取该字数；太短只能猜梗概，太长则素材与后续提示词一起膨胀 */
 const DIGEST_LENGTH = 400
@@ -64,7 +63,6 @@ const SURNAMES = new Set(
  * 姓氏后紧跟的动作词：只有「候选名 + 人物动作」才算人名证据。
  * 关键约束：这里只收「需要人做主语」的动词（说、笑、点头、皱眉……），
  * 不收「爆、涌、散、亮」这类无主语也能成立的词——后者会把「能量」「金光」误判成人名。
- * 早期版本还接受「候选名 + 标点」，那条规则会产出「时候」「东西」「闻言」「解释」这类高频假角色，已移除。
  */
 const ACTION_SUFFIX =
     '道说问答笑怒喝叹想吼叫骂哼哭嚷看点皱冷沉抬转开抱拱摆停站坐走跑冲扑低伸收抓握愣怔僵盯望瞧听念叨咳嗯唉嘶哂讥嘲瞪瞥瞄咽喝呸噢哦嘿嗨喂嗯嚎嚷'
@@ -667,42 +665,13 @@ async function writeMaterial(target: vscode.Uri, content: string): Promise<void>
 }
 
 /**
- * 迁移旧版素材目录：把作品下的 `_import` 整体重命名为 Materials。
- * 关键约束：只在新目录不存在、旧目录存在时动盘——新目录已存在说明此前迁移过或已重跑过素材，
- * 此时不碰旧目录，避免覆盖已有素材；重命名失败只记日志、不抛错，
- * 读取端会回退旧目录，抽取与归纳仍可继续进行。
- * @param dirPath 作品目录，形如 press/{作品名}
- */
-export async function migrateLegacyMaterialDirectory(dirPath: string): Promise<void> {
-    const root = resolveStorageRoot()
-    const segments = dirPath.split('/').filter((segment) => segment.length > 0)
-    const target = buildStorageUri(root, [...segments, PRESS_IMPORT_DIR])
-    if (await isPathExisting(target)) {
-        return
-    }
-    const legacy = buildStorageUri(root, [...segments, LEGACY_PRESS_IMPORT_DIR])
-    if (!(await isPathExisting(legacy))) {
-        return
-    }
-    try {
-        await vscode.workspace.fs.rename(legacy, target, { overwrite: false })
-        logger.info(`素材目录已迁移：${dirPath}（${LEGACY_PRESS_IMPORT_DIR} → ${PRESS_IMPORT_DIR}）`)
-    } catch (cause) {
-        const detail = cause instanceof Error ? cause.message : String(cause)
-        logger.warn(`素材目录迁移失败，继续读取旧目录：${dirPath}，原因：${detail}`)
-    }
-}
-
-/**
  * 抽取作品的导入素材：章节清单、三段摘录、人名候选与出场原文、金手指候选章、世界构建候选章。
  * 关键约束：素材全部写在 `Materials/` 下并覆盖写入（重跑得到最新结果），
  * 该目录已被索引排除，不会污染作品字数；旧目录在抽取前先迁移，历史素材不重跑。
  * @param dirPath 作品目录，形如 press/{作品名}
  */
 export async function analyzeProject(dirPath: string): Promise<AnalysisResult> {
-    await migrateLegacyMaterialDirectory(dirPath)
     // 扫描前先迁移章节目录：素材里的相对路径必须是新目录，否则写完素材旧目录仍在
-    await migrateLegacyChapterDirectory(dirPath)
     const root = resolveStorageRoot()
     const segments = dirPath.split('/').filter((segment) => segment.length > 0)
     const chapters = await collectChapters(root, segments)

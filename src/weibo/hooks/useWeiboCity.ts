@@ -10,7 +10,8 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { WeiboCityState, WeiboSaveCityRequest } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 interface CityState {
     /** 四位行政区划代码：读取完成前为空串 */

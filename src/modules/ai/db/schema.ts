@@ -76,16 +76,6 @@ const DDL_STATEMENTS = [
     )`,
 ] as const
 
-/** 读取已写入的 schema 版本：旧库没有该行时按 0 处理，用于判断是否需要执行数据修订 */
-function readSchemaVersion(db: Database.Database): number {
-    const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string } | undefined
-    if (row === undefined) {
-        return 0
-    }
-    const version = Number(row.value)
-    return Number.isFinite(version) ? version : 0
-}
-
 /** 判断列是否存在：补列与删列都要先查 PRAGMA，SQLite 没有 IF [NOT] EXISTS */
 function hasColumn(db: Database.Database, table: string, name: string): boolean {
     const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
@@ -116,8 +106,7 @@ export function ensureAiSchema(db: Database.Database): boolean {
         // v2：会话记录所属通道与通道侧会话号，供 CodeBuddy 通道续接
         ensureColumn(db, 'conversations', 'provider', "provider TEXT NOT NULL DEFAULT 'codebuddy'")
         ensureColumn(db, 'conversations', 'sdk_session_id', 'sdk_session_id TEXT')
-        // v3：会话所属作用域（作品目录），历史会话保持 NULL 即通用对话，不做回填；
-        // 依赖该列的索引必须放在补列之后，否则旧库建索引会因缺列失败
+        // v3：会话所属作用域（作品目录）；依赖该列的索引必须放在补列之后
         ensureColumn(db, 'conversations', 'project_dir', 'project_dir TEXT')
         db.exec('CREATE INDEX IF NOT EXISTS idx_conv_project ON conversations(project_dir, updated_at DESC)')
         // v4：用量表补模块、请求标识与成本口径；历史行按 'chat' 归一，不回填其余字段
@@ -131,10 +120,6 @@ export function ensureAiSchema(db: Database.Database): boolean {
         ensureColumn(db, 'ai_usage_logs', 'status', "status TEXT NOT NULL DEFAULT 'completed'")
         // 依赖新列的索引必须放在补列之后，否则旧库建索引会因缺列失败
         db.exec('CREATE INDEX IF NOT EXISTS idx_usage_module_date ON ai_usage_logs(module, created_at DESC)')
-        // v5：积分改由 CodeBuddy 会话记录回填，清空按倍率估算的历史值
-        if (readSchemaVersion(db) < 5) {
-            db.exec('UPDATE ai_usage_logs SET credits = NULL')
-        }
         // v6：消息表补本轮用量与耗时，供消息底部工具栏展示；历史消息保持 0 即「未知」，不做回填
         ensureColumn(db, 'messages', 'total_tokens', 'total_tokens INTEGER NOT NULL DEFAULT 0')
         ensureColumn(db, 'messages', 'duration_ms', 'duration_ms INTEGER NOT NULL DEFAULT 0')
@@ -156,15 +141,6 @@ export function ensureAiSchema(db: Database.Database): boolean {
         dropColumn(db, 'conversations', 'file_path')
         dropColumn(db, 'ai_usage_logs', 'project')
         dropColumn(db, 'ai_usage_logs', 'estimated_cost')
-        // v12：取消对话 / 写作模式切换，历史会话统一归为写作模式，
-        // 否则旧 chat 会话会在界面上既无切换入口、又被按只读处理，用户无法解释
-        if (readSchemaVersion(db) < 12) {
-            db.exec("UPDATE conversations SET mode = 'write' WHERE mode <> 'write'")
-        }
-        // v13：模式标签由 write 改名为 craft，仅名称变化，权限语义不变
-        if (readSchemaVersion(db) < 13) {
-            db.exec("UPDATE conversations SET mode = 'craft' WHERE mode = 'write'")
-        }
         // v14：消息表补执行步骤（工具调用与子任务的时间线）
         // 历史消息保持空数组即「无过程可回放」，不回填也不推断 —— 过程只在生成当时可得
         ensureColumn(db, 'messages', 'steps', "steps TEXT NOT NULL DEFAULT '[]'")

@@ -11,7 +11,8 @@ import { toast } from 'sonner'
 import type { WeiboBlockListState, WeiboBlockRules } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toErrorText, toastError } from '@shared/utils/error'
+import { toastError } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { addWeiboBlockedUser } from '@shared/utils/weiboBlock'
 
 interface BlockListState extends WeiboBlockListState {

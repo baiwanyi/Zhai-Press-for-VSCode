@@ -15,9 +15,6 @@ import type {
     AiStep,
 } from '@shared/types/aiChat'
 
-/** 通道标识：与 webview 共用的类型来源为 shared/types/aiChat */
-export type { AiProviderId } from '@shared/types/aiChat'
-
 /** 对话消息：通道之间通用的最小字段集 */
 export interface AiChatMessage {
     role: 'system' | 'user' | 'assistant'

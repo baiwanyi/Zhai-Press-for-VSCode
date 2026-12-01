@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { getZhaiConfig } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import type { SecretsService } from '@modules/common/secrets'
-import type { AiStep, AiStepStatus } from '@shared/types/aiChat'
+import type { AiStep, AiStepStatus, AiProviderId } from '@shared/types/aiChat'
 import { sdkCodebuddyClient } from './codebuddyClient'
 import { classifyResultFailure, CodebuddyError, toReadableCodebuddyError } from './codebuddyError'
 import {
@@ -36,7 +36,6 @@ import { buildCodebuddyEnv } from './codebuddySite'
 import type {
     AiChatMessage,
     AiProvider,
-    AiProviderId,
     AiProviderStatus,
     AiStreamChunk,
     AiStreamRequest,

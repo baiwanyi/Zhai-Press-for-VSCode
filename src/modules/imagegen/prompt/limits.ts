@@ -1,12 +1,11 @@
 /**
  * 提示词限额契约：词条、上下文与规则三类文本的长度、条数上限集中在此，正文上限由 ai/finalPrompt 提供。
  * 复用约定：出图服务与规则服务共用同一份数值，前端只做可发送判定，真正的截断与丢弃一律以本文件为准；
- * 正文上限随拼装逻辑归到 @modules/ai/finalPrompt，此处重导出，调用方仍可从 ./prompt 取值。
+ * 正文上限随拼装逻辑定义在 @modules/ai/finalPrompt。
  * 关键约束：上限只收紧不放宽，放宽会让拼装结果挤占画面描述；规则条数与总长同时生效，先到者截断；
  * 规则名上限同时兼作规则标识（芯片值）上限，两处不得各写一份。
  */
 
-export { MAX_PROMPT_LENGTH } from '@modules/ai/finalPrompt'
 
 /** 词条条数上限：与前端可选芯片数量同量级，超出视为异常请求 */
 export const MAX_PROMPT_TAGS = 20

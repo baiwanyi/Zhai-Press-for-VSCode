@@ -31,7 +31,7 @@ import type {
 } from '@shared/types/aiChat'
 import type { PressDocKey } from '@shared/types/press'
 import { WECHAT_MODULE_DIR } from '@shared/types/wechat'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { MAX_CONTEXT_CHARS } from './contextRefs'
 import type { AiChatService } from './chatService'
 import type { HostContextRef } from './contextRefs'

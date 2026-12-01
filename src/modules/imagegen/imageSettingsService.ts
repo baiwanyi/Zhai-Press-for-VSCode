@@ -92,7 +92,7 @@ export class ImageSettingsService {
             }
             return toOverrides(parsed as Record<string, unknown>)
         } catch {
-            logger.warn('出图参数文件解析失败，已回落默认值')
+            logger.warn('出图参数文件解析失败，已使用默认值')
             return {}
         }
     }

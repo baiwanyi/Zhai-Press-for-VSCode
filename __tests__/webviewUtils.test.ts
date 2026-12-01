@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyToClipboard } from '@shared/utils/clipboard'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 import { formatDateTime, formatRelativeTime, formatTokens } from '@shared/utils/format'
 
 // error 模块顶层引入了 sonner（依赖 React 与浏览器环境），node 环境下用空实现替换，只保留被测纯函数

@@ -6,12 +6,8 @@
  * 关键字同时检查转发正文，被隐藏的只是这一条微博，不连带隐藏转发者本人的其它内容；
  * 条数与单条长度都按 @shared/types/weibo 的上限收敛，超长项截断而不是整份拒绝。
  */
-import {
-    WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH,
-    WEIBO_BLOCK_LIST_MAX_ITEMS,
-    type WeiboBlockRules,
-    type WeiboTimelinePost,
-} from '@shared/types/weibo'
+import { type WeiboBlockRules, type WeiboTimelinePost } from '@shared/types/weibo'
+import { normalizeWeiboBlockItem, WEIBO_BLOCK_LIST_MAX_ITEMS } from './weiboBlockItem'
 
 /** 空规则：没有注入名单时复用同一份引用，避免每轮渲染新建数组破坏下游 memo */
 export const EMPTY_WEIBO_BLOCK_RULES: WeiboBlockRules = { blockedUsers: [], blockedKeywords: [] }
@@ -29,7 +25,7 @@ export function normalizeWeiboBlockList(items: readonly string[]): string[] {
     const seen = new Set<string>()
     const normalized: string[] = []
     for (const item of items) {
-        const trimmed = item.trim().slice(0, WEIBO_BLOCK_LIST_ITEM_MAX_LENGTH)
+        const trimmed = normalizeWeiboBlockItem(item)
         if (trimmed.length === 0) {
             continue
         }
@@ -86,7 +82,10 @@ export function isWeiboPostBlocked(post: WeiboTimelinePost, rules: WeiboBlockRul
     }
     const text = post.retweeted === null ? post.text : `${post.text}\n${post.retweeted.text}`
     const haystack = text.toLowerCase()
-    return rules.blockedKeywords.some((keyword) => haystack.includes(keyword.trim().toLowerCase()))
+    return rules.blockedKeywords.some((keyword) => {
+        const key = keyword.trim().toLowerCase()
+        return key.length > 0 && haystack.includes(key)
+    })
 }
 
 /** 过滤信息流：规则为空时原样返回入参，保证调用方的 memo 不因空过滤而失效 */

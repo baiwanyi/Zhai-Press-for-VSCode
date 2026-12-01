@@ -80,26 +80,11 @@ export function toStorageRelativePath(indexPath: string, label: string): string 
 }
 
 /**
- * 历史 doc_path 归一化：早期写入的是 asRelativePath 的绝对路径（文档不在工作区内时会这样），
- * 形如 `c:\Users\…\notes\a.md` 或 `C:/Users/…/notes/a.md`。
- * 统一成「正斜杠 + 前导斜杠」的 Uri.path 形态，才能交给 toStorageRelativePath 按存储根剥离。
- */
-export function normalizeStoredDocPath(docPath: string): string {
-    const unified = docPath.replace(/\\/gu, '/')
-    return /^[a-z]:\//iu.test(unified) ? `/${unified}` : unified
-}
-
-/**
  * 文档的库口径路径：标注、查询等库表的 doc_path 统一按存储根相对路径记录。
- * 关键约束：文档不在存储根内时 asRelativePath 返回绝对路径，这类记录无法按存储根回拼，
- * 因此回落为工作区相对路径——重要的是与前端 payload.path 用的是同一个函数，两侧始终一致。
+ * 关键约束：与前端 payload.path 使用同一函数，两侧口径始终一致。
  */
 export function toStorageDocPath(uri: vscode.Uri): string {
-    try {
-        return toStorageRelativePath(uri.path, '文档')
-    } catch {
-        return vscode.workspace.asRelativePath(uri, false)
-    }
+    return toStorageRelativePath(uri.path, '文档')
 }
 
 /** 判定目标是否已存在：stat 抛错即视为不存在（FileSystem 未提供 exists API），文件与目录同口径 */

@@ -6,7 +6,7 @@
 import { useCallback, useState } from 'react'
 import type { AiWriteState } from '@shared/types/aiChat'
 import { request } from '@shared/utils/bridge'
-import { toErrorText } from '@shared/utils/error'
+import { toErrorText } from '@shared/utils/errorText'
 
 /** 写入状态 hook 的对外依赖：读取失败经共享提示 hook 经 sonner 上报 */
 export interface UseAiChatWriteStateOptions {
