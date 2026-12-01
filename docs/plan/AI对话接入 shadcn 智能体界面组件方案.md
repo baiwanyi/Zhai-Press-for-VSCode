@@ -1,8 +1,7 @@
-# AI 对话接入 shadcn Trace / Questionnaire / Marker 技术评估与落地方案
+# AI 对话接入 shadcn Trace / Questionnaire / Marker 技术说明
 
-> 评估对象：`trace`、`questionnaire`、`marker` 三个 shadcn 组件能否在【AI 对话】模块中支撑对应功能
-> 技术底座：CodeBuddy CLI SDK（`@tencent-ai/agent-sdk` ^0.3.288，V2 Session）+ Webview / Extension Host 双端消息协议
-> 结论口径：以「现有代码可复用程度 + SDK 事件可获取性 + 改动成本」三项判定，不预设理想化 SDK 能力
+> 本方案已落地：三个组件均已接入 AI 对话模块，当前实现以本文第三章的评估结论与第五章的约束为准。
+> 技术底座：CodeBuddy CLI SDK（`@tencent-ai/agent-sdk`，V2 Session）+ Webview / Extension Host 双端消息协议
 
 ---
 
@@ -12,7 +11,7 @@
 |---|---|---|---|---|
 | `trace` | ✅ 已安装（`resources/shadcn/ui/trace.tsx`），已用于「思考过程」 | Agent 执行步骤 / 工具调用 / 子任务时间线 | **高**（扩展型，非新建） | `AiMessage` 无过程数据字段；provider 丢弃了 `tool_use` / `tool_result` / `task_*`；落库需 DB 迁移 |
 | `marker` | ✅ 已安装（`resources/shadcn/ui/marker.tsx`），已用于「正在准备上下文」 | 轮次分隔 / 系统提示 / 压缩事件 | **高**（收口型） | 压缩事件当前走 `toast`，未进消息流；`role='system'` 无独立渲染分支 |
-| `questionnaire` | ✅ 已安装（`resources/shadcn/ui/questionnaire.tsx`），**零业务引用** | 把 `AskUserQuestion` 从弹窗升级为流内多步问卷 | **中**（可跑通，体验受限） | 审批回调是同步阻塞 + 60s 固定超时；超时即拒绝且不可续填；答案不落库 |
+| `questionnaire` | ✅ 已安装（`resources/shadcn/ui/questionnaire.tsx`），已用于流内问卷 | 把 `AskUserQuestion` 从弹窗升级为流内多步问卷 | **中**（可跑通，体验受限） | 审批回调是同步阻塞；超时即拒绝且不可续填；答案不落库 |
 
 **一句话判断**：三个组件都不存在「能不能装」的问题，问题只在「接哪条数据流」。`marker` 与 `questionnaire` 可完全不动 SDK 层（复用现有 `notice` 与 `permission` 通道），`trace` 必须扩 provider 的事件解析并可选扩消息模型。
 
@@ -435,14 +434,4 @@ system.subtype === 'compact_boundary' → 移除临时 Marker，插入 role='sys
 | P1 | ① 4 题问卷可完整作答并回传，模型收到答案后继续生成；② 超时后卡片显示「已过期」且不再可提交；③ 多选答案以 `、` 合并；④ 自由文本可提交；⑤ 关闭卡片等同拒绝，不悬挂 Promise |
 | P2 | ① 工具调用逐条出现在步骤列表，状态 running → done/error 正确；② 失败工具显示 `error` 语义（红色）且文案写明失败；③ 刷新后步骤可回放；④ 旧库升级不丢消息 |
 
----
 
-## 七、实施进度（2026-10-29 完成）
-
-| 阶段 | 状态 | 实际落地 | 与方案的偏差 |
-|---|---|---|---|
-| P0 Marker | 已完成 | 压缩开始走流内瞬时 Marker（`role="status"`），完成落 `role='system'` 消息（`finish_reason='compacted'`）并随流下发 `noticeMessage` | 轮次分隔未做：收益低且需额外消息类型，暂缓 |
-| P1 Questionnaire | 已完成 | `AiChatQuestionnaire` 流内卡片，写入确认与提问共用；审批桥补 `messageId` / `expiresAt`；提问超时按题量 `min(n×180s, 600s)`；归属缺失回落到列表末尾 | 提交后的只读答案回显未做（卡片即时收起）；未启用 Elicitation |
-| P2 Trace | 已完成 | `AiStep` 贯通 provider → chatService → stream → 前端；`messages.steps`（schema v14）；`AiChatMessageSteps` 折叠轨迹 | Hooks 未参与：`tool_progress` 已带耗时，`task_*` 已覆盖子任务 |
-
-验证结果：`pnpm run typecheck` 0 错误、ESLint 0 问题、`prettier --check` 通过、全量测试 62 文件 / 678 用例通过；界面观感与真实工具执行由用户在调试宿主中核对。

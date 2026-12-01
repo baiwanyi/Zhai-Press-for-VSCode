@@ -100,7 +100,7 @@ FileSystemWatcher 触发索引（见 common.md 4.1）
 ### 4.2 网页剪藏
 
 ```
-触发方式：命令面板 / 浏览器扩展（见 docs/modules/extension.md）
+触发方式：命令面板 / 剪藏命令
    │
    ▼
 ┌────────────────┬─────────────────┬──────────────────┐
@@ -142,10 +142,10 @@ FileSystemWatcher 触发索引（见 common.md 4.1）
 |--------|----------|------|------|
 | 编辑器 | VSCode 原生 TextEditor / Webview 自研 | **原生 TextEditor** | 复用 Git、多光标、拼写、格式化；Webview 仅做预览与关系图谱 |
 | 元信息承载 | md Frontmatter / 标题字段 | **标题字段** | 正文即可读，无需引入 YAML 解析依赖；项目不写 frontmatter |
-| 双链解析 | 正则扫描 / `remark-wikilink` AST | **正则扫描（增量）** | 只需提取链接与行号，正则最轻；AST 解析留给 Markdown ONE 的导出管线 |
+| 双链解析 | 正则扫描 / `remark-wikilink` AST | **正则扫描（增量）** | 只需提取链接与行号，正则最轻；AST 解析留给 `src/modules/markdown/` 的导出管线 |
 | 关系图谱 | `cytoscape` / `d3-force` / `sigma` | **cytoscape** | 万级节点性能与交互 API 成熟，布局算法丰富 |
 | 版本快照 | 本地 `.zhai/history`（内容寻址）/ 纯依赖 Git | **本地快照 + Git 可选** | 无 Git 仓库也能恢复；快照按内容 hash 去重节省空间 |
-| 剪藏正文 | `Readability` + `Turndown` / 简易选择器 | **Readability + Turndown** | 与浏览器扩展方案一致（见 `extension.md`），提取质量高 |
+| 剪藏正文 | `Readability` + `Turndown` / 简易选择器 | **Readability + Turndown** | 提取质量高 |
 | OCR | `tesseract.js` / 云端 OCR | **tesseract.js（`chi_sim+eng`）** | 完全离线，隐私友好；云端作为可选配置 |
 | 图片落盘 | 剪贴板 PNG → `assets/` + 相对路径 | **相对路径落盘** | 保证工作区可整体迁移，避免绝对路径失效 |
 | 列表性能 | `@tanstack/react-virtual` / `react-window` | **@tanstack/react-virtual** | 维护活跃，支持动态行高，适配笔记标题长度不一 |

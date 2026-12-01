@@ -205,7 +205,7 @@ WorkspaceEdit 应用改动（进入 VSCode Undo 栈，Ctrl+Z 可回退）
 | diff 呈现 | Webview 内联 diff / `vscode.diff` 原生对比 | **两者结合** | 常规改稿用内联逐段接受；大范围改写提供「在对比编辑器中查看」 |
 | diff 算法 | `diff`（jsdiff）/ 自研 LCS | **diff** | 支持行级与词级，体积小，维护活跃 |
 | Token 估算 | `tiktoken`（wasm）/ 字符数 ÷ 1.6 粗估 / 按本机真实用量反算比值 | **按本机真实用量反算** | 分词器必须与模型对口：本通道是 DeepSeek 系，`tiktoken` 是 OpenAI 编码，套用不增精度还要背数 MB 包裹与离线编码表；真实比值零依赖且随账号与模型自适应 |
-| 上下文检索 | SQLite 索引 / 全量读取 / 向量检索 | **SQLite 索引优先** | 见 `knowledge-base.md`；向量检索为可选增强 |
+| 上下文检索 | SQLite 索引 / 全量读取 / 向量检索 | **SQLite 索引优先** | 走 `src/modules/common/db/indexRepository.ts` 的 FTS5 检索；向量检索为可选增强 |
 | UI 状态管理 | `useReducer` / `useEffect + useState` | **useReducer** | 流式消息是多步状态机，reducer 更可控且避免竞态 |
 | 数据缓存 | TanStack Query / 自建 | **自建轻量缓存** | AI 流式不适合 Query；仅会话列表等普通数据用 Query |
 

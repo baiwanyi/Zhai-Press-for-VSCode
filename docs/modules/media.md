@@ -1,7 +1,6 @@
 # Media（媒体管理）— 模块设计方案
 
-**版本**：1.1（按 2026-10-29 确认信息修订）
-**日期**：2026-10-29
+**版本**：1.1
 **状态**：已定稿，待实施
 **宿主**：VSCode 插件 Zhai（宅桌面）
 **前身**：`docs/modules/imagegen.md`（生图模块，图片按 `press/{作品}/Images/` 归档）
@@ -30,7 +29,7 @@
 | 类型筛选 | 明确不做。`kind` 只作为展示标签存在，不进筛选条 |
 | 标签体系 | 不做用户自定义标签（出处 + 引用已覆盖主要检索需求） |
 
-### 1.3 已确认的四项决策（2026-10-29）
+### 1.3 已确认的四项决策
 
 | # | 决策 | 影响章节 |
 | --- | --- | --- |
@@ -114,14 +113,13 @@
 ### 3.3 冲突与幂等
 
 - 同秒 + 同随机段的概率约 1/5.7e10，但仍要探测：写入前 `stat` 目标路径，存在则**重取随机段**（最多 5 次），仍冲突则时间戳 +1 秒再来一轮（上限 60 次）。
-- 与旧实现 `nextImageId` 的差别：旧实现「按秒顺延、不改归属段」，新实现「按随机段重试、时间戳基本不动」，因为时间戳不再是唯一性来源。
 - 写文件使用「先探测、再写」；`vscode.workspace.fs.writeFile` 本身会覆盖，探测必须在前。
 
 ### 3.4 手工放入与导入
 
 - 用户直接往 `images/202610/` 丢文件是允许的：对账时按 `import` 补录，`kind=unknown`、`origin=import`。
 - 文件名不符合规范也能管理，**id 取文件名主干**，因此要求主干在库内唯一；主干重复时以先入库者为准，后者标 `duplicate` 并提示改名。
-- 拖拽/粘贴导入（P1）：落盘时统一走 `nextMediaId` 重命名，避免把用户的任意文件名带进索引。
+- 拖拽/粘贴导入（P1）：落盘时统一走 `nextMediaTarget` 重命名，避免把用户的任意文件名带进索引。
 
 ---
 
@@ -538,7 +536,7 @@ notes/{YYYYMM}/*.md                                  → note
 | 文件 | 职责 |
 | --- | --- |
 | `constants.ts` | `MEDIA_DIR='images'`、`INDEX_DIR='sqlite'`、扩展名白名单、批量上限、id 正则 |
-| `mediaNaming.ts` | `nextMediaId(dirUri, at)`：时间戳 + 6 位随机 + 冲突重试（替代 `imageNaming.ts`） |
+| `mediaNaming.ts` | `nextMediaTarget(root, extension, at, baseDir, isIdTaken)`：时间戳 + 6 位随机段 + 冲突重试（同秒换随机段、再按秒顺延），出图与上传共用 |
 | `db/connection.ts` | 按存储根打开 `media.db`（`journal_mode=DELETE`），建 `media` / `media_usage` / `media_meta`，含降级与 quick_check |
 | `mediaRepository.ts` | 表读写：insert / listByMonth / detail / deleteById / months / ownerNames |
 | `mediaScan.ts` | 扫描 `images/**` 与表对账（补录、missing、路径纠正） |
@@ -551,7 +549,7 @@ notes/{YYYYMM}/*.md                                  → note
 
 | 文件 | 改动 |
 | --- | --- |
-| `imageGenerateService.ts` | 落盘目录改 `images/{YYYYMM}/`；命名改用 `nextMediaId`；落盘后写 `media` 表（含出处与名称快照），不再写侧车 |
+| `imageGenerateService.ts` | 落盘目录为 `images/{YYYYMM}/`；命名走 `nextMediaTarget`；落盘后写 `media` 表（含出处与名称快照） |
 | `portraitService.ts` | `insertIntoEditor` 改为写 `@zhai/` 存储根引用（§5.4），返回 `refPath`；`removeByCharacterId` / `removeByLoreId` 下线 |
 | `coverService.ts` | 列举改为查表 |
 | ~~`imageLibraryService.ts`~~ / ~~`db/coverRepository.ts`~~ | 旧图库链路与兼容转出层已删除；封面仓储迁至 `media/pressCoverStore.ts`，只接受 `images/**` |
@@ -579,16 +577,14 @@ notes/{YYYYMM}/*.md                                  → note
 
 导航与路由：
 
-- `src/workflow/layout/pressSections.ts`：`'image'` 改为 `'media'`（一次性替换，不留双份）。
+- `src/workflow/layout/workflowSections.ts` / `src/workflow/layout/contentScope.ts`：分区白名单与常驻分区收敛为 `media`。
 - `src/workflow/layout/WorkflowPressNav.tsx`：label `生图` → `媒体`，图标沿用 `ImageIcon`。
 - `src/workflow/press/layout/PressSectionRouter.tsx`：`section === 'media'` → `<MediaPage />`。
 - 旧 `src/workflow/imagegen/`：筛选/类型/角色筛选相关删除；`ImageComposer` 及其依赖整体迁到 `media/layout/`。
 
 ### 9.3 测试
 
-- 新增：`mediaNaming.test.ts`、`mediaRepository.test.ts`、`mediaScan.test.ts`、`mediaReferenceService.test.ts`（含一对多与 stale）、`useMediaFilters.test.ts`、`components/MediaGallery.test.tsx`。
-- 改造：`imageGenerateService.test.ts`（落盘路径与库写入）、`portraitService` 插入用例（`@zhai/` 引用写入）。
-- 删除：`imageNaming.test.ts`、`imageSidecar.test.ts`、`imageDirScan.test.ts`、`imageLibraryService.test.ts`、`imagegenIds.test.ts`、`components/ImageGenPage.test.tsx`（旧图库交互已不存在）。
+现行相关测试入口在根目录 `__tests__/`：`mediaLibraryService.test.ts`、`mediaOwners.test.ts`、`mediaReferenceService.test.ts`、`uploadStorage.test.ts`（覆盖 `mediaNaming` 真实产出）、`workflow/mediaImageList.test.ts`，以及出图链路的 `imageGenerateService.test.ts`、`coverService.test.ts` 等。
 
 ---
 

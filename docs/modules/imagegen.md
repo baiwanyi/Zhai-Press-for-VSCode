@@ -51,7 +51,7 @@
 
 ### 2.4 命名冲突
 
-生图页出图（角色图与普通图）共用 `src/modules/imagegen/imageNaming.ts` 的 `nextImageId`：落盘前按秒顺延探测同名文件，找到空位才返回标识，**永不覆盖已有文件**；顺延 60 秒仍冲突即报错，而不是随机改名造出无法解析的文件名。
+生图页出图（角色图与普通图）共用 `src/modules/media/mediaNaming.ts` 的 `nextMediaTarget`：落盘前先换随机段、再按秒顺延探测同名文件，找到空位才返回标识，**永不覆盖已有文件**；顺延 60 秒仍冲突即报错，而不是随机改名造出无法解析的文件名。
 
 ### 2.3 侧车元数据
 
@@ -187,8 +187,7 @@ lifeguard
 | `prompt/tagService.ts` | 词库：按 `segment` 取 `imagegen` 或 `press` 目录，按分类分 md 列举、创建、改写、删除与取文；仅生图词库解析预览图（目录镜像 + 哈希兜底），写作词库不挂图 |
 | `prompt/tagMarkdown.ts` | 词库 md 的纯函数解析与序列化，标识 `分类::分组::名称` 的拼装与拆分 |
 | `referenceImageService.ts` | 参考图：系统文件选择框、扩展名 / 体积 / 文件头校验、路径登记表；出图时只读登记过的路径，读成 `{ bytes, mimeType }` 交给通道 |
-| `imageNaming.ts` | 图片命名唯一入口：三类标识格式、同秒冲突按秒顺延、永不覆盖 |
-| `imageSidecar.ts` | 侧车路径推导、随图删除与写入，尽力而为、不抛错 |
+| `media/mediaNaming.ts` | 媒体命名唯一入口：`nextMediaTarget` 生成时间戳 + 随机段标识，同秒冲突先换随机段再按秒顺延，永不覆盖（见 [media.md](./media.md)） |
 | `prompt/styleHints.ts` | 画风描述表 `STYLE_HINTS`，键与 `PORTRAIT_STYLES` 一一对应 |
 | `prompt/instruction.ts` | 出图指令模板：把拼好的提示词包成「立即调用 ImageGen、只回产物路径」的指令 |
 | `prompt/limits.ts` | 提示词限额契约：正文、词条、上下文、规则的长度与条数上限 |
@@ -331,6 +330,6 @@ lifeguard
 ## 9. 验证方式
 
 - `pnpm exec tsc --noEmit`
-- `pnpm exec eslint src/modules/imagegen src/workflow/imagegen`
-- `pnpm exec vitest run __tests__/imagegenIds.test.ts __tests__/imagegenPrompt.test.ts __tests__/imageDirScan.test.ts __tests__/imageSidecar.test.ts __tests__/imageLibraryService.test.ts __tests__/coverService.test.ts __tests__/imageSettingsService.test.ts __tests__/imageGenerateService.test.ts __tests__/imageNaming.test.ts __tests__/useImageLibrary.test.tsx __tests__/useImageDetail.test.tsx __tests__/components/ImageList.test.tsx __tests__/workflow/mediaImageList.test.ts __tests__/components/ImageComposer.test.tsx __tests__/components/ImageGenPage.test.tsx`
+- `pnpm exec eslint src/modules/imagegen src/workflow/media`
+- `pnpm exec vitest run __tests__/coverService.test.ts __tests__/imageGenerateService.test.ts __tests__/imagegenPrompt.test.ts __tests__/imageSettingsService.test.ts __tests__/zhaiImagePreview.test.ts __tests__/useImageDetail.test.tsx __tests__/useImageLibrary.test.tsx __tests__/components/ImageComposer.test.tsx __tests__/components/ImageList.test.tsx __tests__/workflow/mediaImageList.test.ts`
 - 手测清单：列举 Images 目录、按类别/角色/关键词筛选与「清空筛选」、设为封面、删除当前封面后的回退、详情面板复制与插入（含无侧车空态与骨架过渡）、生成中取消（含取消后迟到出图是否自动补进列表）、切换作品后参数是否沿用、多选批量删除（含进度文案与角色封面回退）、芯片内联输入与退格删除、键盘 Tab 聚焦卡片后回车打开详情。

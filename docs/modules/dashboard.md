@@ -63,82 +63,24 @@
 
 ---
 
-## 3. 后端 API 设计
+## 3. 数据来源（现行实现）
 
-### 核心 API：`GET /api/dashboard/stats`
-
-一次性聚合所有模块数据，减少网络请求。响应结构：
-
-```typescript
-interface DashboardStats {
-    notebook: {
-        totalNotebooks: number    // 笔记本总数
-        totalNotes: number        // 笔记总数
-        totalWords: number        // 内容总字符数
-        todayNewNotes: number     // 今日新增
-        totalTags: number         // 标签总数
-        recentNotes: Array<{ sourceId: string; title: string; updatedAt: string }>
-    }
-    gallery: {
-        totalMedia: number        // 媒体总数
-        imageCount: number        // 图片数
-        videoCount: number        // 视频数
-        totalFavorites: number    // 收藏数
-        totalShorts: number       // 短视频数
-        todayNewMedia: number     // 今日新增
-        sourceDistribution: Array<{ source: string; count: number }>
-        typeDistribution: Array<{ type: string; count: number }>
-        storageUsedBytes: number  // 占用磁盘空间
-    }
-    reader: {
-        totalBooks: number        // 书籍总数
-        totalChars: number        // 总字符数
-        recentlyRead: Array<{ id: number; title: string; progress: number; lastReadAt: string }>
-    }
-    ai: {
-        totalSessions: number     // 对话会话数
-        todayTokens: number       // 今日 Token
-        monthTokens: number       // 本月 Token
-        estimatedCost: number     // 预估费用 (元)
-        recentDays: Array<{ date: string; tokens: number }>  // 近7天
-    }
-    press: {
-        totalProjects: number     // 作品数（Press上线后可用）
-        totalChapters: number
-        totalWords: number
-    }
-    diskUsage: {
-        path: string
-        totalBytes: number
-        usedBytes: number
-        freeBytes: number
-        usagePercent: number      // 0~100
-    }
-}
-```
-
-**实现要点**：
-- 新建 `modules/Dashboard/dashboard.stats.service.ts`，分别查询 4 个数据库
-- 新建 `modules/Dashboard/dashboard.stats.controller.ts`，调用 Service 返回
-- 新建 `modules/Dashboard/dashboard.route.ts`，注册到 `/api/dashboard`
-- 在 `apps/server.ts` 中添加 `app.use('/api/dashboard', dashboardRouter)`
-
-### 可选 API：`GET /api/dashboard/activity`
-
-跨模块聚合最近操作，按时间倒序（取各模块最近 20 条记录合并后排序）。
+侧栏 Dashboard 不经 HTTP：Webview 通过 `dashboard/stats` 协议请求，宿主侧 `DashboardViewProvider`（`src/modules/common/dashboardProvider.ts`）调用 `db/statsRepository.ts` 聚合本地 SQLite `files` 表。统计卡口径见第 13 节。快捷方式当前由 localStorage 承载（见第 6 节）。
 
 ---
 
 ## 4. 前端组件结构
 
 ```
-modules/Dashboard/
-├── dashboard.type.ts                  # 类型定义（含 ShortcutItem）
-├── dashboard.hooks.ts                 # 自定义 Hooks
-├── dashboard.stats.service.ts         # [服务端] 统计聚合
-├── dashboard.stats.controller.ts      # [服务端] 控制器
-├── dashboard.route.ts                 # [服务端] 路由
-├── index.tsx                          # 主页面
+src/dashboard/
+├── dashboard.tsx / dashboardScreen.tsx
+├── core/DashboardRouteProvider.tsx
+├── layout/DashboardHeaderEntries.tsx / DashboardSlots.tsx 等
+├── note/ press/ todo/ wechat/ 各分区组件
+
+宿主侧：
+src/modules/common/dashboardProvider.ts      # DashboardViewProvider
+src/modules/common/db/statsRepository.ts     # 统计聚合
 └── layout/
     ├── HomeHeader.tsx                 # 已有，改造为欢迎横幅
     ├── StatCard.tsx                   # 统计卡片（通用）
@@ -317,15 +259,7 @@ const PRESETS = {
 | `dashboard_shortcuts` | `JSON.stringify(ShortcutItem[])` | 快捷方式列表 |
 | `dashboard_shortcuts_version` | `number` | 版本号，用于迁移 |
 
-**同步 API**（可选，二期实现）：
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| `GET` | `/api/dashboard/shortcuts` | 获取存储的快捷方式 |
-| `PUT` | `/api/dashboard/shortcuts` | 批量保存快捷方式 |
-| `POST` | `/api/dashboard/shortcuts/sync` | 合并 localStorage 与服务端 |
-
-> **为何优先 localStorage**：这是浏览器扩展已有的模式，即时响应无网络延迟。后端同步作为可选数据备份。
+> **为何用 localStorage**：即时响应，无网络延迟；数据留在本地。
 
 ---
 
@@ -372,25 +306,17 @@ const PRESETS = {
 ```
 用户访问 /
   ↓
-Dashboard 组件挂载
+Webview Dashboard 挂载
   ↓
-useDashboardStats() Hook 调用
+postMessage `dashboard/stats`
   ↓
-fetch GET /api/dashboard/stats
+DashboardViewProvider
   ↓
-dashboard.stats.controller.ts
+db/statsRepository.ts → 本地 SQLite `files` 表
   ↓
-dashboard.stats.service.ts
-  ├── notebook.db → 笔记/标签统计
-  ├── gallery.db  → 媒体/收藏统计
-  ├── reader.db   → 书籍/阅读统计
-  └── zhai.db     → AI/Token 统计
+StatCardRow / NotesSection 等展示
   ↓
-聚合 JSON 返回
-  ↓
-StatCardRow / ActivityFeed 展示
-  ↓
-用户在各模块间跳转
+用户通过宿主命令跳转
 ```
 
 ---
@@ -404,10 +330,8 @@ StatCardRow / ActivityFeed 展示
 | ActivityFeed（最近活动） | 2h | 从各模块聚合显示 |
 | QuickActions（快捷入口） | 1h | 5 大按钮 |
 | HomeHeader 改造 | 0.5h | |
-| 后端 Stats API | 6h | 4 数据库聚合 |
-| 后端 Activity API | 2h | 跨模块聚合 |
 | WidgetTodo 保留扩展 | 1h | |
-| **合计** | **~22.5h** | |
+| **合计** | **~14.5h** | |
 
 ---
 
@@ -423,11 +347,11 @@ StatCardRow / ActivityFeed 展示
 
 ## 13. 插件内 Webview 首版实现（已落地）
 
-侧栏视图 `zhai.dashboard`（由原「全局搜索」视图改造而来）已按本文档设计落地首版：形态适配为 VSCode Webview，数据直接来自本地 SQLite 索引库，不经 HTTP。
+侧栏视图 `zhai.dashboard` 以 VSCode Webview 承载，数据直接来自本地 SQLite 索引库，不经 HTTP。
 
-| 本文档设计 | 首版实现 |
+| 数据来源 | 当前实现 |
 |------------|----------|
-| `GET /api/dashboard/stats` | Webview 协议 `dashboard/stats` → `DashboardViewProvider` → `db/statsRepository.ts` 聚合 `files` 表 |
+| Webview 协议 `dashboard/stats` | `DashboardViewProvider` → `db/statsRepository.ts` 聚合 `files` 表 |
 | StatCardRow | 4 张统计卡：已索引文件 / 字数合计 / 标签数 / 索引状态（含上次构建相对时间） |
 | QuickActions | 收在侧栏标题栏的「…」菜单里（`view/title` 贡献非 navigation 分组）：重建索引 `zhai.rebuildIndex`、插件设置 `zhai.openSettings`；页内不再自绘更多操作浮层，也不单独提供「清空索引」 |
 | 笔记列表 | 只展示 `notes/` 下的笔记：`listRecentFiles`、`listFilesByPaths`（置顶回查 / 打开 / 置顶校验）与 `moduleStats` 均按 `notes/` 前缀收窄，`press/` 等模块的文件不进入列表；目录过滤用 `substr(path, 1, ?) = ?` 比较，避开 `LIKE` 对 `_` 与 `%` 的转义问题 |

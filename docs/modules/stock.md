@@ -33,7 +33,7 @@
 | 收藏 / 标签 | 不做。本地已有「已下载」列表，再加一层分类属于过度设计 |
 | 入媒体库 | **明确不入** `media.db`（见 1.4） |
 
-### 1.3 已确认的三项决策（2026-11-03）
+### 1.3 已确认的三项决策
 
 | # | 决策 | 影响章节 |
 | --- | --- | --- |
@@ -642,15 +642,7 @@ if (zhaiRelative !== null) {
 
 > `WorkflowMedia` 无需改动：媒体分区保持原样，在线图库是并列的另一项分区。
 
-### 10.3 文档
-
-| 文件 | 改动 | 状态 |
-| --- | --- | --- |
-| `docs/modules/media.md` §3.1 | 目录树补 `unsplash/` 与 `stock.db`；规则补「在线图库不进媒体索引与扫描」「引用重建跳过 `@zhai/unsplash/`，不计 stale」 | 已完成（2026-11-03） |
-| `docs/modules/wechat.md` §12.6 | 补「正文图片的两种写法」与「推送链只认相对路径、`@zhai/` 分支待补」的现状说明 | 已完成（2026-11-03） |
-| `docs/modules/stock.md` §9.2 | 新增媒体引用重建跳过在线图库的联动修复 | 已完成（2026-11-03） |
-
-### 10.4 测试
+### 10.3 测试
 
 新增单测：`stockNaming`（路径与年月）、`stockClient`（401/403/429 映射、`Retry-After` 冷却、`X-Ratelimit-Remaining` 解析、重试次数、content-type 校验）、`stockRepository`（对账三分支）、`stockService`（去重命中不发网络、下载失败回执、插入四态、`duplicated` 判定）、`locateWechatImage`（`@zhai/` 分支）、`useStockPhotos`（竞态丢弃、翻页去重、`hasMore` 边界）。
 

@@ -6,8 +6,6 @@
 
 ---
 
-> 逐文件的审查结论、修复清单与遗留项见 [`weibo-review.md`](./weibo-review.md)（2026-11-23）。
-
 ## 1. 模块概述
 
 ### 1.1 定位
@@ -50,15 +48,20 @@
 
 ### 1.4 文件结构
 
-后端 `src/modules/weibo/` 共 26 个文件，按职责分五层：
+后端 `src/modules/weibo/` 顶层为 `endpoints.ts`（地址总表）、`guards.ts`（通用类型守卫）、`index.ts`（模块门面，对外只从这里转出能力），其余分入十个目录：
 
-| 层 | 文件 |
-|---|---|
-| 协议与装配 | `weiboRoutes.ts`、`panel.ts`、`postActions.ts`、`warmup.ts` |
-| 取数 | `webClient.ts`、`webTimeline.ts`、`webFeed.ts`、`webHotRank.ts`、`webLikes.ts`、`webUserBlog.ts`、`webFriends.ts`、`webComments.ts`、`webReposts.ts`、`webLongText.ts`、`webEmoticons.ts`、`webTopics.ts`、`webProfile.ts`、`webPublish.ts`、`webInteraction.ts` |
-| 状态与存储 | `webCredential.ts`、`weiboCache.ts`、`weiboAvatar.ts` |
-| 媒体 | `mediaProxy.ts`、`videoServer.ts` |
-| 常量与内容组装 | `weiboEndpoints.ts`、`note.ts` |
+| 目录 | 文件 | 职责 |
+|---|---|---|
+| `api/` | `emoticons.ts`、`feed.ts`、`hotRank.ts`、`likes.ts`、`longText.ts`、`profile.ts`、`topics.ts`、`userBlog.ts`、`write/interaction.ts`、`write/publish.ts` | 各 ajax 端点取数与归一化；写操作集中在 `api/write/` |
+| `app/` | `config.ts`、`note.ts`、`panel.ts`、`postActions.ts`、`warmup.ts` | 面板与消息通道、图片代理配置、剪藏组装、卡片动作、激活预热 |
+| `comments/` | `read.ts`、`write.ts` | 评论读取（分页/子回复）与写入（发布/回复/删除） |
+| `groups/` | `read.ts`、`write.ts` | 关注分组读取与写入（新建/归组/备注） |
+| `media/` | `avatar.ts`、`imageData.ts`、`imageNetwork.ts`、`imageProxy.ts`、`intake.ts`、`videoServer.ts`、`videoTranscode.ts` | 头像、图片编解码/网络/代理/配图入库、视频回环中转与音轨转码 |
+| `protocol/` | `deps.ts`、`routes.ts`、`support.ts`、`writeGate.ts`、`handlers/account.ts`、`handlers/content.ts`、`handlers/feed.ts`、`handlers/interaction.ts` | 协议分发、依赖装配、共享支撑、写闸门与按域处理器 |
+| `reposts/` | `read.ts`、`write.ts` | 转发列表读取与转发/删除写入 |
+| `store/` | `credential.ts`、`metadataCache.ts` | Cookie 的 SecretStorage 存取、`weibo.json` 元数据缓存 |
+| `timeline/` | `media.ts`、`query.ts`、`text.ts`、`time.ts` | 时间线取数与归一化、媒体地址收窄、正文分段、时间解析 |
+| `transport/` | `httpClient.ts` | 网页版 ajax 请求：请求头、节流、错误分类 |
 
 前端 `src/weibo/` 按职责分五类：`hooks/` 控制器、`layout/` 装配与页面组件、`block/` 卡片内展示块、`utils/` 纯函数、`context/` 页内导航上下文，`WeiboScreen.tsx` 只做装配，内容分发由同文件的 `WeiboContentView` 承担（取数走 `useWeiboPageFeeds`，视图导航 / 顶栏刷新 / 分组衍生值分别走 `useWeiboPageNav` / `useWeiboRefresh` / `useWeiboGroupsView`，凭证删除走 `useCredentialRemoval`，草稿走 `useWeiboComposerDraft`，内容视图交给 `WeiboHomeView` / `WeiboFeedViews` / `HotSearchView` / `UserBlogView`，主页导航走 `WeiboUserPageProvider`）。固定短文案集中在 `utils/weiboUiText.ts`（`WEIBO_UI_TEXT`），顶栏视图说明在 `utils/weiboViewDescription.ts`（`describeWeiboView`）。`block/` 只放接收 props 渲染的展示块（条目、发布框、媒体预览等），自带取数的列表与卡片仍留在 `layout/`；列表续载与失败重试统一由公共 `LoadMoreSentinel` 承担。
 
@@ -153,7 +156,7 @@ GET https://weibo.com/ajax/feed/unreadfriendstimeline
 | `text` | `text_raw` → `text` | 剥标签、解实体、去零宽字符、保留换行（纯文本口径，不含表情图） |
 | `segments` | `text`（含 `<img>` 表情标签与 `<a>` 锚点） | 按「文本 + 表情 + 链接」交错切段，表情保留图床直链与名称；锚点只在 `weibo.com`（含子域）、`weibo.cn`、`t.cn` 白名单内落成 `type: 'link'`（`mention` / `topic` / `supertopic` / `link`），越界地址展平为纯文本 |
 | `createdAt` | `created_at` | `Wed Nov 19 10:00:00 +0800 2026` 按时区折算为 ISO；解析失败留空 |
-| `source` | `source` | 实测是纯文本客户端名（如 `iPhone 17 Pro Max`、`微博视频号`）；旧版返回 `<a>` 外壳时剥标签只留文字 |
+| `source` | `source` | 纯文本客户端名（如 `iPhone 17 Pro Max`、`微博视频号`），剥标签只留文字 |
 | `author` | `user.id / screen_name / verified / avatar_large` | 认证标记取 `verified === true`，头像只保留图床地址 |
 | `metrics` | `reposts_count / comments_count / attitudes_count` | 缺失按 0 |
 | `readsCount` | `reads_count` | 只有本人发布的微博才由上游下发；数字与数字字符串都收下，缺失或负数归一化为 `null`（与「真实 0 阅读」区分），卡片头部仅在作者 uid 等于当前账号时以 `Badge` 徽标展示在动作区 |
@@ -166,7 +169,7 @@ GET https://weibo.com/ajax/feed/unreadfriendstimeline
 | `retweeted` | `retweeted_status` | 保留作者名、正文摘要、**正文分段**（与主贴同口径：表情按内联图渲染，@账号与话题可点）、原文地址与**媒体**（图片九宫格 + 视频封面，与主贴同一份归一化）；转发里再转发的层级只按文字处理，不递归展开 |
 | 广告位 | `ad_state=1` / `is_ad` / 驼峰 `isAd` / `mark` 含 `WeiboADNatural` / `promotion` | 直接丢弃，不进入去重计数；关注流每条都带 `isAd`（样例全为 `false`），点赞列表的推广位是 `isAd: true` |
 
-#### 响应结构（2026-11-20 实测，供后续查字段）
+#### 响应结构（供查字段）
 
 两份样例分别来自分组信息流与首页推荐流：列表都在顶层 `statuses`，差异只在游标与总量字段。
 
@@ -282,7 +285,7 @@ GET https://weibo.com/ajax/feed/unreadfriendstimeline
 | `duration` | `58`（秒，整数） | **视频时长**，本项目写入 `media.items[].durationSeconds` |
 | `name` | 标题文案 | 未使用 |
 | `format` / `media_type` | `video/mp4` / `video` | 固定值 |
-| `stream_url` / `stream_url_hd` | 直链 | 旧版整段地址，作为播放源的最后兜底 |
+| `stream_url` / `stream_url_hd` | 直链 | 整段直链地址，作为播放源的最后兜底 |
 | `mp4_sd_url` / `mp4_hd_url` / `mp4_720p_mp4` / `h265_mp4_hd` / `h265_mp4_ld` / `hevc_mp4_720p` / `inch_4_mp4_hd` / `inch_5_mp4_hd` / `inch_5_5_mp4_hd` | 带签名的整段 mp4 地址 | 按机型/清晰度分档；本项目按 `mp4_720p_mp4` → `mp4_hd_url` → `mp4_sd_url` → `stream_url_hd` → `stream_url` 取播放源 |
 | `h5_url` | `https://m.weibo.cn/…` | h5 播放页，未使用 |
 | `playback_list` | 4~6 项 | DASH 分片列表（带 `init_range` / `index_range`），`<video>` 不能直接播，**不作为播放源** |
@@ -350,7 +353,7 @@ GET https://weibo.com/ajax/feed/unreadfriendstimeline
 - `@账号` 的地址有多级回退：`href` 优先；`href` 为 `javascript:void(0)`、缺失或属性无引号时，先取 `usercard="id=…"` 里的 uid 拼 `/u/{uid}`，再退到按锚点文本 `@昵称` 拼 `/n/{昵称}`。属性解析支持无引号值，且不会把 `data-href` 误当成 `href`；话题不参与文本回退，避免普通 `#标题#` 被误判。
 - 链接点击一律阻止 Webview 自身导航，统一走 `weibo/openPost` 交宿主 `openExternal` 打开（宿主再次校验域名与 https）；长文全文只有纯文本，用 `@shared/utils/weiboText` 的 `splitPlainTextLinks` 从 `@昵称`、`#话题#`、`https://…` 补出同样可点的分段，转发体则直接使用归一化时切好的 `segments`。该切分是宿主与 Webview 共用的纯函数：宿主在正文缺 HTML 锚点（`text_raw` 兜底）时同样用它，`@` 前紧邻邮箱字符（`a@b.com`）不当作账号。
 - 链接外观统一为橙色（`text-orange-600 dark:text-orange-400`）并加悬停下划线，不设 `title`：悬停浮出整串地址既冗余又会遮住正文，可点性靠颜色表达。
-- 引用（转发）微博的媒体与主贴共用同一套 `PostMediaGrid`：图片走九宫格、点击即在卡片内展开预览；视频与图片同处宫格，点封面才在原地换成整行播放器，图片随之落到下方；没有整段地址或中转不可用时才回退打开原文，转发区回退的是**被转发的原文**。视频项判定按 `page_info.object_type === 'video'` 或 `type === 11`，旧版只靠有没有整段播放地址；群组 / 投票卡片同样带 `page_pic`，不当作视频。
+- 引用（转发）微博的媒体与主贴共用同一套 `PostMediaGrid`：图片走九宫格、点击即在卡片内展开预览；视频与图片同处宫格，点封面才在原地换成整行播放器，图片随之落到下方；没有整段地址或中转不可用时才回退打开原文，转发区回退的是**被转发的原文**。视频项判定按 `page_info.object_type === 'video'` 或 `type === 11`；群组 / 投票卡片同样带 `page_pic`，不当作视频。
 - **不重复展示**：被转发内容带视频时，外层（转发这条）的视频项由归一化直接剔除，只保留图片——视频只留在引用区，避免同一条卡片里出现两个播放器。
 - 列表与展开预览**都用同一张展示图**（`media.thumbnails`，上游 `large` 档、长边 960）：宫格铺满 1/3 宽不吃亏，展开到卡片宽度也不发虚；`bmiddle`（长边 360）太糊，只在缺 `large` 档时兜底。卡片不加载 `media.images` 原图，也不为预览单独请求原图——展开即命中宫格已缓存的同一地址。
 - 展开布局：宽度与卡片内容区一致，每张按自己的比例撑开高度（竖图长、横图短，切换时视窗高度随之回弹），图片 `object-contain` 居中不裁剪；上游缺尺寸时不设框，按图片自然高度落位。多图用 `@components/ui/carousel`（embla）轮播，点第几张就从第几张开始。
@@ -526,31 +529,50 @@ GET https://weibo.com/ajax/statuses/longtext?id={mblogid}
 | 文件 | 职责 |
 |------|------|
 | `src/shared/types/weibo.ts` | 时间线、信息流、分组、凭证与协议载荷契约，含参数收窄与单页默认条数 |
-| `src/shared/types/weiboMethods.ts` | 协议方法名表 `WEIBO_METHODS`：前端取数层、宿主 `weiboRoutes` 的 switch 与 `HostMethodName` 共用一份，方法名只在表中出现 |
-| `src/modules/weibo/weiboEndpoints.ts` | 地址总表：网页端 ajax 端点、图床 / 站内基址与外链主机白名单集中在此（协议方法名见 `@shared/types/weiboMethods`） |
-| `src/modules/weibo/webClient.ts` | 通用 JSON 请求：URL 构造、请求头、错误分类、节流与退避重试 |
-| `src/modules/weibo/webTimeline.ts` | 分页/增量循环、去重、字段归一化、时间与正文清洗 |
-| `src/modules/weibo/webFeed.ts` | 时间线 / 热门 / 分组端点适配、分组归一化与卡片流提取 |
-| `src/modules/weibo/webEmoticons.ts` | 表情配置：`statuses/config` 取数与表情条目归一化 |
-| `src/modules/weibo/webTopics.ts` | 话题搜索：`mblog/topic` 取数与话题名归一化 |
-| `src/modules/weibo/webPublish.ts` | 发布：`pic_upload.php` 传图换 pid（裸字节、无签名）、`statuses/update` 表单提交、指纹生成与回包解析 |
-| `src/modules/weibo/webHotRank.ts` | 侧栏热搜榜：`bandUnified` 取数与 realtime 条目归一化 |
-| `src/modules/weibo/webProfile.ts` | 账号信息：`profile/info` 取数与 user 字段归一化 |
-| `src/modules/weibo/webCredential.ts` | Cookie 清洗、SecretStorage 存取、凭证状态 |
-| `src/modules/weibo/weiboCache.ts` | 元数据缓存：`{存储根}/weibo.json` 读写、账号指纹、逐字段校验与原子落盘 |
-| `src/modules/weibo/weiboAvatar.ts` | 头像缓存：下载落盘 `{存储根}/weibo_avatar.jpg`、读回 data URI、清除 |
-| `src/modules/weibo/warmup.ts` | 激活预热：分组 / 账号信息 / 热搜 / 表情串行取一次并写缓存，失败静默 |
-| `src/modules/weibo/mediaProxy.ts` | 图片代理：带 Referer 取图、本地缓存、并发去重与容量清理 |
-| `src/modules/weibo/webInteraction.ts` | 写操作：主贴 `setLike` / `cancelLike`、转发 `setLike` / `cancelLike`（form + fp）与评论 `updateLike` / `destroyLike`（带 fp），补 Origin 与 X-XSRF-TOKEN |
-| `src/modules/weibo/webComments.ts` | 评论读取与写操作：`buildComments` 参数构造、分页游标、评论归一化，`comments/create` / `comments/reply` / `destroyComment` 表单提交与错误分类 |
-| `src/modules/weibo/webLongText.ts` | 长文读取：`longtext` 取全文、正文优先级与失败兜底 |
-| `src/modules/weibo/webLikes.ts` | 我的赞：`statuses/likelist` 页码取数、总数与是否还有下一页判断 |
-| `src/modules/weibo/webUserBlog.ts` | 他人主页：`profile/info` 定位用户（uid 或昵称）+ `statuses/mymblog` 页码取数、总数与是否还有下一页判断 |
-| `src/modules/weibo/webFriends.ts` | 关注分组与备注：`getGroupList` + `getGroups` 读取、`createGroup` 新建、`setGroup` 归组、`remarkUpdate` 设置备注（均按 form 提交） |
-| `src/modules/weibo/webReposts.ts` | 转发列表：`repostTimeline` 页码取数、转发项归一化（含点赞计数与点赞态）与分页判断 |
-| `src/modules/weibo/videoServer.ts` | 视频中转：回环 HTTP 服务补 Referer，能用 ffmpeg 就把 AAC 音轨转成 MP3（Webview 无 AAC 解码器）边转边发，否则原样流式转发 |
-| `src/modules/weibo/weiboRoutes.ts` | `weibo/timeline`、`weibo/feed`、`weibo/likes`、`weibo/userBlog`、`weibo/user/groups`、`weibo/user/groupCreate`、`weibo/user/groupSave`、`weibo/user/remark`、`weibo/groups`、`weibo/hotRank`、`weibo/profile`、`weibo/emoticons`、`weibo/topics`、`weibo/publish`、`weibo/comments`、`weibo/comment/create`、`weibo/comment/destroy`、`weibo/comment/replies`、`weibo/comment/addToChat`、`weibo/comment/like`、`weibo/reposts`、`weibo/repost`、`weibo/repost/like`、`weibo/repost/addToChat`、`weibo/destroy`、`weibo/longtext`、`weibo/credential/*`、`weibo/blockList/*`、`weibo/image`、`weibo/video`、`weibo/like`、`weibo/openPost` 分发 |
-| `src/modules/weibo/panel.ts` | 面板消息通道、凭证与缓存注入、图片代理装配与本地资源白名单 |
+| `src/shared/types/weiboMethods.ts` | 协议方法名表 `WEIBO_METHODS`：前端取数层、宿主 `protocol/routes.ts` 的分发与 `HostMethodName` 共用一份 |
+| `src/modules/weibo/index.ts` | 模块门面，对外只从这里转出能力 |
+| `src/modules/weibo/endpoints.ts` | 地址总表：ajax 端点、图床 / 站内基址与外链主机白名单 |
+| `src/modules/weibo/guards.ts` | 通用类型守卫 |
+| `src/modules/weibo/transport/httpClient.ts` | 网页端 ajax 请求：请求头、节流、错误分类 |
+| `src/modules/weibo/timeline/query.ts` | 时间线分页/增量循环、去重与字段归一化 |
+| `src/modules/weibo/timeline/media.ts` | 媒体地址收窄与白名单 |
+| `src/modules/weibo/timeline/text.ts` | 正文分段与清洗 |
+| `src/modules/weibo/timeline/time.ts` | 时间解析 |
+| `src/modules/weibo/api/feed.ts` | 时间线 / 热门 / 分组端点适配与卡片流提取 |
+| `src/modules/weibo/api/emoticons.ts` | 表情配置取数与归一化 |
+| `src/modules/weibo/api/topics.ts` | 话题搜索取数与归一化 |
+| `src/modules/weibo/api/hotRank.ts` | 热搜榜取数与归一化 |
+| `src/modules/weibo/api/profile.ts` | 账号信息取数与归一化 |
+| `src/modules/weibo/api/likes.ts` | 我的赞取数与分页判断 |
+| `src/modules/weibo/api/userBlog.ts` | 他人主页取数与分页判断 |
+| `src/modules/weibo/api/longText.ts` | 长文取全文、正文优先级与失败兜底 |
+| `src/modules/weibo/api/write/publish.ts` | 发布：传图换 pid、表单提交、指纹生成与回包解析 |
+| `src/modules/weibo/api/write/interaction.ts` | 点赞与互动写操作（form + fp） |
+| `src/modules/weibo/comments/read.ts` | 评论读取：分页游标与归一化 |
+| `src/modules/weibo/comments/write.ts` | 评论写入：发布 / 回复 / 删除 |
+| `src/modules/weibo/reposts/read.ts` | 转发列表读取与归一化 |
+| `src/modules/weibo/reposts/write.ts` | 转发与删除写入 |
+| `src/modules/weibo/groups/read.ts` | 关注分组读取 |
+| `src/modules/weibo/groups/write.ts` | 分组新建 / 归组 / 备注 |
+| `src/modules/weibo/store/credential.ts` | Cookie 清洗、SecretStorage 存取、凭证状态 |
+| `src/modules/weibo/store/metadataCache.ts` | `{存储根}/weibo.json` 读写、账号指纹与原子落盘 |
+| `src/modules/weibo/media/imageProxy.ts` | 图片代理：带 Referer 取图、本地缓存、并发去重与容量清理 |
+| `src/modules/weibo/media/imageData.ts` | 图片编解码 |
+| `src/modules/weibo/media/imageNetwork.ts` | 图片网络请求 |
+| `src/modules/weibo/media/avatar.ts` | 头像缓存 |
+| `src/modules/weibo/media/intake.ts` | 配图入库 |
+| `src/modules/weibo/media/videoServer.ts` | 视频回环中转服务 |
+| `src/modules/weibo/media/videoTranscode.ts` | AAC 音轨转码 |
+| `src/modules/weibo/app/panel.ts` | 面板消息通道、凭证与缓存注入、图片代理装配与本地资源白名单 |
+| `src/modules/weibo/app/config.ts` | 图片代理配置 |
+| `src/modules/weibo/app/postActions.ts` | 卡片动作 |
+| `src/modules/weibo/app/note.ts` | 剪藏组装 |
+| `src/modules/weibo/app/warmup.ts` | 激活预热 |
+| `src/modules/weibo/protocol/routes.ts` | 协议方法分发 |
+| `src/modules/weibo/protocol/deps.ts` | 依赖装配 |
+| `src/modules/weibo/protocol/support.ts` | 共享支撑 |
+| `src/modules/weibo/protocol/writeGate.ts` | 写操作闸门 |
+| `src/modules/weibo/protocol/handlers/` | 按 account / content / feed / interaction 分域的处理器 |
 | `src/modules/common/webviewHtml.ts` | CSP 生成：默认不放行远程图，需要时可按调用方传入的 `imgSources` 放行 |
 | `src/shared/utils/weiboText.ts` | 正文纯文本切分：`@账号` / `#话题#` / 微博域名链接，宿主与 Webview 共用（零前端依赖） |
 | `src/shared/utils/weiboBlock.ts` | 屏蔽名单：多行文本与名单数组互转、归一化、按作者名与关键字判定单条是否隐藏，宿主保存与 Webview 过滤共用 |
@@ -615,7 +637,7 @@ GET https://weibo.com/ajax/statuses/longtext?id={mblogid}
 - 选择状态存会话内（初始即默认 8 个 gid），重开面板回到默认；移除时若正停在该频道上，视图回落到推荐频道，避免内容区停在一个菜单里已不存在的频道。
 - 前端菜单登记 `hot.<gid>` 作为视图标识，只拿 `gid` 当 `listId`；`containerid` 一律由宿主按 gid 从频道表查出，不由 gid 推导（有的频道形如 `102803_ctg1_600343_-_ctg1_600343`）。
 - 频道表进两层缓存：`fetchWeiboGroups` 回源后写内存缓存（键为凭证，换号不串），路由层命中磁盘缓存时也补一次 `rememberHotChannels`，避免热门取数再回源一次 `allGroups`。
-- 磁盘缓存缺少 `hotChannels` 字段（旧版本）按无效处理，强制回源一次，否则「+」弹层会一直为空。
+- 磁盘缓存缺少 `hotChannels` 字段按无效处理，强制回源一次，否则「+」弹层会一直为空。
 - 热门请求的 `refresh` 统一按首屏语义取 `0`；指定 gid 查不到时回落频道表首项，表为空才用 gid 与 containerid 同值的兜底（推荐频道就是这种形态）。
 
 - 分组结构：`groups[0]` 为「默认分组」、`groups[1]` 为「我的分组」；宿主按标题精确匹配，标题缺失才回落下标，避免分区顺序微调后取错。
@@ -680,7 +702,7 @@ ACG     GET https://weibo.com/ajax/statuses/acg
 ```
 
 - 页面 `src/weibo/layout/HotSearchView.tsx` 承载顶栏「热搜」一级菜单的 9 个二级项：一个标签一个端点，切换由菜单驱动，页面内不再重复一排标签。
-- 端点差异只落在地址上（`weiboEndpoints` 的 `WEIBO_AJAX_PATHS`），标签到地址的映射在 `webHotRank.ts` 的 `HOT_RANK_TAB_PATHS`；`weibo/hotRank` 的 `tab` 取值受 `isWeiboHotRankTab` 收窄，防止被当作路径片段拼接。
+- 端点差异只落在地址上（`endpoints.ts` 的 `WEIBO_AJAX_PATHS`），标签到地址的映射在 `api/hotRank.ts` 的 `HOT_RANK_TAB_PATHS`；`weibo/hotRank` 的 `tab` 取值受 `isWeiboHotRankTab` 收窄，防止被当作路径片段拼接。
 - 同城 citycode 规则：固定前缀 `80086` + 四位行政区划代码（如南宁 `4501` → `800864501`）。城市在面板「设置」弹窗里按城市名选择，落 `zhai.weibo.cityCode`（也可在工作区设置里手填其它城市的四位代码）；未配置或非法值回落南宁。预置城市清单按城市名拼音升序排列，下拉里近似字典序。
 - 只有 `band`（侧栏 `bandUnified`）参与 `weibo.json` 缓存；其余标签与同城的榜单内容各不相同，一律实时回源，避免不同标签串数据。
 - 专页使用自己的行组件 `HotSearchRow`（本文件内）：宽页不挂 Tooltip、标题单行截断、徽标略大一档，整行点击打开搜索页；不复用侧栏那一份行样式，侧栏仍用 `layout/WeiboHotRankRow.tsx` 且只取前 10 条。
@@ -694,7 +716,7 @@ ACG     GET https://weibo.com/ajax/statuses/acg
 {存储根}/weibo.json
 ```
 
-- 三项只在**扩展激活时预热一次**：`warmup.ts` 依次取 `allGroups` / `bandUnified` / `statuses/config` 并写入缓存；之后面板打开、切页、顶栏刷新都不再回源。侧栏热搜卡与热搜专页的刷新按钮可强制回源 `weibo/hotRank`（入参 `refresh: true`，只对 `band` 生效；其它标签本就实时回源）。
+- 三项只在**扩展激活时预热一次**：`app/warmup.ts` 依次取 `allGroups` / `bandUnified` / `statuses/config` 并写入缓存；之后面板打开、切页、顶栏刷新都不再回源。侧栏热搜卡与热搜专页的刷新按钮可强制回源 `weibo/hotRank`（入参 `refresh: true`，只对 `band` 生效；其它标签本就实时回源）。
 - 预热必须串行：`webClient` 的最小间隔依赖模块级 `lastRequestAt`，并发调用会同时读到旧值而集体放行，只有串行等待才能让 1.2s 节流真正生效。
 - 同一账号 15 分钟内不重复预热（文件里的 `warmedAt`），避免开发时反复 Reload Window 反复打接口；该时刻只在**至少一项真正取到数据**后写入，全部失败不留冷却，下次激活可自愈；凭证缺失直接返回，任一项失败只记 `warn`，既不弹窗也不影响扩展激活。
 - 文件结构：`version` / `accountKey` / `warmedAt` + 三个条目（`data` + `fetchedAt`）。`accountKey` 是 Cookie 的 SHA-256 前 16 位，**换号即失效**，Cookie 明文绝不落盘；`weibo/credential/clear` 会连带删除整个文件。
@@ -732,7 +754,7 @@ GET https://weibo.com/ajax/statuses/likelist?uid={uid}&page={页码}&with_total=
 - 我的赞同受屏蔽名单约束：`useWeiboLikes` 同样接收 `blockRules` 并在返回前过滤，`page` 与 `totalNumber` 仍按上游口径保留（只影响可见条数）。
 - 未配置 Cookie 时菜单项禁用，视图内只给「去设置」的引导，不发任何请求。
 
-#### 响应结构（2026-11-19 实测，供后续查字段）
+#### 响应结构（供查字段）
 
 ```json
 {
@@ -947,18 +969,18 @@ POST https://weibo.com/ajax/friendships/remarkUpdate   uid={uid}&remark={1-15 �
 
 ### 2.22 宿主侧安全边界
 
-模块的信任边界是「Webview 载荷不可信、上游响应半可信」。以下约束由宿主侧强制，改动前先读审计记录 `docs/modules/weibo-audit.md`。
+模块的信任边界是「Webview 载荷不可信、上游响应半可信」。以下约束由宿主侧强制。
 
 | 边界 | 做法 | 代码位置 |
 |---|---|---|
-| 入参 | 全部协议方法走 `shared/types/weibo` 守卫，失败即 `invalid-payload` | `weiboRoutes.ts` |
-| 凭证 | Cookie 只写 `SecretStorage`；磁盘只存 SHA-256 前 16 位账号指纹；日志与错误文案不含 Cookie | `webCredential.ts`、`weiboCache.ts` |
-| Cookie 发送域 | 图片代理仅在目标为 `weibo.com` 及其子域时附 Cookie | `mediaProxy.ts` |
-| 外链 | `weibo/openPost` 只放行 `weibo.com` 子域与 `t.cn`，且必须是 https | `weiboRoutes.ts` |
-| 图片 / 视频主机 | 地址先过白名单（精确或点分后缀），重定向逐跳复检 | `webTimeline.ts`、`mediaProxy.ts`、`videoServer.ts` |
-| 回环服务 | 只绑 `127.0.0.1`、随机端口、随机令牌、仅 GET/HEAD、非媒体类型拒绝 | `videoServer.ts` |
-| 文件写入 | 图片只在 `weibo-media` 按 URL 哈希落盘；笔记配图只从 `uploads/` 读 | `mediaProxy.ts`、`panel.ts` |
-| Webview 能力 | `upload/*` 只放行 `pick` / `bytes` / `list`；图片默认内联（限 1.5MB），URI 通道需显式开启；错误文案剥标签并截断 200 字 | `panel.ts` |
+| 入参 | 全部协议方法走 `shared/types/weibo` 守卫，失败即 `invalid-payload` | `protocol/routes.ts` |
+| 凭证 | Cookie 只写 `SecretStorage`；磁盘只存 SHA-256 前 16 位账号指纹；日志与错误文案不含 Cookie | `store/credential.ts`、`store/metadataCache.ts` |
+| Cookie 发送域 | 图片代理仅在目标为 `weibo.com` 及其子域时附 Cookie | `media/imageProxy.ts` |
+| 外链 | `weibo/openPost` 只放行 `weibo.com` 子域与 `t.cn`，且必须是 https | `protocol/routes.ts` |
+| 图片 / 视频主机 | 地址先过白名单（精确或点分后缀），重定向逐跳复检 | `timeline/media.ts`、`media/imageProxy.ts`、`media/videoServer.ts` |
+| 回环服务 | 只绑 `127.0.0.1`、随机端口、随机令牌、仅 GET/HEAD、非媒体类型拒绝 | `media/videoServer.ts` |
+| 文件写入 | 图片只在 `weibo-media` 按 URL 哈希落盘；笔记配图只从 `uploads/` 读 | `media/imageProxy.ts`、`app/panel.ts` |
+| Webview 能力 | `upload/*` 只放行 `pick` / `bytes` / `list`；图片默认内联（限 1.5MB），URI 通道需显式开启；错误文案剥标签并截断 200 字 | `app/panel.ts` |
 | CSP | `default-src 'none'`；图片走 data URI；`media-src` 只放行回环与微博视频 CDN | `common/webviewHtml.ts` |
 
 已记录但未修的边界：图片以 base64 内联回传（带宽与内存开销，需改通道）、「评论并转发」两步非原子（失败只回部分结果）、`ffmpeg` 由用户环境提供（只记路径与版本，不做来源校验）。

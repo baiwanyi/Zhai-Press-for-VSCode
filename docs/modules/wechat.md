@@ -4,7 +4,6 @@
 **日期**：2026-12-01
 **状态**：实现中（中继平台改造已完成接入层、账号同步、图文规则与界面骨架；第 10~14 节为界面与导航设计）
 **宿主**：VSCode 插件 Zhai（宅桌面）
-**前身**：v1.0「同步微信公众号」——仅承担「排版 → 草稿箱」单向同步链路
 
 > ✅ **实现口径（以代码为准）**：本文其它章节若与此处冲突，以本节与代码为准。
 >
@@ -30,7 +29,7 @@
 ## 0. 模块目录与存储（设想②）
 
 - **模块定位**：公众号是「分发与管理通道」，源内容来自 `notes/` / `press/` 等模块；本模块不额外建立本地正文目录，仅缓存发布配置、草稿元数据与排版主题。
-- **索引与业务库**：独立 `globalStorage/wechat.db`（与 `press.db` 同模式），承载账号、图文、文章、素材映射与统计缓存（见第 6 节）。原设想「与微博共用 `globalStorage/social.db`」已放弃，原因见 10.1 决策 D3。
+- **索引与业务库**：独立 `globalStorage/wechat.db`（与 `press.db` 同模式），承载账号、图文、文章、素材映射与统计缓存（见第 6 节）。
 - **排版主题 / 模板**：可存 `globalStorage` 或用户配置目录（与 `common.md` 一致），主题以 CSS 文件维护，支持用户自定义覆盖。
 
 ---
@@ -83,13 +82,13 @@
 
 ## 3. 功能清单
 
-> 沿用 v1.0 编号 G1~G14（与 `roadmap.md` S7 引用一致），新增 G15~G25 覆盖写作/发布/管理增强。
+> G1~G25 覆盖写作/发布/管理增强。
 
 | 编号 | 功能点 | 描述 | 优先级 | 状态 |
 |------|--------|------|--------|------|
 | G1 | 凭证配置 | AppID 作为账号别名提交平台并同步，客户端不保存密钥，支持多账号切换 | P0 | 已实现 |
 | G2 | AccessToken 管理 | 集中缓存 + 提前刷新 + 并发去重（singleflight） | P0 | 待实现 |
-| G3 | Markdown → 公众号 HTML | 走 `markdown-one` 管线，输出语义化 HTML | P0 | 待实现 |
+| G3 | Markdown → 公众号 HTML | 走模块内自建 unified 管线（`src/modules/wechat/render.ts`），输出语义化 HTML | P0 | 已实现 |
 | G4 | 样式内联 | `juice` 将主题 CSS 内联（公众号不支持 `<style>`） | P0 | 待实现 |
 | G5 | 代码高亮 | 不做语法高亮：代码块保持纯文本，底色与等宽字体由主题 CSS 提供 | P1 | 不实现 |
 | G6 | 排版主题/样式中心 | 多套主题（字号/行距/引用块/标题装饰），可自定义；参考秀米/135 样式中心 | P1 | 待实现 |
@@ -144,7 +143,7 @@
 ```
 当前文件（notes/press 源）
    │
-   ▼ markdown-one：md → mdast → rehype → HTML
+   ▼ 模块内自建 unified 管线（render.ts）：md → mdast → rehype → HTML
    ├─ 代码块保持纯文本（不做语法高亮）
    ├─ 图片路径收集（相对路径 → 本地绝对路径）
    └─ 生成大纲（用于摘要 / 敏感词预检语料）
@@ -205,7 +204,7 @@
 |--------|----------|------|------|
 | 接口调用 | 内置 `fetch` / 官方 SDK | **内置 fetch** | 接口数量少，无需额外依赖；统一超时与错误处理 |
 | Token 并发 | 各自刷新 / singleflight | **singleflight（Promise 复用）** | 并发刷新会互相失效，是公众号对接的经典坑 |
-| HTML 生成 | `markdown-one` 管线 / 模块内自建 unified 管线 | **模块内自建（已落地，见 `src/modules/wechat/render.ts`）** | `markdown-one` 尚未落地；先把公众号需要的 `remark-parse` + `remark-gfm` + `remark-rehype` + `rehype-stringify` 收在本模块内，后续该管线成熟后整体迁入并复用之 |
+| HTML 生成 | 模块内自建 unified 管线 | **模块内自建（见 `src/modules/wechat/render.ts`）** | `remark-parse` + `remark-gfm` + `remark-rehype` + `rehype-stringify` 与 `juice` 收在本模块内，输出可直接提交草稿箱的内联样式 HTML 片段 |
 | 样式内联 | `juice` / 手写替换 | **juice（已落地）** | 公众号不支持 `<style>` 与外链 CSS，必须内联；根选择器用 `section`，`body` 规则在正文片段里找不到宿主元素会被丢弃 |
 | 代码高亮 | `shiki` / `highlight.js` / 不做 | **公众号渲染不做（宿主侧已移除依赖）** | 主题 CSS 已给 `pre`/`code` 提供底色与等宽字体，可读性足够；shiki 的 `codeToHast` 便捷入口会把全量语言与主题打进宿主产物（约占 9.6 MB、84%，移除后宿主产物由 12.2 MB 降到 2.3 MB）。`shiki` 仍留在 `devDependencies`，仅供 `resources/shadcn` 的按需 highlighter 组件通过类型检查，业务代码未引用、不参与打包 |
 | 图片素材 | 永久素材 / 图文内图片 | **永久素材（已落地）** | 避免历史文章图片失效；按 `local_hash` 复用，只处理 jpg/png 且 ≤10MB，外链图片不上传（平台会屏蔽，故只给 warning） |
@@ -414,31 +413,23 @@ CREATE TABLE IF NOT EXISTS wechat_stats_cache (
 
 **素材复用**：`local_hash` 相同则直接复用已有 `media_id`，避免重复上传消耗配额。
 
-**表关系**：`wechat_accounts` 1—N `wechat_news`，`wechat_news` 1—N `wechat_articles`，`wechat_materials` 以 `local_hash` 关联本地图片。原 v2.0 的 `wechat_drafts` 与 `wechat_published` 已合并进 `wechat_news`（平台侧 draft 与 freepublish 是同一份内容的不同状态，分表会让元数据各写一份），`articles` 的 JSON 字段拆为 `wechat_articles` 行，以支持逐篇校验与统计回填。
+**表关系**：`wechat_accounts` 1—N `wechat_news`，`wechat_news` 1—N `wechat_articles`，`wechat_materials` 以 `local_hash` 关联本地图片。草稿与发布状态统一在 `wechat_news` 一张表（平台侧 draft 与 freepublish 是同一份内容的不同状态），逐篇元信息存 `wechat_articles` 行以支持校验与统计回填。
 
 ---
 
 ## 7. 接口与命令
 
+### 7.1 VS Code 命令
+
+当前只注册三个公众号命令（见 `package.json` 的 `contributes.commands`，实现在 `src/modules/wechat/proxyBindingCommand.ts`）：
+
 | Command ID | 标题 | 说明 |
 |------------|------|------|
-| `zhai.wechat.setup` | 配置公众号 | 填写 AppID/AppSecret |
-| `zhai.wechat.write` | 新建/打开图文 | 从源文档创建或打开草稿编辑 |
-| `zhai.wechat.publish` | 发布到公众号 | 转换 → 预览 → 建草稿/发布 |
-| `zhai.wechat.preview` | 预览排版效果 | Webview 模拟移动端宽度 |
-| `zhai.wechat.schedule` | 定时群发 | 排队到点自动提交 |
-| `zhai.wechat.drafts` | 草稿管理 | 列表/更新/删除 |
-| `zhai.wechat.materials` | 素材管理 | 上传/分组/搜索/复用 |
-| `zhai.wechat.published` | 已发布管理 | 列表/删除/查看数据 |
-| `zhai.wechat.menu` | 菜单管理 | 配置自定义菜单 |
-| `zhai.wechat.autoReply` | 自动回复 | 关注/关键词规则 |
-| `zhai.wechat.fans` | 粉丝管理 | 标签/备注/黑名单 |
-| `zhai.wechat.stats` | 数据概览 | 用户/图文/菜单统计 |
-| `zhai.wechat.history` | 发布历史 | 草稿/发布记录与链接 |
-| `zhai.wechat.template` | 排版模板 | 保存/套用排版 |
-| `zhai.wechat.retry` | 重试失败任务 | 对失败记录重试 |
+| `zhai.wechat.bindDevice` | 绑定公众号中转设备 | 走中转平台设备绑定流程 |
+| `zhai.wechat.createPairingCodeAndBind` | 生成配对码并绑定本机设备 | 生成一次性配对码并把本机设备绑定到中转平台 |
+| `zhai.wechat.revokeDevice` | 吊销公众号中转设备 | 吊销已绑定设备，断开其中转访问能力 |
 
-> 命令保留为快速入口；`drafts` 与 `published` 按 v2.1 的图文模型呈现，分别打开「草稿态图文」与「已推送图文」的筛选视图（见第 12 节）。
+其余入口不是 VS Code 命令：账号与图文的增删改在仪表盘页内路由（`#/wechat`、`#/wechat/{accountId}`，见第 10~12 节），菜单 / 素材 / 统计 / 留言 / 用户 / 推送在工作流 wechat 专属分区（见第 13 节）。
 
 **涉及的平台接口**：
 
@@ -541,18 +532,7 @@ interface WechatPublishResult {
 
 ## 10. 界面架构与落地决策
 
-> **实现进度（2026-10-31）**：M1 账号底座、M2 图文/文章编辑、M3a 渲染管线、M3b 草稿提交、M3c 群发与
-> M4 基础改造已落地——`src/modules/wechat`（库与仓储、凭证、Token 并发管理、账号服务、图文服务、
-> 素材服务、草稿与群发服务、协议路由、`render.ts` 渲染管线与 `theme.ts` 默认主题）、
-> `src/dashboard/wechat`（账号列表页、图文列表页、账号与图文弹窗、文章编辑弹窗、导入与删除确认、群发二次确认）、
-> `src/workflow/wechat`（公众号工作流页与 push / material / menu / fans / stats / comment 六个分区）。
-> 上传阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；
-> 上传与群发都不再写入「进行中」状态，宿主中途退出不会留下卡死状态。
-> 定时群发按产品决定不做。
-> 图文正文已改为**文件为唯一来源**：`newsDocument.ts` 负责目录/文件名规则与标题正文拼装，
-> `wechat_news.dir_path` 与 `wechat_articles.file_path` 记录落盘位置，发布读取文件而非库内 `body`。
-> 文章文件与笔记同构（无 frontmatter、标题即首个 H1、文件名跟随标题，保存时由 `issueRenameService` 对齐），
-> 并已接入 AI 对话、媒体与校对三个常驻分区。
+> **当前实现**：模块代码在 `src/modules/wechat`（库与仓储、凭证、Token 并发管理、账号服务、图文服务、素材服务、草稿与群发服务、协议路由、`render.ts` 渲染管线与 `theme.ts` 默认主题），界面在 `src/dashboard/wechat`（账号列表、图文列表、账号与图文弹窗、文章编辑弹窗、导入与删除确认、群发二次确认）与 `src/workflow/wechat`（六个专属分区）。上传阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；上传与群发都不写「进行中」状态，宿主中途退出不会留下卡死状态。定时群发按产品决定不做。图文正文以文件为唯一来源：`newsDocument.ts` 负责目录/文件名规则与标题正文拼装，`wechat_news.dir_path` 与 `wechat_articles.file_path` 记录落盘位置，发布读取文件而非库内 `body`；文章文件与笔记同构（无 frontmatter、标题即首个 H1、文件名跟随标题，保存时由 `WechatNewsRenameService` 对齐），并已接入 AI 对话、媒体与校对三个常驻分区。
 
 ### 10.1 三个关键决策
 
@@ -594,7 +574,7 @@ interface WechatPublishResult {
 - 路由仍由 `core/routing.ts` 的纯函数承担，`dashboardScreen.tsx` 是唯一切换点，页面只接收导航回调。
 - `accountId` 为本地生成的短 id（`^[a-z0-9-]{1,64}$`），解析时按白名单收窄，不合法即回落首页，避免 hash 承载任意字符串。
 - `readContentScope` 已扩展：`context.selectedModule === 'wechat'` 也判为 wechat 归属（公众号管理不再是「打开 `wechat/` 目录文档」的场景），否则工作流侧栏不会出现专属分区；对话作用域固定为模块键 `wechat`——图文目录不承载账号信息，切换公众号不切换会话，禁止从文档路径反推账号作用域。
-- `SCOPE_SECTIONS.wechat` 已由空数组扩为六项，`pressSections.ts` 的分区白名单同步扩充，避免「类型里有、校验里缺」导致宿主视图请求被静默丢弃。
+- `SCOPE_SECTIONS.wechat` 在 `src/workflow/layout/contentScope.ts` 定义为六项，宿主视图请求的分区白名单与之对齐，避免「类型里有、校验里缺」导致请求被静默丢弃。
 - 页内路由本身不会设置 `selectedModule`：`#/wechat` 与 `#/wechat/{accountId}` 挂载时会调用 `workflow/selectModule`（只设模块、不聚焦面板）补齐该状态，否则侧栏六分区在正常操作下不可达。
 
 ### 10.4 协议拆分
@@ -654,7 +634,7 @@ interface WechatPublishResult {
 
 | 维度 | 设计 |
 |------|------|
-| 凭证边界 | 客户端完全不保存 AppSecret（密钥只在平台侧密文存储）；升级时清理历史的 `zhai.wechat.appSecret.{accountId}` 残留键 |
+| 凭证边界 | 客户端完全不保存 AppSecret（密钥只在平台侧密文存储） |
 | 设置拆分 | 「账号设置」只含名称、类型、默认作者与备注（`wechat/account/create|update`）；「公众号信息卡」内填写 AppID（`wechat/account/credentials`），保存后立即鉴权并同步至平台；未配置 AppID 的账号不能建图文 |
 | Token 隔离 | Token 缓存与 singleflight 均按 `accountId` 分桶，账号之间互不影响 |
 | 切换主路径 | 返回列表点另一账号（与「作品列表 → 作品详情」一致） |
@@ -737,7 +717,7 @@ interface WechatPublishResult {
 > 新建、导入、保存都先把正文写进该文件再落库，发布只读文件内容，文件缺失或正文为空时整批拒绝，不静默回退库内镜像。
 > 仪表盘不再提供文章表单：添加与导入都直接把内容落成图文 md 并打开编辑器，正文只在编辑器里改；
 > 标题、作者、摘要、封面与留言开关在工作流「上传管理」页展开图文后逐篇设置（`wechat/article/meta`），
-> 改标题会重写一级标题并同步重命名文件；在编辑器里改了一级标题并保存时，`issueRenameService` 同样把文件名与库内标题对齐；
+> 改标题会重写一级标题并同步重命名文件；在编辑器里改了一级标题并保存时，`WechatNewsRenameService` 同样把文件名与库内标题对齐；
 > 封面只接受 jpg/png，路径由宿主签发，未指定时取正文第一张本地图片；
 > 上传到素材库后，图文菜单提供「到素材库群发」，地址由宿主固定解析，前端只传标识。
 > 群发不在本地发起：`freepublish/submit` 与额度查询能力保留在 `publishService` 里供素材库侧复用，
@@ -881,8 +861,7 @@ draft ──上传成功──> uploaded
 
 ## 15. 剩余待办与交接
 
-> 本节记录截至 2026-10-31 的实现边界，后续接着做时从这里开始，不必重读全文。
-> 真实接口验证步骤见 `docs/plan/公众号验证清单.md`；**所有 `api.weixin.qq.com` 调用都尚未经过一次真实往返**。
+> 本节记录当前实现边界与剩余待办。
 
 ### 15.1 已落地能力
 
@@ -914,7 +893,6 @@ draft ──上传成功──> uploaded
 | P2 | 素材语音 / 视频、引用次数、与本地媒体库互通 | `materialService` 只处理 image；`src/modules/media` 已有本地库 | 无 |
 | P3 | 后台任务队列 | 现在是进程内任务表 + 标记 `pushing` + 启动回收（10 分钟阈值）；没有跨页面续跑与队列 | 无 |
 | P3 | 草稿幂等 | 复用 `media_id` 走 `draft/update`，但未按 `html_hash` 集合判定内容是否变化，内容没改也会重写草稿 | 无 |
-| P3 | 渲染管线统一 | `wechat/render.ts` 是模块内自建 unified 管线，待 `markdown-one` 成熟后整体迁入 | markdown-one 落地 |
 
 ### 15.3 明确不做的项
 

@@ -1,9 +1,8 @@
-# 编辑区 Markdown 富文本编辑器（复制 / 划线 / 批注 / AI 查询）可行性方案
+# 编辑区 Markdown 富文本编辑器（复制 / 划线 / 批注 / AI 查询）技术说明
 
-**版本**：1.5
-**日期**：2026-11-12
-**状态**：方案评审（Notion-like 基座定为开源自建，附扩展清单与依赖核对项）；文中「Frontmatter 只读信息卡片」未实现，项目不写 frontmatter
-**宿主**：VSCode 插件 Zhai（宅写作），Markdown 主存储 + SQLite 缓存索引
+> 本方案已落地，当前实现见 `src/editor/`；TipTap 3 + 开源自建 Notion-like 基座，划线与批注存于独立 SQLite 标注库。
+> 项目不写 frontmatter，文中「Frontmatter 只读信息卡片」未实现。
+> 宿主：VSCode 插件「宅写作」，Markdown 主存储 + SQLite 缓存索引。
 
 ---
 

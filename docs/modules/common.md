@@ -33,20 +33,20 @@
                     │  存储架构 · 索引 · 检索        │
                     │  配置 · 密钥 · 消息协议        │
                     └──────────────┬───────────────┘
-       ┌───────────────┬───────────┼───────────┬───────────────┐
-       ▼               ▼           ▼           ▼               ▼
-   Markdown ONE     笔记        写作        阅读            知识库
-   (解析/导出)     (组织/链接)  (创作/设定)  (TXT 阅读)      (RAG 检索)
-       └───────────────┴───────────┼───────────┴───────────────┘
-                                   ▼
-                    AI Chat（消费检索结果作为上下文）
-                    同步微博 / 同步公众号（消费正文做发布）
+       ┌───────────────┬───────────────┐
+       ▼               ▼
+      笔记             写作
+   (组织/链接)      (创作/设定)
+       └───────────────┼───────────────┘
+                       ▼
+        AI Chat（消费检索结果作为上下文）
+        同步微博 / 同步公众号（消费正文做发布）
 ```
 
 ### 1.5 存储根与模块目录（对应设想①②③）
 
 - **① 文档保存目录**：插件配置项 `zhai.storage.rootPath` 指向一个根目录，全模块 Markdown 主存储位于其下；用户可 `git init` 跟踪该目录、随时同步到 Git（索引库不进 Git，见 ⑥）。
-- **② 模块目录**：根目录下划分 `notes/`、`press/`、`reader/` 三大模块目录，分别对应笔记 / 小说写作 / 阅读模块（详见各模块文档）。
+- **② 模块目录**：根目录下划分 `notes/`、`press/` 等模块目录，分别对应笔记 / 小说写作等（详见各模块文档）。
 - **③ SQLite 索引维度**：索引库（`globalStorage/index.db` 及各模块库）以**文档保存目录相对路径（模块 / 子目录 / 文件名）**为唯一 key，逻辑上「按目录 + 文件名管理」；索引只存元数据，随时可删库重建。
 
 ---
@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS files (
     word_count  INTEGER NOT NULL DEFAULT 0,
     tags        TEXT    NOT NULL DEFAULT '[]',  -- JSON 数组
     characters  TEXT    NOT NULL DEFAULT '[]',  -- 抽取的角色/术语（JSON 数组）
-    summary     TEXT,               -- AI 摘要（预留，见 knowledge-base.md）
+    summary     TEXT,               -- AI 摘要（预留）
     hash        TEXT,               -- 内容 hash，用于跳过无实质变更的重写
     mtime       TEXT NOT NULL,      -- 文件最后修改时间 ISO 字符串
     created_at  TEXT NOT NULL,
@@ -240,7 +240,7 @@ PRAGMA foreign_keys = ON;
 
 | Key | 类型 | 默认值 | 说明 |
 |-----|------|--------|------|
-| `zhai.storage.rootPath` | string | ``（空=工作区根） | 文档保存目录（设想①）；其下划分 notes/、press/、reader/ 模块目录，可 git 跟踪 |
+| `zhai.storage.rootPath` | string | ``（空=工作区根） | 文档保存目录；其下划分 notes/、press/ 等模块目录，可 git 跟踪 |
 | `zhai.index.exclude` | string[] | `["**/node_modules/**", "**/.git/**"]` | 索引排除的 glob |
 | `zhai.index.debounceMs` | number | `500` | 增量索引防抖毫秒数 |
 | `zhai.index.rebuildOnActivate` | boolean | `true` | 激活时自检并按需重建 |

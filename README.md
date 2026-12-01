@@ -12,35 +12,22 @@
 
 ## 文档索引
 
-**排期**
-
 | 文档 | 说明 |
 |------|------|
-| [docs/roadmap.md](docs/roadmap.md) | 开发路线图：阶段划分、依赖顺序、里程碑与工时估算 |
-
-**模块设计文档（插件形态）**
-
-| 文档 | 说明 |
-|------|------|
+| [docs/development.md](docs/development.md) | 开发指南：工程结构、命令、编码与安全规范 |
+| [docs/roadmap.md](docs/roadmap.md) | 产品路线图：当前版本能力与演进原则 |
 | [docs/modules/common.md](docs/modules/common.md) | 通用：存储架构、增量索引、FTS5 检索、配置与密钥、消息协议 |
 | [docs/modules/ai-chat.md](docs/modules/ai-chat.md) | AI Chat：写作 / 对话双模式、diff 逐段接受、`@` 上下文、流式协议 |
 | [docs/modules/notes.md](docs/modules/notes.md) | 笔记：目录笔记本、双向链接、修订快照、模板与网页剪藏 |
-| [docs/modules/press.md](docs/modules/press.md) | 小说写作（Press）：作品-卷-章结构、README/Chapter 目录、扁平设定文档、章节文档体（本章介绍/角色链接/金手指）、AI 副驾、伏笔情节线、导出 |
-| [docs/modules/reader.md](docs/modules/reader.md) | 阅读：TXT 导入去重、编码检测、虚拟滚动、书签与全文搜索 |
-| [docs/modules/knowledge-base.md](docs/modules/knowledge-base.md) | 知识库：分块索引、混合检索、RAG 问答与溯源、术语表 |
-| [docs/modules/markdown-one.md](docs/modules/markdown-one.md) | Markdown ONE：统一解析管线、格式化、图片本地化与导出 |
-| [docs/modules/weibo.md](docs/modules/weibo.md) | 微博浏览器：网页端同源 ajax 的时间线 / 热门 / 热搜浏览，评论 / 点赞 / 转发 / 发布与保存为笔记 |
-| [docs/modules/wechat.md](docs/modules/wechat.md) | 微信公众号：Markdown 写作/排版、草稿箱、素材管理、群发发布与基础运营 |
-
-**历史参考文档（宅桌面时期）**
-
-| 文档 | 说明 |
-|------|------|
-| [docs/prd.md](docs/prd.md) | 产品需求文档：模块功能、API 总览、数据指标、非功能需求 |
-| [docs/development.md](docs/development.md) | 全栈开发计划书：阶段划分、任务清单、工时估算 |
-| [docs/optimization.md](docs/optimization.md) | 安全 / 稳定性 / 性能优化项（P0~P3） |
-| [docs/modules/dashboard.md](docs/modules/dashboard.md) | 仪表盘：统计聚合 API 与快捷方式网格设计 |
-| [docs/modules/extension.md](docs/modules/extension.md) | 浏览器扩展：截图 OCR、选中文本、整页采集 |
+| [docs/modules/press.md](docs/modules/press.md) | 小说写作（Press）：作品-卷-章结构、设定、大纲、AI 副驾、伏笔、快照与导出 |
+| [docs/modules/proofread.md](docs/modules/proofread.md) | 校对：本地规则与朱雀语义检测、词库维护 |
+| [docs/modules/imagegen.md](docs/modules/imagegen.md) | 生图：提示词、画风、比例与生成链路 |
+| [docs/modules/media.md](docs/modules/media.md) | 媒体：图片库、命名与参数 |
+| [docs/modules/stock.md](docs/modules/stock.md) | 素材：资料管理与统计 |
+| [docs/modules/weibo.md](docs/modules/weibo.md) | 微博浏览器：网页端同源 ajax 的时间线 / 热门 / 热搜浏览与互动 |
+| [docs/modules/wechat.md](docs/modules/wechat.md) | 微信公众号：经云端中转的素材、草稿、菜单、粉丝、统计与发布 |
+| [docs/modules/dashboard.md](docs/modules/dashboard.md) | 仪表盘：视图组合与统计卡片 |
+| [cloudbase/README.md](cloudbase/README.md) | 微信公众号 API 中转平台：云函数、网关与安全设计 |
 
 ## 功能需求
 
@@ -48,7 +35,7 @@
 
 > 详细设计：[docs/modules/common.md](docs/modules/common.md)
 
-- [SQLite 仅做缓存 Markdown 做主存储](docs/plan/SQLite%20仅做缓存%20Markdown%20做主存储.md)
+- SQLite 仅做缓存，Markdown 做主存储
     - Markdown（主存储）：正文、章节标题、角色设定、大纲，用户直接用 VSCode 打开编辑，享受 Git 版本管理、多光标与沉浸式写作
     - SQLite（缓存索引）：只存元数据（文件路径、标题、字数、标签、角色、摘要、mtime），**不存正文全文**，随时可删库重建
     - 增量同步：`createFileSystemWatcher('**/*.md')` 监听增 / 改 / 删，防抖 500ms 后 `INSERT OR REPLACE`；批量变更（如 Git Pull）走队列批处理，避免卡顿
@@ -126,58 +113,31 @@
 - 统计与激励：日 / 周写作目标进度、连更天数、创作热力图、写作日历、番茄钟（25 分钟写作 + 5 分钟休息）
 - 导入导出：导入 .md / .docx / .txt；导出 .md / .docx / EPUB / PDF，支持单章 / 多章 / 整部
 
-### 阅读
-
-> 详细设计：[docs/modules/reader.md](docs/modules/reader.md)
-> 本地 TXT 只读阅读器：只读取与记录，不修改、不移动、不重写源文件；元数据存储于 `globalStorage/reader.db`。
-
-- 导入：目录递归扫描 `.txt`、流式 MD5 去重（`file_hash` UNIQUE）、编码自动检测（jschardet + iconv-lite，UTF-8 / GBK / Big5）
-- 阅读：虚拟滚动（>100MB 文件不卡顿）、章节解析（第X章 / Chapter X，支持中文与阿拉伯数字）、进度持久化（行号 + 偏移 + 百分比）
-- 体验：翻页 / 滚动双模式、字体 / 行距 / 亮度调节、4 种主题（护眼绿 / 羊皮纸 / 暗黑 / 高对比）、阅读时长与已读字数统计
-- 书签与搜索：书签 CRUD + 侧边栏点击跳转，FTS5 全文搜索 + 关键词高亮定位原文
-- 组织：书架分组（在读 / 收藏 / 完结）、回收站与恢复、阅读偏好持久化
-
 ### 微博浏览器
 
 > 详细设计：[docs/modules/weibo.md](docs/modules/weibo.md)
-> 基于微博开放平台官方 API（OAuth2）设计，合规可控；点赞/转发/图文发布/分组/上传等官方未开放能力已明确降级，不引入私有 API。
+> 采用微博网页端同源 ajax 协议与登录态 Cookie 鉴权，不依赖开放平台 OAuth2。
 
-- 浏览：VSCode 侧边栏内查看首页时间线（`home_timeline`），瀑布流（masonry）流式布局与媒体懒加载
-- 评论：通过官方 `comments/*` 读取与发表评论、回复，乐观更新 + 失败回滚 + 本地幂等去重
-- 表情渲染：通过官方 `emotions` 接口获取并正确渲染微博表情包
-- 发布：笔记/章节一键转微博，发布前可由 AI 润色编辑（diff 对比采纳）；默认走 `statuses/share` 链接分享，获高级权限后升级图文发布
-- 媒体归档：图片/视频经微博官网 ajax 接口取 JSON 解析直链下载（须带 Referer 头），按 `weibo-{uid}-{YYYYMMDDHHmm}-{postId}-{seq}.{ext}` 统一规范命名落盘
-- 账号与授权：标准 OAuth2 登录，Token 存 `SecretStorage`，支持多账号切换与过期刷新/撤销
-- 可靠性：失败重试指数退避 + 分桶限流 + 超时；发布与评论均本地去重，避免重复操作
+- 浏览：首页时间线、热门、热搜与话题，瀑布流布局与媒体懒加载
+- 互动：评论、回复、点赞、转发与发布，失败不重试、由用户手动重发
+- 媒体归档：图片 / 视频直链下载，按统一规范命名落盘
+- 凭证：仅保存网页登录 Cookie，历史 AppSecret 字段已清理
 
 ### 微信公众号
 
 > 详细设计：[docs/modules/wechat.md](docs/modules/wechat.md)
-> 本模块能力与公众号主体类型强相关（群发需认证、调用需 IP 白名单），实现前需完成权限验证。
+> 客户端不直连微信开放平台、不保存 AppSecret，全部业务动作经云端统一中转。
 
-- 写作即排版：Markdown → 公众号 HTML（内联样式、代码块主题样式、模板/样式中心），支持封面/摘要/作者/原创声明/留言/话题
-- 素材资产化：图片/语音/视频上传为永久素材，分组、搜索、复用，避免外链失效
-- 一键发布：草稿箱 → 群发/发布（`freepublish`）/ 定时群发，支持预览给指定微信号
-- 运营管理：自定义菜单、自动回复、用户管理（检索筛选、详情与 UnionID 关联、标签 CRUD、打标与取消、备注、黑名单、数据同步与断点续跑）、已发布管理与数据概览（接口可得范围内）
-- 可靠性：Access Token 并发去重存于 `SecretStorage`、IP 白名单可诊断、失败指数退避重试、发布操作幂等
+- 写作即排版：Markdown → 公众号 HTML，支持封面、摘要与原创声明
+- 素材资产化：图片 / 语音 / 视频上传为永久素材，支持分组与复用
+- 发布管理：草稿箱、发布与已发布管理
+- 运营管理：自定义菜单、自动回复、粉丝检索与标签、数据统计
+- 设备绑定：通过配对码绑定设备，凭证由云端持有并定期刷新
 
-### 知识库
+### 校对与生图
 
-> 详细设计：[docs/modules/knowledge-base.md](docs/modules/knowledge-base.md)
+> 详细设计：[docs/modules/proofread.md](docs/modules/proofread.md)、[docs/modules/imagegen.md](docs/modules/imagegen.md)、[docs/modules/media.md](docs/modules/media.md)
 
-- 索引：以工作区 Markdown 为语料，FTS5 全文索引（可选叠加向量索引），随文件变更增量更新
-- RAG 问答：检索 Top-N 片段注入 AI 上下文，回答附引用来源，点击跳转原文位置
-- 知识卡片：抽取角色名、地名、设定条目，自动生成术语表与索引页
-- 引用追溯：展示某片段被哪些笔记 / 章节引用，引用关系双向更新
-- 维护：一键重建索引，展示索引状态与覆盖率
-
-### Markdown ONE
-
-> 详细设计：[docs/modules/markdown-one.md](docs/modules/markdown-one.md)
-
-- 统一 Markdown 处理管线：Frontmatter 解析与校验、正文规范化（标题层级、列表、空行、中英文标点）
-- 增强语法：`[[双向链接]]`、`#标签`、告警块、表格、脚注、Mermaid
-- 图片处理：外链一键本地化、相对路径重写、批量压缩
-- 导出：单文件 / 合并导出为 Markdown、HTML、PDF
-- 目录与锚点：自动生成 TOC，随保存更新
-- 与 VSCode 原生编辑器保持一致：保存即同步索引，无需切换到其他编辑器
+- 校对：本地规则与朱雀语义检测，支持错误写法词库与一键写回
+- 生图：按作品出图，支持画面风格、比例、提示词库与角色设定图
+- 媒体：图库浏览、筛选、设为封面与批量操作
