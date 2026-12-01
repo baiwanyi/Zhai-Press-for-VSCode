@@ -20,7 +20,7 @@ export interface CommentReplyDraft {
 /** 留言页交互动作：页面收拢一份后下发给各布局组件，避免逐条透传回调 */
 export interface WechatCommentActions {
     onChangeFilter: (filter: CommentFilter) => void
-    onSelectNews: (issueId: string) => void
+    onSelectNews: (newsId: string) => void
     onSelectArticle: (sortIndex: number) => void
     onReload: () => void
     onLoadMore: () => void

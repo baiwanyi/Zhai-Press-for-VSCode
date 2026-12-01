@@ -9,10 +9,10 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WechatNewsSummary, WechatCommentSummary } from '../src/shared/types/wechat'
 
-/** request 替身：批次与留言分别由用例设定，避免互相干扰 */
+/** request 替身：图文与留言分别由用例设定，避免互相干扰 */
 const { requestMock } = vi.hoisted(() => ({
     requestMock: vi.fn((method: string): Promise<unknown> => {
-        if (method === 'wechat/issues') {
+        if (method === 'wechat/news') {
             return Promise.resolve([])
         }
         return Promise.resolve({ comments: [], total: 0 })
@@ -51,14 +51,14 @@ function comment(id: number): WechatCommentSummary {
 beforeEach(() => {
     vi.clearAllMocks()
     requestMock.mockImplementation((method: string): Promise<unknown> => {
-        if (method === 'wechat/issues') {
+        if (method === 'wechat/news') {
             return Promise.resolve([])
         }
         return Promise.resolve({ comments: [], total: 0 })
     })
 })
 
-/** 断言：无论批次为何，status 都必须离开 loading */
+/** 断言：无论图文为何，status 都必须离开 loading */
 async function expectReady(): Promise<void> {
     const { result } = renderHook(() => useWechatComments('acc-1'))
     await waitFor(() => {
@@ -68,16 +68,16 @@ async function expectReady(): Promise<void> {
 }
 
 describe('useWechatComments Loading 收尾', () => {
-    it('批次列表为空时退出 loading', async () => {
+    it('图文列表为空时退出 loading', async () => {
         requestMock.mockImplementation((method: string): Promise<unknown> =>
-            method === 'wechat/issues' ? Promise.resolve([]) : Promise.resolve({ comments: [], total: 0 }),
+            method === 'wechat/news' ? Promise.resolve([]) : Promise.resolve({ comments: [], total: 0 }),
         )
         await expectReady()
     })
 
     it('只有草稿图文时退出 loading', async () => {
         requestMock.mockImplementation((method: string): Promise<unknown> =>
-            method === 'wechat/issues'
+            method === 'wechat/news'
                 ? Promise.resolve([createNews({ status: 'draft', publishedAt: undefined })])
                 : Promise.resolve({ comments: [], total: 0 }),
         )
@@ -86,7 +86,7 @@ describe('useWechatComments Loading 收尾', () => {
 
     it('已群发但没有文章时退出 loading', async () => {
         requestMock.mockImplementation((method: string): Promise<unknown> =>
-            method === 'wechat/issues'
+            method === 'wechat/news'
                 ? Promise.resolve([createNews({ articles: [] })])
                 : Promise.resolve({ comments: [], total: 0 }),
         )
@@ -95,7 +95,7 @@ describe('useWechatComments Loading 收尾', () => {
 
     it('有可查看图文时选中首篇并加载留言', async () => {
         requestMock.mockImplementation((method: string): Promise<unknown> => {
-            if (method === 'wechat/issues') {
+            if (method === 'wechat/news') {
                 return Promise.resolve([createNews()])
             }
             return Promise.resolve({ comments: [comment(1)], total: 1 })
@@ -113,7 +113,7 @@ describe('useWechatComments Loading 收尾', () => {
     it('刷新后当前图文被删除时自动选中仍存在的图文', async () => {
         let news = [createNews({ id: 'iss-old' }), createNews({ id: 'iss-new' })]
         requestMock.mockImplementation((method: string): Promise<unknown> => {
-            if (method === 'wechat/issues') {
+            if (method === 'wechat/news') {
                 return Promise.resolve(news)
             }
             return Promise.resolve({ comments: [], total: 0 })

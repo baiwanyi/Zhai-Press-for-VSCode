@@ -20,6 +20,8 @@ export const WECHAT_METHODS = {
     accountRemove: 'wechat/account/remove',
     /** 账号：选中 */
     accountSelect: 'wechat/account/select',
+    /** 账号：同步至中转平台 */
+    accountSync: 'wechat/account/sync',
     /** 账号：连通性测试 */
     accountTest: 'wechat/account/test',
     /** 账号：更新 */
@@ -60,16 +62,16 @@ export const WECHAT_METHODS = {
     coverPreview: 'wechat/cover/preview',
     /** 封面：来源 */
     coverSource: 'wechat/cover/source',
-    /** 批次：新建 */
-    issueCreate: 'wechat/issue/create',
-    /** 批次：详情 */
-    issueDetail: 'wechat/issue/detail',
-    /** 批次：发布 */
-    issuePublish: 'wechat/issue/publish',
-    /** 批次：发布草稿 */
-    issuePublishDraft: 'wechat/issue/publishDraft',
-    /** 批次：删除 */
-    issueRemove: 'wechat/issue/remove',
+    /** 图文：新建 */
+    newsCreate: 'wechat/news/create',
+    /** 图文：详情 */
+    newsDetail: 'wechat/news/detail',
+    /** 图文：发布 */
+    newsPublish: 'wechat/news/publish',
+    /** 图文：发布草稿 */
+    newsPublishDraft: 'wechat/news/publishDraft',
+    /** 图文：删除 */
+    newsRemove: 'wechat/news/remove',
     /** 用户：拉黑与解除 */
     fansBlacklist: 'wechat/fans/blacklist',
     /** 用户：详情 */
@@ -94,12 +96,12 @@ export const WECHAT_METHODS = {
     tagRename: 'wechat/fans/tag/rename',
     /** 标签：列表 */
     tags: 'wechat/fans/tags',
-    /** 批次列表 */
-    issues: 'wechat/issues',
-    /** 批次合并 */
-    issuesMerge: 'wechat/issues/merge',
-    /** 批次批量删除 */
-    issuesRemoveBatch: 'wechat/issues/removeBatch',
+    /** 图文列表 */
+    news: 'wechat/news',
+    /** 图文合并 */
+    newsMerge: 'wechat/news/merge',
+    /** 图文批量删除 */
+    newsRemoveBatch: 'wechat/news/removeBatch',
     /** 素材：列表 */
     materialList: 'wechat/material/list',
     /** 素材：删除 */
@@ -126,6 +128,16 @@ export const WECHAT_METHODS = {
     menuDelete: 'wechat/menu/delete',
     /** 菜单：仅保存本地草稿，不调用公众号平台 */
     menuSaveDraft: 'wechat/menu/saveDraft',
+    /** 平台接入：设备列表 */
+    proxyDevices: 'wechat/proxy/devices',
+    /** 平台接入：登出当前会话（不影响其它设备） */
+    proxyLogout: 'wechat/proxy/logout',
+    /** 平台接入：用配对码绑定设备 */
+    proxyPair: 'wechat/proxy/pair',
+    /** 平台接入：吊销指定设备 */
+    proxyRevoke: 'wechat/proxy/revoke',
+    /** 平台接入：配对与会话状态 */
+    proxyStatus: 'wechat/proxy/status',
     /** 发布配额 */
     publishQuota: 'wechat/publishQuota',
     /** 统计概览 */

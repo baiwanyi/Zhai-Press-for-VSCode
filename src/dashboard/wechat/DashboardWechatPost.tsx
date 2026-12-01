@@ -29,6 +29,7 @@ import { useWechatModuleSync } from './hooks/useWechatModuleSync'
 import { useWechatNews } from './hooks/useWechatNews'
 import { useWechatNewsQuery } from './hooks/useWechatNewsQuery'
 import { WechatNewsList } from './layout/WechatNewsList'
+import { WechatPostAccountCard } from './layout/WechatPostAccountCard'
 import { WechatPostDialogs } from './layout/WechatPostDialogs'
 import { WechatPostFooter } from './layout/WechatPostFooter'
 import { WechatPostHeader } from './layout/WechatPostHeader'
@@ -36,13 +37,19 @@ import { formatAccountMeta, formatAccountStatusHint, readDefaultArticleAuthor, W
 import type { JSX } from 'react'
 
 interface DashboardWechatPostProps {
-    /** 当前账号 id：由路由外壳下发，来自 #/wechat/{accountId} */
-    accountId: string
-    /** 账号被删除后的出口：由路由外壳下发，回到账号列表 */
+    /** 当前账号 id：null 表示图文列表入口（#/wechat），沿用宿主已选账号 */
+    accountId: string | null
+    /** 无账号或账号被删除时的出口：回到图文列表 */
     onRemoved: () => void
+    /** 添加账号：跳转工作流「账号管理」分区 */
+    onAddAccount: () => void
 }
 
-export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPostProps): JSX.Element {
+export function DashboardWechatPost({
+    accountId,
+    onRemoved,
+    onAddAccount,
+}: DashboardWechatPostProps): JSX.Element {
     // 直接落到账号页（刷新、深链）时同样需要同步模块，否则侧栏不会出现公众号分区
     useWechatModuleSync()
     const {
@@ -54,12 +61,18 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         reload: reloadAccounts,
         updateAccount,
         saveCredentials,
+        syncAccount,
         removeAccount,
         testAccount,
         selectAccount,
     } = useWechatAccounts()
 
-    const account = useMemo(() => accounts.find((item) => item.id === accountId) ?? null, [accountId, accounts])
+    /** 生效账号：路径指定优先，其次宿主已选，最后回落到第一个账号（列表是模块级的，不需要强依赖选择） */
+    const effectiveAccountId = accountId ?? selectedId ?? accounts[0]?.id ?? null
+    const account = useMemo(
+        () => accounts.find((item) => item.id === effectiveAccountId) ?? null,
+        [accounts, effectiveAccountId],
+    )
 
     /**
      * 按路径设置宿主当前账号：工作流六分区的作用域来自 selectedId，深链或刷新进入账号页时
@@ -67,10 +80,23 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
      * 账号不在快照中时（被删除或手改链接）不写宿主，避免选定态指向无效账号。
      */
     useEffect(() => {
-        if (accountStatus === 'ready' && account !== null && selectedId !== accountId) {
-            void selectAccount(accountId)
+        if (accountStatus !== 'ready') {
+            return
         }
-    }, [account, accountId, accountStatus, selectedId, selectAccount])
+        if (accountId !== null) {
+            if (account !== null && selectedId !== accountId) {
+                void selectAccount(accountId)
+            }
+            return
+        }
+        // 无路径 id 时，若宿主还没有选定账号，用第一个账号补齐，保证运营页与信息卡口径一致
+        if (selectedId === null && accounts.length > 0) {
+            const [first] = accounts
+            if (first !== undefined) {
+                void selectAccount(first.id)
+            }
+        }
+    }, [account, accountId, accountStatus, accounts, selectedId, selectAccount])
 
     const {
         news,
@@ -91,7 +117,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         publishDraft,
         publishProgress,
         openBackend,
-    } = useWechatNews(accountId)
+    } = useWechatNews(account?.id ?? '')
 
     const query = useWechatNewsQuery(news)
     // 图文是本地分批渲染、没有在途请求，哨兵只承担滚动续载，转圈恒为隐形占位
@@ -102,7 +128,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
     })
     const content = useWechatContentDialogs({ updateArticleMeta, saveArticleCover, removeArticle, removeNews })
     const accountDialogs = useWechatAccountDialogs({
-        accountId,
+        accountId: account?.id ?? '',
         onRemoved,
         updateAccount,
         saveCredentials,
@@ -121,6 +147,20 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
     const handleCreateNews = useCallback((): void => {
         void createNews()
     }, [createNews])
+
+    /**
+     * 切换公众号：只写宿主选定，图文列表与 AI 对话都不随之变化，变化的只是各运营页的数据源。
+     * 关键约束：从带 id 的深链进入时先回到 `#/wechat`，否则路径会把当前账号锁死、下拉切换看起来无效。
+     */
+    const handleSelectAccount = useCallback(
+        (id: string): void => {
+            void selectAccount(id)
+            if (accountId !== null) {
+                onRemoved()
+            }
+        },
+        [accountId, onRemoved, selectAccount],
+    )
 
     /** 添加文章：宿主直接建 md 文件并打开编辑器，标题与封面等元信息随后在工作流面板设置 */
     const handleAddArticle = useCallback(
@@ -173,15 +213,31 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
         )
     }
 
-    if (account === null) {
+    if (accounts.length === 0) {
         return (
-            <Empty title="找不到该公众号账号" description="账号可能已被删除，或链接里的标识不完整。" icon={Send}>
-                <Button variant="outline" onClick={onRemoved}>
-                    返回账号列表
+            <Empty
+                title="还没有公众号账号"
+                description="添加账号并填写账号别名后会同步至中转平台，随后就能在这里新建图文。"
+                icon={Send}
+            >
+                <Button variant="primary" onClick={onAddAccount}>
+                    添加账号
                 </Button>
             </Empty>
         )
     }
+
+    if (account === null) {
+        return (
+            <Empty title="正在准备公众号信息" description="请稍后重试，或到「账号管理」重新选择一个公众号。" icon={Send}>
+                <Button variant="outline" onClick={onAddAccount}>
+                    去账号管理
+                </Button>
+            </Empty>
+        )
+    }
+
+
 
     const statusText =
         account.status === 'connected'
@@ -194,11 +250,31 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                 <WechatPostHeader
                     account={account}
                     statusText={statusText}
+                    keyword={query.keyword}
                     filter={query.filter}
                     sort={query.sort}
+                    isCreateDisabled={isNewsMutating}
+                    onKeywordChange={query.setKeyword}
                     onFilterChange={query.setFilter}
                     onSortChange={query.setSort}
+                    onCreate={handleCreateNews}
                 />
+                {/* 公众号信息卡：固定在列表之上，改别名即提交平台，也可切换其它公众号 */}
+                <div className="shrink-0 px-3 pb-2">
+                    <WechatPostAccountCard
+                        account={account}
+                        accounts={accounts}
+                        isAccountBusy={isAccountMutating}
+                        onSelectAccount={handleSelectAccount}
+                        onSaveAlias={(input) => saveCredentials({ id: account.id, appId: input.appId })}
+                        onSync={() => void syncAccount(account.id)}
+                        onTest={() => void testAccount(account.id)}
+                        onShowQrcode={() => setQrcodeAccount(account)}
+                        onOpenBackend={() => void openBackend()}
+                        onEdit={accountDialogs.edit.open}
+                        onRemove={accountDialogs.remove.open}
+                    />
+                </div>
                 <AppContent isScrollable>
                     {/* 上传阶段：宿主分阶段播报，动作结束后由 hook 清空 */}
                     {publishProgress !== null && (
@@ -240,18 +316,7 @@ export function DashboardWechatPost({ accountId, onRemoved }: DashboardWechatPos
                         />
                     ) : null}
                 </AppContent>
-                <WechatPostFooter
-                    account={account}
-                    isBusy={isNewsMutating}
-                    isAccountBusy={isAccountMutating}
-                    onOpenAccountSettings={accountDialogs.edit.open}
-                    onOpenCredentials={accountDialogs.credentials.open}
-                    onTestAccount={() => void testAccount(accountId)}
-                    onShowQrcode={() => setQrcodeAccount(account)}
-                    onOpenBackend={() => void openBackend()}
-                    onOpenAccountRemove={accountDialogs.remove.open}
-                    onCreateNews={handleCreateNews}
-                />
+                <WechatPostFooter isBusy={isNewsMutating} onCreateNews={handleCreateNews} />
             </AppPage>
 
             <WechatPostDialogs

@@ -15,7 +15,6 @@ import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import type { ToastService } from '@modules/common/toastService'
 import { getActiveDocument, readRichSelection } from '@modules/editor/activeDocument'
 import type { EditorChatContextResult } from '@shared/types/editor'
-import { readWechatAccountDir } from '@shared/types/wechat'
 import { isOpenWorkflowRequest, NOTES_MODULE_KEY, WECHAT_MODULE_KEY, WEIBO_MODULE_KEY } from '@shared/types/workflow'
 import {
     createContextRefs,
@@ -50,6 +49,10 @@ export function registerAiCommands(
     register('zhai.openAiChat', (request?: unknown) => {
         if (isOpenWorkflowRequest(request)) {
             router.selectModule(request.module)
+            // 分区是「一次性视图请求」而非路由事实：先切模块再发意图，两条入口（仪表盘/命令）口径一致
+            if (request.section !== undefined) {
+                router.requestView(request.section)
+            }
         }
         void vscode.commands.executeCommand('zhai.workflow.focus')
     })
@@ -250,7 +253,8 @@ function readDocumentScope(router: WorkflowRouter): string | null {
         return WEIBO_MODULE_KEY
     }
     if (context.module === WECHAT_MODULE_KEY || context.selectedModule === WECHAT_MODULE_KEY) {
-        return readWechatAccountDir(context.docPath) ?? WECHAT_MODULE_KEY
+        // 公众号对话固定模块级：目录不承载账号信息，切换公众号不切会话
+        return WECHAT_MODULE_KEY
     }
     if (context.module === NOTES_MODULE_KEY) {
         return context.docPath ?? NOTES_MODULE_KEY

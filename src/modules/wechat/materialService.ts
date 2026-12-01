@@ -98,7 +98,7 @@ export function locateWechatImage(imageUrl: string, sourcePath: string | null, r
 
     const root = path.resolve(rootPath)
     // 存储根引用（@zhai/…）：前缀后即相对存储根路径，越界校验已由 readZhaiRelativePath 完成。
-    // 媒体库与在线图库插入正文的就是这一形态，缺了这段分支，推送时会被当成相对批次目录的路径而判「未上传」。
+    // 媒体库与在线图库插入正文的就是这一形态，缺了这段分支，推送时会被当成相对图文目录的路径而判「未上传」。
     if (isZhaiPath(trimmed)) {
         const zhaiRelative = readZhaiRelativePath(trimmed)
         if (zhaiRelative === null) {

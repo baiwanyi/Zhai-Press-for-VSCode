@@ -18,11 +18,13 @@ import { openWechatDatabase } from '@modules/wechat/db/connection'
 import { WechatFanService } from '@modules/wechat/fanService'
 import { WechatFanSyncService } from '@modules/wechat/fanSyncService'
 import { WechatFanWriteService } from '@modules/wechat/fanWriteService'
-import { WechatIssueRenameService } from '@modules/wechat/issueRenameService'
-import { WechatIssueService } from '@modules/wechat/issueService'
 import { WechatMaterialNewsService } from '@modules/wechat/materialNewsService'
 import { WechatMaterialService } from '@modules/wechat/materialService'
 import { WechatMenuService } from '@modules/wechat/menuService'
+import { WechatNewsRenameService } from '@modules/wechat/newsRenameService'
+import { WechatNewsService } from '@modules/wechat/newsService'
+import { createWechatProxyAccess } from '@modules/wechat/proxyAccess'
+import { createWechatAccountSyncTransport } from '@modules/wechat/proxyAccountSync'
 import { registerWechatBindingCommands } from '@modules/wechat/proxyBindingCommand'
 import type { OperationIdStore } from '@modules/wechat/proxyIdempotency'
 import { ProxyInvoker } from '@modules/wechat/proxyInvoke'
@@ -40,7 +42,7 @@ import type Database from 'better-sqlite3'
 export interface WechatLayerDeps {
     context: vscode.ExtensionContext
     cacheRoot: vscode.Uri
-    /** 索引库：批次服务据此校验导入源路径确属已索引文件 */
+    /** 索引库：图文服务据此校验导入源路径确属已索引文件 */
     indexDb: Database.Database
     /** 推送留底：群发成功后按文章正文各留一版文档快照，未注入时不留底 */
     snapshot?: PushSnapshotWriter
@@ -73,6 +75,8 @@ function createOperationIdStore(state: vscode.Memento): OperationIdStore {
  * 关键约束：环境 ID 为空时不注入，让 client 给出「尚未配置云开发环境」的明确提示。
  */
 function applyProxyTransport(context: vscode.ExtensionContext): void {
+    // 先清空再判定：环境 ID 被删空时必须让上一份会话失效，否则设置清空后仍会沿用旧基址
+    activeProxySession = null
     const envId = vscode.workspace.getConfiguration('zhai.cloudbase').get<string>('envId', '').trim()
     if (envId.length === 0) {
         return
@@ -111,8 +115,6 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     })
     // 中转平台装配：公众号请求全部经它转发，客户端不再持有 AppSecret、不再换取 access_token
     applyProxyTransport(context)
-    // 设备绑定与吊销：配对码换凭据、查看本组设备、单设备吊销（T-31）
-    registerWechatBindingCommands(context, () => activeProxySession)
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration('zhai.cloudbase.envId')) {
@@ -125,16 +127,45 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         secrets,
         tokens,
         state: context.globalState,
+        // 账号保存后自动同步至中转平台：平台基址未配置时由传输层给出可重试的中文提示
+        syncTransport: createWechatAccountSyncTransport(() => activeProxySession),
         onAccountRemoved,
     })
-    // 批次服务复用索引库做导入源校验：路径先回查 files 表，再读盘，前端无法指定任意文件
-    const issues = new WechatIssueService({ db: wechatDb, indexDb })
-    // 批次文章与笔记同构：保存时让 md 文件名跟随正文一级标题，同步 wechat.db 的 title 与 file_path；
+    /**
+     * 绑定成功后补同步：绑定前没有会话，账号同步必然失败，配对成功后把已配置别名的账号补一次。
+     * 关键约束：逐账号串行执行，避免并发刷新会话互相抢占；单个失败只计数，不中断其余账号。
+     */
+    const syncAccountsAfterPairing = async (): Promise<{ synced: number; failed: number }> => {
+        const { accounts: rows } = await accounts.list()
+        let synced = 0
+        let failed = 0
+        for (const item of rows) {
+            if (item.appId.length === 0) {
+                continue
+            }
+            try {
+                const result = await accounts.sync(item.id)
+                if (result.account.syncStatus === 'synced') {
+                    synced += 1
+                } else {
+                    failed += 1
+                }
+            } catch {
+                failed += 1
+            }
+        }
+        return { synced, failed }
+    }
+    // 设备绑定与吊销：配对码换凭据、查看本组设备、单设备吊销；绑定成功后补同步账号
+    registerWechatBindingCommands(context, () => activeProxySession, syncAccountsAfterPairing)
+    // 图文服务复用索引库做导入源校验：路径先回查 files 表，再读盘，前端无法指定任意文件
+    const news = new WechatNewsService({ db: wechatDb, indexDb })
+    // 图文文章与笔记同构：保存时让 md 文件名跟随正文一级标题，同步 wechat.db 的 title 与 file_path；
     // 宿主经 workspace.fs 的写入不产生保存事件，两条通道不会互相触发
-    const issueRename = new WechatIssueRenameService(wechatDb)
+    const newsRename = new WechatNewsRenameService(wechatDb)
     context.subscriptions.push(
         vscode.workspace.onDidSaveTextDocument((document) => {
-            runWithLoggedFailure((): Promise<void> => issueRename.handleSave(document), '公众号文章重命名处理异常')
+            runWithLoggedFailure((): Promise<void> => newsRename.handleSave(document), '公众号文章重命名处理异常')
         }),
     )
     // 原文、素材图与图文的跳转：地址由业务层从库中取并过白名单，统一在 VS Code 内置浏览器打开，不跳出编辑器
@@ -156,25 +187,25 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         secrets,
         tokens,
         materials,
-        issues,
+        news,
         snapshot,
     })
     // 四个运营服务只依赖账号表、密钥与 Token 缓存，共用同一组依赖
     const tokenDeps = { db: wechatDb, secrets, tokens }
-    // 素材库图文：列表与摘要复用批次服务，群发复用发布服务，本层只补打开与二维码
+    // 素材库图文：列表与摘要复用图文服务，群发复用发布服务，本层只补打开与二维码
     const materialNews = new WechatMaterialNewsService({
         db: wechatDb,
         secrets,
         tokens,
-        issues,
+        news,
         publish,
         openLink,
     })
-    // 两个面板共用同一份公众号路由：仪表盘发起账号与批次动作，工作流面板发起运营分区请求
+    // 两个面板共用同一份公众号路由：仪表盘发起账号与图文动作，工作流面板发起运营分区请求
     const routes = new WechatRoutes({
         accounts,
         qrcode: new WechatQrcodeService(tokenDeps),
-        issues,
+        news,
         publish,
         materials,
         materialNews,
@@ -184,6 +215,8 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         fanWrite: new WechatFanWriteService(tokenDeps),
         stats: new WechatStatsService(tokenDeps),
         comments: new WechatCommentService(tokenDeps),
+        // 平台接入：设备列表、配对、吊销与登出走同一份会话，未配置平台基址时给出中文提示
+        proxy: createWechatProxyAccess(() => activeProxySession),
         openLink,
     })
     return {

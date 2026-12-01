@@ -1,17 +1,17 @@
 /**
- * 公众号账号契约的单元测试：覆盖名称规整、类型回落、请求收窄、错误归一与密钥尾号。
- * 纯函数测试，不触网、不落库；账号服务与 Token 并发合并依赖宿主与 fetch，留待接入推送链路时以桩补齐。
+ * 公众号账号契约的单元测试：覆盖名称规整、类型回落、请求收窄与错误归一。
+ * 纯函数测试，不触网、不落库；账号服务与平台同步依赖宿主与 fetch，留待同步链路以桩补齐。
  * 断言集中在「哪些输入被拒绝」与「提示是否可执行」两处，避免只验证快乐路径。
  */
 import { describe, expect, it } from 'vitest'
 import { describeWechatError, NETWORK_ERROR_CODE } from '../src/modules/wechat/client'
-import { formatWechatSecretHint } from '../src/modules/wechat/credentials'
 import {
     isCreateWechatAccountRequest,
     isSaveWechatAccountCredentialsRequest,
     isSelectWechatAccountRequest,
     isUpdateWechatAccountRequest,
     isWechatAccountId,
+    isWechatAccountSyncRequest,
     readWechatAccountName,
     readWechatAccountType,
     WECHAT_ACCOUNT_NAME_MAX,
@@ -90,16 +90,22 @@ describe('isUpdateWechatAccountRequest', () => {
 })
 
 describe('isSaveWechatAccountCredentialsRequest', () => {
-    it('首次配置只需合法 AppID，AppSecret 可缺省（中转模式密钥只在云端）', () => {
+    it('只需合法 AppID：客户端不采集密钥', () => {
         expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID })).toBe(true)
-        expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID, appSecret: '' })).toBe(true)
         expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID, appSecret: APP_SECRET })).toBe(true)
     })
 
-    it('AppID 形态不符或密钥过短时拒绝', () => {
+    it('AppID 形态不符或缺 id 时拒绝', () => {
         expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: 'a/b' })).toBe(false)
-        expect(isSaveWechatAccountCredentialsRequest({ id: 'acc-1', appId: APP_ID, appSecret: 'short' })).toBe(false)
         expect(isSaveWechatAccountCredentialsRequest({ appId: APP_ID })).toBe(false)
+    })
+})
+
+describe('isWechatAccountSyncRequest', () => {
+    it('只接受合法账号 id', () => {
+        expect(isWechatAccountSyncRequest({ id: 'acc-1' })).toBe(true)
+        expect(isWechatAccountSyncRequest({ id: 'ACC-1' })).toBe(false)
+        expect(isWechatAccountSyncRequest({})).toBe(false)
     })
 })
 
@@ -123,22 +129,26 @@ describe('describeWechatError', () => {
         expect(describeWechatError(48001).status).toBe('limited')
     })
 
+    it('云端凭据失效类错误提示运维在平台侧处理，不引导用户填密钥', () => {
+        expect(describeWechatError(40001).status).toBe('error')
+        expect(describeWechatError(40001).hint).toContain('云端')
+        expect(describeWechatError(40125).status).toBe('error')
+        expect(describeWechatError(40125).hint).toContain('平台侧')
+    })
+
+    it('账号别名无效时提示核对 AppID 与云端登记', () => {
+        const hint = describeWechatError(40013)
+        expect(hint.status).toBe('error')
+        expect(hint.hint).toContain('账号别名')
+    })
+
     it('未登记错误码回落到通用提示', () => {
-        expect(describeWechatError(99999).hint).toContain('AppID')
+        expect(describeWechatError(99999).hint).toContain('账号别名')
+        expect(describeWechatError(42001).hint).toContain('账号别名')
     })
 
     it('网络错误码与服务端错误码分开表达', () => {
         expect(NETWORK_ERROR_CODE).toBe(0)
-        expect(describeWechatError(NETWORK_ERROR_CODE).hint).toContain('AppID')
-    })
-})
-
-describe('formatWechatSecretHint', () => {
-    it('只暴露末四位', () => {
-        expect(formatWechatSecretHint('0123456789abcdef')).toBe('****cdef')
-    })
-
-    it('过短密钥整体打码', () => {
-        expect(formatWechatSecretHint('abc')).toBe('****')
+        expect(describeWechatError(NETWORK_ERROR_CODE).hint).toContain('账号别名')
     })
 })

@@ -5,6 +5,7 @@
  * 关键约束：`clientSecret` 与 `refreshToken` 只进 SecretStorage（OS 密钥链），`sessionToken` 只留内存；
  * 续期请求**不得自动重试**——重试会复用旧 refreshToken，触发云端重用检测并吊销该设备全部会话。
  */
+import type { WechatDeviceSummary } from '@shared/types/wechat'
 import { signProxyRequest, toSignatureHeaders } from './proxySigner'
 
 /** 请求超时：云函数超时 60 秒 + 5 秒余量，短于它会出现「客户端已放弃、云端仍在执行」 */
@@ -111,6 +112,25 @@ interface ProxyRequestInit {
 /** 判断是否为普通对象 */
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * 收窄云端设备记录：只认 active 一种可用状态，其它值一律按已停用展示。
+ * 关键约束：设备名缺失时给中文占位，不把空串透到界面；isCurrent 由本地 clientId 比对得出，
+ * 云端不感知「哪一台是当前设备」。
+ */
+function readDeviceSummary(item: Record<string, unknown>, currentClientId: string | null): WechatDeviceSummary {
+    const clientId = typeof item['clientId'] === 'string' ? item['clientId'] : ''
+    const deviceName = typeof item['deviceName'] === 'string' ? item['deviceName'].trim() : ''
+    return {
+        clientId,
+        deviceName: deviceName.length > 0 ? deviceName : '未命名设备',
+        status: item['status'] === 'active' ? 'active' : 'revoked',
+        activeSessions: typeof item['activeSessions'] === 'number' ? item['activeSessions'] : 0,
+        createdAt: typeof item['createdAt'] === 'string' ? item['createdAt'] : null,
+        lastSeenAt: typeof item['lastSeenAt'] === 'string' ? item['lastSeenAt'] : null,
+        isCurrent: clientId.length > 0 && clientId === currentClientId,
+    }
 }
 
 /** 从响应里收窄包络：结构不符返回 null，调用方按「非 JSON 响应」降级 */
@@ -275,15 +295,21 @@ export class ProxySession {
         }
     }
 
-    /** 列出本组设备 */
-    public async listDevices(): Promise<readonly Record<string, unknown>[]> {
+    /** 列出本组设备：字段在云端回写，这里统一归一成设备摘要，界面不再各自收窄 */
+    public async listDevices(): Promise<readonly WechatDeviceSummary[]> {
         const token = await this.ensureSession()
         const response = await this.request('/v1/auth/devices', {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}` },
         })
+        const currentClientId = this.currentClientId()
         const devices = response.data?.['devices']
-        return Array.isArray(devices) ? devices.filter((item): item is Record<string, unknown> => isRecord(item)) : []
+        if (!Array.isArray(devices)) {
+            return []
+        }
+        return devices
+            .filter((item): item is Record<string, unknown> => isRecord(item))
+            .map((item) => readDeviceSummary(item, currentClientId))
     }
 
     /** 清除本地配对准据：设备被停用、凭据失效或用户主动解绑时调用 */
@@ -296,6 +322,16 @@ export class ProxySession {
     /** 当前会话令牌：未建立会返回 null，供上层判断是否已登录 */
     public currentSessionToken(): string | null {
         return this.session?.sessionToken ?? null
+    }
+
+    /** 当前设备标识：未绑定时返回 null，设备列表用它标出「当前设备」 */
+    public currentClientId(): string | null {
+        return this.deps.readState(STATE_KEYS.clientId) ?? null
+    }
+
+    /** 运行时是否已建立会话：仅表示内存中有令牌，不代表令牌仍然有效 */
+    public hasSession(): boolean {
+        return this.session !== null
     }
 
     /** 写回云端下发的凭据包 */

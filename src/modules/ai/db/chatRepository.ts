@@ -9,7 +9,6 @@
  * steps 是 JSON 文本列，读写都按不可信输入处理 —— 解析失败一律当空数组，不能让脏数据挡住整条消息。
  */
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
-import { readWechatAccountDir } from '@shared/types/wechat'
 import type Database from 'better-sqlite3'
 
 /** conversations 表一行 */
@@ -184,7 +183,8 @@ function readLegacyScopeTarget(scope: string): string | null {
         const segments = scope.split('/')
         return segments.length > 2 ? `${segments[0]}/${segments[1]}` : null
     }
-    return readWechatAccountDir(scope)
+    // 公众号作用域已收敛为模块键，旧的 wechat/{appid}/... 不再迁移，避免把历史会话拆到不可达的账号目录
+    return null
 }
 
 /**

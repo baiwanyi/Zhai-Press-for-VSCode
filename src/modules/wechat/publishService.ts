@@ -1,8 +1,8 @@
 /**
  * 素材库与群发服务：先把本地图文渲染成公众号 HTML、补传本地图片素材并提交到素材库（草稿箱），
  * 再按额度向素材库发起群发。
- * 复用约定：渲染走 ./render，素材走 ./materialService，草稿与发布接口走 ./client，落库走 db/issueRepository；
- * 图文摘要复用 issueService.detail，避免这里再拼一套「图文 + 文章」的组装口径。
+ * 复用约定：渲染走 ./render，素材走 ./materialService，草稿与发布接口走 ./client，落库走 db/newsRepository；
+ * 图文摘要复用 newsService.detail，避免这里再拼一套「图文 + 文章」的组装口径。
  * 关键约束：正文只从图文目录的 Markdown 文件读取，文件缺失或为空时整档拒绝，不回退库内镜像；
  * 上传与群发是两个动作——群发需素材库里已有 media_id，且受主体权限与「订阅号一天一次、服务号一月四次」约束；
  * 单张图片不可用只记警告、不中断整篇；没有可用封面时直接拒绝（平台强制要求 thumb_media_id）；
@@ -24,17 +24,18 @@ import {
 import { describeDraftError, fetchWechatPublishState, submitWechatDraft, submitWechatFreepublish } from './client'
 import { findWechatAccount } from './db/accountRepository'
 import {
-    findWechatIssue,
+    findWechatNews,
     listWechatArticles,
     listWechatPublishedTimes,
-    updateWechatIssueDraft,
-    updateWechatIssuePublish,
-} from './db/issueRepository'
+    updateWechatNewsDraft,
+    updateWechatNewsPublish,
+} from './db/newsRepository'
+import { isWechatEmptyArticleSlot } from './newsDocument'
 import { renderWechatHtml } from './render'
 import type { WechatDraftArticle } from './client'
 import type { WechatSecretStore } from './credentials'
-import type { WechatIssueService } from './issueService'
 import type { WechatMaterialService } from './materialService'
+import type { WechatNewsService } from './newsService'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
 
@@ -46,13 +47,13 @@ export interface PushSnapshotWriter {
     capturePushDoc: (docPath: string, label?: string) => Promise<void>
 }
 
-/** 服务依赖：库、密钥、Token、素材服务与批次服务（复用其摘要组装） */
+/** 服务依赖：库、密钥、Token、素材服务与图文服务（复用其摘要组装） */
 export interface WechatPublishServiceDeps {
     db: Database.Database
     secrets: WechatSecretStore
     tokens: WechatTokenService
     materials: WechatMaterialService
-    issues: WechatIssueService
+    news: WechatNewsService
     /** 推送留底：装配时注入快照服务，测试可不传 */
     snapshot?: PushSnapshotWriter
 }
@@ -105,7 +106,7 @@ export function readPublishQuota(
 }
 
 export class WechatPublishService {
-    /** 进行中的推送任务：键为批次 id，仅进程内有效 */
+    /** 进行中的推送任务：键为图文 id，仅进程内有效 */
     private readonly running = new Map<string, WechatPublishProgress>()
 
     public constructor(private readonly deps: WechatPublishServiceDeps) {}
@@ -116,18 +117,18 @@ export class WechatPublishService {
      * 由前端以 warning 级提示展示，不改变「已上传素材库」这个结论。
      */
     public async publishDraft(
-        issueId: string,
+        newsId: string,
         onProgress?: (progress: WechatPublishProgress) => void,
     ): Promise<WechatPublishDraftResult> {
         return this.withTask(
-            issueId,
+            newsId,
             {
                 kind: 'progress',
-                issueId,
+                newsId,
                 stage: 'render',
                 message: '准备生成草稿',
             },
-            () => this.runPublishDraft(issueId, onProgress),
+            () => this.runPublishDraft(newsId, onProgress),
         )
     }
 
@@ -139,46 +140,49 @@ export class WechatPublishService {
     /**
      * 任务包装：登记进行中任务并在结束时清理（含抛错与提前返回）。
      * 关键约束：不做跨进程持久化——宿主重启后任务表为空，
-     * 卡在 pushing 的历史批次由启动时的超时回收处理，两者互补。
+     * 卡在 pushing 的历史图文由启动时的超时回收处理，两者互补。
      */
-    private async withTask<T>(issueId: string, initial: WechatPublishProgress, run: () => Promise<T>): Promise<T> {
-        this.running.set(issueId, initial)
+    private async withTask<T>(newsId: string, initial: WechatPublishProgress, run: () => Promise<T>): Promise<T> {
+        this.running.set(newsId, initial)
         try {
             return await run()
         } finally {
-            this.running.delete(issueId)
+            this.running.delete(newsId)
         }
     }
 
     /** 播报进度：同时更新任务表与调用方回调，避免两处状态不一致 */
     private report(
-        issueId: string,
+        newsId: string,
         onProgress: ((progress: WechatPublishProgress) => void) | undefined,
         progress: WechatPublishProgress,
     ): void {
-        this.running.set(issueId, progress)
+        this.running.set(newsId, progress)
         onProgress?.(progress)
     }
 
     /** 草稿提交的实际流程：由 publishDraft 包一层任务登记 */
     private async runPublishDraft(
-        issueId: string,
+        newsId: string,
         onProgress?: (progress: WechatPublishProgress) => void,
     ): Promise<WechatPublishDraftResult> {
-        const issue = findWechatIssue(this.deps.db, issueId)
-        if (issue === null) {
+        const news = findWechatNews(this.deps.db, newsId)
+        if (news === null) {
             throw new Error('图文不存在，可能已被删除')
         }
-        if (issue.published_at !== null) {
+        if (news.published_at !== null) {
             throw new Error('该图文已群发过，不宜再覆盖素材库内容；如需再发一次，请新建图文')
         }
-        const account = findWechatAccount(this.deps.db, issue.account_id)
+        const account = findWechatAccount(this.deps.db, news.account_id)
         if (account === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        const articles = listWechatArticles(this.deps.db, issueId)
+        // 固定 8 个文章位里只有填过内容的才进入草稿：空模板位既无封面也无正文，提交上去会被平台打回
+        const articles = listWechatArticles(this.deps.db, newsId).filter(
+            (article) => !isWechatEmptyArticleSlot(article.title, article.body, article.sort_index, article.cover_path !== null),
+        )
         if (articles.length === 0) {
-            throw new Error('图文里还没有文章，先添加或导入一篇')
+            throw new Error('图文里还没有可发布的内容，请至少填写一篇文章位后再提交')
         }
 
         const warnings = new Set<string>()
@@ -186,9 +190,9 @@ export class WechatPublishService {
         /** 素材阶段只播报一次：逐张图播报会把界面刷成噪音 */
         let hasReportedMaterial = false
         for (const [index, article] of articles.entries()) {
-            this.report(issueId, onProgress, {
+            this.report(newsId, onProgress, {
                 kind: 'progress',
-                issueId,
+                newsId,
                 stage: 'render',
                 message: `渲染第 ${String(index + 1)}/${String(articles.length)} 篇`,
             })
@@ -199,7 +203,7 @@ export class WechatPublishService {
             let coverMediaId: string | null = null
             if (article.cover_path !== null && article.cover_path.length > 0) {
                 const cover = await this.deps.materials.ensureImage({
-                    accountId: issue.account_id,
+                    accountId: news.account_id,
                     appId: account.app_id,
                     // 封面路径按存储根口径解析，不跟随源文档目录
                     sourcePath: null,
@@ -212,22 +216,22 @@ export class WechatPublishService {
                     warnings.add(`《${article.title}》的封面不可用：${reason}`)
                 }
             }
-            const doc = await this.deps.issues.readArticleContent(article)
+            const doc = await this.deps.news.readArticleContent(article)
             const rendered = await renderWechatHtml(doc.body, {
                 resolveImageUrl: async (url: string): Promise<string | null> => {
                     if (!hasReportedMaterial) {
                         hasReportedMaterial = true
-                        this.report(issueId, onProgress, {
+                        this.report(newsId, onProgress, {
                             kind: 'progress',
-                            issueId,
+                            newsId,
                             stage: 'material',
                             message: '上传图片素材',
                         })
                     }
                     const ensured = await this.deps.materials.ensureImage({
-                        accountId: issue.account_id,
+                        accountId: news.account_id,
                         appId: account.app_id,
-                        // 相对图片按正文文件所在目录解析：批次副本里的写法以它自己为基准
+                        // 相对图片按正文文件所在目录解析：图文副本里的写法以它自己为基准
                         sourcePath: article.file_path ?? article.source_path,
                         imageUrl: url,
                     })
@@ -260,26 +264,26 @@ export class WechatPublishService {
 
         // 凭证由云端持有：这里只取账号别名，不再要求本机配置 AppSecret
         const tokenOutcome = await this.deps.tokens.getToken({
-            accountId: issue.account_id,
+            accountId: news.account_id,
             appId: account.app_id,
         })
         if (!tokenOutcome.ok) {
             throw new Error(tokenOutcome.message)
         }
 
-        this.report(issueId, onProgress, {
+        this.report(newsId, onProgress, {
             kind: 'progress',
-            issueId,
+            newsId,
             stage: 'draft',
             message: `提交草稿（${String(drafts.length)} 篇）`,
         })
-        const existingMediaId = issue.media_id ?? undefined
+        const existingMediaId = news.media_id ?? undefined
         const outcome = await submitWechatDraft(tokenOutcome.token.appId, drafts, existingMediaId)
         if (!outcome.ok) {
-            updateWechatIssueDraft(this.deps.db, {
-                id: issue.id,
-                mediaId: issue.media_id,
-                status: issue.status,
+            updateWechatNewsDraft(this.deps.db, {
+                id: news.id,
+                mediaId: news.media_id,
+                status: news.status,
                 errorCode: outcome.errorCode,
                 errorHint: describeDraftError(outcome.errorCode),
                 updatedAt: new Date().toISOString(),
@@ -287,15 +291,15 @@ export class WechatPublishService {
             throw new Error(outcome.message)
         }
 
-        updateWechatIssueDraft(this.deps.db, {
-            id: issue.id,
+        updateWechatNewsDraft(this.deps.db, {
+            id: news.id,
             mediaId: outcome.mediaId,
             status: 'uploaded',
             errorCode: null,
             errorHint: null,
             updatedAt: new Date().toISOString(),
         })
-        const detail = await this.deps.issues.detail(issue.id)
+        const detail = await this.deps.news.detail(news.id)
         return { news: detail.news, warnings: [...warnings] }
     }
 
@@ -319,30 +323,30 @@ export class WechatPublishService {
      * 只把标识与时间留给界面，让用户到公众号后台确认；群发不改变本地图文状态。
      */
     public async publish(
-        issueId: string,
+        newsId: string,
         onProgress?: (progress: WechatPublishProgress) => void,
     ): Promise<WechatPublishResult> {
-        return this.withTask(issueId, { kind: 'progress', issueId, stage: 'submit', message: '准备群发' }, () =>
-            this.runPublish(issueId, onProgress),
+        return this.withTask(newsId, { kind: 'progress', newsId, stage: 'submit', message: '准备群发' }, () =>
+            this.runPublish(newsId, onProgress),
         )
     }
 
     /** 群发的实际流程：由 publish 包一层任务登记 */
     private async runPublish(
-        issueId: string,
+        newsId: string,
         onProgress?: (progress: WechatPublishProgress) => void,
     ): Promise<WechatPublishResult> {
-        const issue = findWechatIssue(this.deps.db, issueId)
-        if (issue === null) {
+        const news = findWechatNews(this.deps.db, newsId)
+        if (news === null) {
             throw new Error('图文不存在，可能已被删除')
         }
-        if (issue.published_at !== null) {
+        if (news.published_at !== null) {
             throw new Error('该图文已群发过，不能重复群发')
         }
-        if (issue.media_id === null || issue.media_id.length === 0) {
+        if (news.media_id === null || news.media_id.length === 0) {
             throw new Error('请先把图文上传到素材库，素材库里有这份图文后才能群发')
         }
-        const account = findWechatAccount(this.deps.db, issue.account_id)
+        const account = findWechatAccount(this.deps.db, news.account_id)
         if (account === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
@@ -359,10 +363,10 @@ export class WechatPublishService {
         })
         if (!tokenOutcome.ok) {
             this.markPublishFailed(
-                issue.id,
-                issue.publish_id,
-                issue.msg_data_id,
-                issue.article_id,
+                news.id,
+                news.publish_id,
+                news.msg_data_id,
+                news.article_id,
                 tokenOutcome.errorCode,
                 tokenOutcome.message,
             )
@@ -370,30 +374,30 @@ export class WechatPublishService {
         }
         const token = tokenOutcome.token.appId
 
-        this.report(issueId, onProgress, { kind: 'progress', issueId, stage: 'submit', message: '提交群发任务' })
-        const submit = await submitWechatFreepublish(token, issue.media_id)
+        this.report(newsId, onProgress, { kind: 'progress', newsId, stage: 'submit', message: '提交群发任务' })
+        const submit = await submitWechatFreepublish(token, news.media_id)
         if (!submit.ok) {
             this.markPublishFailed(
-                issue.id,
-                issue.publish_id,
-                issue.msg_data_id,
-                issue.article_id,
+                news.id,
+                news.publish_id,
+                news.msg_data_id,
+                news.article_id,
                 submit.errorCode,
                 submit.message,
             )
             throw new Error(submit.message)
         }
 
-        this.report(issueId, onProgress, { kind: 'progress', issueId, stage: 'poll', message: '等待平台发布结果' })
+        this.report(newsId, onProgress, { kind: 'progress', newsId, stage: 'poll', message: '等待平台发布结果' })
         for (let attempt = 0; attempt < PUBLISH_POLL_ATTEMPTS; attempt += 1) {
             const state = await fetchWechatPublishState(token, submit.publishId)
             if (state.ok && state.state === 'published') {
-                const articleId = state.articleId ?? issue.article_id
-                updateWechatIssuePublish(this.deps.db, {
-                    id: issue.id,
+                const articleId = state.articleId ?? news.article_id
+                updateWechatNewsPublish(this.deps.db, {
+                    id: news.id,
                     publishId: submit.publishId,
                     // 群发消息标识缺失时保留原值：重复发布不该把已有标识清掉
-                    msgDataId: submit.msgDataId ?? issue.msg_data_id,
+                    msgDataId: submit.msgDataId ?? news.msg_data_id,
                     articleId,
                     articleUrl: state.articleUrl ?? null,
                     publishedAt: new Date().toISOString(),
@@ -401,9 +405,9 @@ export class WechatPublishService {
                     errorHint: null,
                     updatedAt: new Date().toISOString(),
                 })
-                // 推送成功即留底：按批次内每篇文章的正文各存一版，失败只记日志
-                await this.capturePushSnapshots(issue.id)
-                const detail = await this.deps.issues.detail(issue.id)
+                // 推送成功即留底：按图文内每篇文章的正文各存一版，失败只记日志
+                await this.capturePushSnapshots(news.id)
+                const detail = await this.deps.news.detail(news.id)
                 return {
                     news: detail.news,
                     ...(state.articleUrl === undefined ? {} : { articleUrl: state.articleUrl }),
@@ -413,10 +417,10 @@ export class WechatPublishService {
             if (state.ok && state.state === 'failed') {
                 // 轮询判定失败：任务已受理，msg_data_id 以本次提交为准
                 this.markPublishFailed(
-                    issue.id,
+                    news.id,
                     submit.publishId,
-                    submit.msgDataId ?? issue.msg_data_id,
-                    issue.article_id,
+                    submit.msgDataId ?? news.msg_data_id,
+                    news.article_id,
                     0,
                     state.message,
                 )
@@ -431,7 +435,7 @@ export class WechatPublishService {
             })
         }
 
-        const detail = await this.deps.issues.detail(issue.id)
+        const detail = await this.deps.news.detail(news.id)
         return { news: detail.news }
     }
 
@@ -440,12 +444,12 @@ export class WechatPublishService {
      * 关键约束：正文路径取 file_path、缺失时退回 source_path；单篇写失败只记日志并继续下一篇，
      * 任何异常都不会改变已经落库的群发结果。
      */
-    private async capturePushSnapshots(issueId: string): Promise<void> {
+    private async capturePushSnapshots(newsId: string): Promise<void> {
         const snapshot = this.deps.snapshot
         if (snapshot === undefined) {
             return
         }
-        const articles = listWechatArticles(this.deps.db, issueId)
+        const articles = listWechatArticles(this.deps.db, newsId)
         for (const article of articles) {
             const docPath = article.file_path ?? article.source_path
             if (typeof docPath !== 'string' || docPath.length === 0) {
@@ -473,7 +477,7 @@ export class WechatPublishService {
         errorCode: number,
         hint: string,
     ): void {
-        updateWechatIssuePublish(this.deps.db, {
+        updateWechatNewsPublish(this.deps.db, {
             id,
             publishId,
             msgDataId,

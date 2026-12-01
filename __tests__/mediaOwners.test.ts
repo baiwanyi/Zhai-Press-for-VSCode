@@ -1,5 +1,5 @@
 /**
- * 媒体关联归属单元测试：覆盖作品按作品名聚合、笔记精确到篇、公众号精确到批次、
+ * 媒体关联归属单元测试：覆盖作品按作品名聚合、笔记精确到篇、公众号精确到图文、
  * 存储根外文档兜底与类型排序。
  */
 import { describe, expect, it } from 'vitest'
@@ -42,7 +42,7 @@ describe('groupOwners', () => {
         expect(owners[0]?.id).toBe('notes/202611/周会纪要.md')
     })
 
-    it('公众号按批次聚合，不按单篇文章', () => {
+    it('公众号按图文聚合，不按单篇文章', () => {
         const owners = groupOwners([
             usage({ refType: 'article', refPath: 'wechat/wx123/post/20261103/a.md', refTitle: 'A' }),
             usage({ refType: 'article', refPath: 'wechat/wx123/post/20261103/b.md', refTitle: 'B' }),
@@ -51,7 +51,7 @@ describe('groupOwners', () => {
 
         expect(owners).toHaveLength(2)
         expect(owners[0]).toMatchObject({ type: 'wechat', id: 'wechat/wx123/post/20261103', refCount: 2 })
-        expect(owners[0]?.label).toBe('批次 20261103')
+        expect(owners[0]?.label).toBe('图文 20261103')
     })
 
     it('存储根外文档单列，整体按 作品 → 笔记 → 公众号 → 文档 排序', () => {

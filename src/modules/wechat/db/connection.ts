@@ -1,10 +1,11 @@
 /**
- * 公众号库连接：打开缓存目录下的 wechat.db，承载账号、推送批次与批次内文章。
+ * 公众号库连接：打开缓存目录下的 wechat.db，承载账号、推送图文与图文内文章。
  * 复用约定：沿用 common/db/openDatabase 的统一 PRAGMA 与目录创建逻辑，与 index.db / ai.db / press.db 相互独立；
  * 表结构与 docs/modules/wechat.md 第 6 节一致，账号表由本模块自建，不复用微博账号表。
  * 关键约束：库内只存业务元数据，AppSecret 一律进 SecretStorage，任何 DDL 都不得新增密钥列；
  * 正文以存储根下的 Markdown 文件为准（articles.file_path），body 只作镜像供列表统计与文件丢失时排查；
- * 批次的 dir_path 记录其落盘目录，旧批次为空时由服务层按创建时间补建并回写；
+ * 图文的 dir_path 记录其落盘目录，旧图文为空时由服务层按创建时间补建并回写；
+ * 旧库表与列曾以 issue 命名，建表前先经幂等重命名迁移，保证存量图文与文章不丢；
  * 账号底座阶段建表时文章表曾用 html 列，数据尚未产生，探测到旧结构直接重建，不做逐列迁移。
  */
 import { openSqliteDatabase } from '@modules/common/db/openDatabase'
@@ -26,9 +27,14 @@ const ACCOUNT_TABLE_DDL = `CREATE TABLE IF NOT EXISTS wechat_accounts (
         last_error_code INTEGER,
         status_hint     TEXT,
         fan_count       INTEGER NOT NULL DEFAULT 0,
-        issue_count     INTEGER NOT NULL DEFAULT 0,
+        news_count     INTEGER NOT NULL DEFAULT 0,
         last_publish_at TEXT,
         default_author  TEXT,
+        remark          TEXT,                    -- 账号备注：随账号信息同步至平台
+        sync_status     TEXT NOT NULL DEFAULT 'unsynced', -- 平台同步状态：未同步 / 同步中 / 已同步 / 失败
+        sync_hint       TEXT,                    -- 同步失败的中文提示
+        synced_at       TEXT,                    -- 最近一次同步成功时间
+        action_scope    TEXT,                    -- 平台回写的可用动作范围（JSON 数组）
         created_at      TEXT NOT NULL,
         updated_at      TEXT NOT NULL
     )`
@@ -37,11 +43,11 @@ const ACCOUNT_TABLE_DDL = `CREATE TABLE IF NOT EXISTS wechat_accounts (
 const ACCOUNT_APPID_INDEX_DDL = `CREATE UNIQUE INDEX IF NOT EXISTS idx_account_appid
         ON wechat_accounts(app_id) WHERE app_id <> ''`
 
-/** 建表语句：顺序即依赖顺序（账号 → 批次 → 文章） */
+/** 建表语句：顺序即依赖顺序（账号 → 图文 → 文章） */
 const SCHEMA_STATEMENTS = [
     ACCOUNT_TABLE_DDL,
     ACCOUNT_APPID_INDEX_DDL,
-    `CREATE TABLE IF NOT EXISTS wechat_issues (
+    `CREATE TABLE IF NOT EXISTS wechat_news (
         id             TEXT PRIMARY KEY,
         account_id     TEXT NOT NULL,
         title          TEXT NOT NULL,
@@ -61,10 +67,10 @@ const SCHEMA_STATEMENTS = [
         updated_at     TEXT NOT NULL,
         dir_path       TEXT                      -- 图文落盘目录（存储根相对路径），正文文件都在这下面
     )`,
-    `CREATE INDEX IF NOT EXISTS idx_issue_account ON wechat_issues(account_id, updated_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_news_account ON wechat_news(account_id, updated_at DESC)`,
     `CREATE TABLE IF NOT EXISTS wechat_articles (
         id             TEXT PRIMARY KEY,
-        issue_id       TEXT NOT NULL,
+        news_id       TEXT NOT NULL,
         sort_index     INTEGER NOT NULL,
         title          TEXT NOT NULL,
         author         TEXT,
@@ -76,13 +82,13 @@ const SCHEMA_STATEMENTS = [
         cover_media_id TEXT,
         source_kind    TEXT NOT NULL,
         source_path    TEXT,                     -- 导入来源文档（存储根相对路径），只作追溯
-        file_path      TEXT,                     -- 批次内正文文件（存储根相对路径），发布内容以它为准
+        file_path      TEXT,                     -- 图文内正文文件（存储根相对路径），发布内容以它为准
         is_original    INTEGER NOT NULL DEFAULT 0,
         allow_comment  INTEGER NOT NULL DEFAULT 0,
         read_num       INTEGER NOT NULL DEFAULT 0,
         like_num       INTEGER NOT NULL DEFAULT 0
     )`,
-    `CREATE INDEX IF NOT EXISTS idx_article_issue ON wechat_articles(issue_id, sort_index)`,
+    `CREATE INDEX IF NOT EXISTS idx_article_news ON wechat_articles(news_id, sort_index)`,
     `CREATE TABLE IF NOT EXISTS wechat_materials (
         id          TEXT PRIMARY KEY,
         account_id  TEXT NOT NULL,
@@ -182,6 +188,33 @@ function ensureColumn(db: Database.Database, table: string, column: string, defi
 }
 
 /**
+ * 旧库表与列改名：wechat_issues → wechat_news、issue_id → news_id、issue_count → news_count。
+ * 复用约定：沿用 ensureColumn 的「探测后改、已改跳过」思路，ALTER TABLE RENAME 在 SQLite 内建事务中完成；
+ * 关键约束：必须早于 SCHEMA_STATEMENTS 执行——否则 IF NOT EXISTS 会先建出空的新表，旧数据无处可迁；
+ * 索引随表/列改名自动跟随，旧索引名无碍读写，无需重建。
+ */
+function migrateIssueNamesToNews(db: Database.Database): void {
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+    const tableNames = new Set(tables.map((item) => item.name))
+    const hasColumn = (table: string, column: string): boolean => {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+        return columns.some((item) => item.name === column)
+    }
+
+    db.transaction(() => {
+        if (tableNames.has('wechat_issues') && !tableNames.has('wechat_news')) {
+            db.exec('ALTER TABLE wechat_issues RENAME TO wechat_news')
+        }
+        if (hasColumn('wechat_articles', 'issue_id')) {
+            db.exec('ALTER TABLE wechat_articles RENAME COLUMN issue_id TO news_id')
+        }
+        if (hasColumn('wechat_accounts', 'issue_count')) {
+            db.exec('ALTER TABLE wechat_accounts RENAME COLUMN issue_count TO news_count')
+        }
+    })()
+}
+
+/**
  * 迁移账号表的 AppID 约束：列级 UNIQUE 改为部分唯一索引。
  * 关键约束：只在探测到旧结构（origin = 'u' 的唯一索引）时整表搬家，事务内完成，保留全部行；
  * 新建库与已迁移的库直接跳过，重复执行无副作用。
@@ -203,9 +236,9 @@ function migrateAccountAppIdIndex(db: Database.Database): void {
         db.exec(
             `INSERT INTO wechat_accounts
                 (id, name, avatar, app_id, account_type, verified, status, last_error_code, status_hint,
-                 fan_count, issue_count, last_publish_at, default_author, created_at, updated_at)
+                 fan_count, news_count, last_publish_at, default_author, created_at, updated_at)
              SELECT id, name, avatar, app_id, account_type, verified, status, last_error_code, status_hint,
-                    fan_count, issue_count, last_publish_at, default_author, created_at, updated_at
+                    fan_count, news_count, last_publish_at, default_author, created_at, updated_at
                FROM wechat_accounts_legacy`,
         )
         db.exec('DROP TABLE wechat_accounts_legacy')
@@ -218,9 +251,9 @@ function migrateAccountAppIdIndex(db: Database.Database): void {
  * 旧库里的 ready、scheduled、pushing、published 都表示内容已经进了素材库，统一迁到 uploaded。
  * 关键约束：语句幂等，迁移后不再匹配任何行；是否群发过改由 published_at 判断，时间列不动。
  */
-function migrateIssueStatus(db: Database.Database): void {
+function migrateNewsStatus(db: Database.Database): void {
     db.prepare(
-        `UPDATE wechat_issues SET status = 'uploaded'
+        `UPDATE wechat_news SET status = 'uploaded'
           WHERE status IN ('ready', 'scheduled', 'pushing', 'published')`,
     ).run()
 }
@@ -229,18 +262,25 @@ function migrateIssueStatus(db: Database.Database): void {
 export function openWechatDatabase(cacheDirUri: vscode.Uri): Database.Database {
     const db = openSqliteDatabase(cacheDirUri, 'wechat.db')
     dropLegacyArticleTable(db)
+    migrateIssueNamesToNews(db)
     for (const ddl of SCHEMA_STATEMENTS) {
         db.exec(ddl)
     }
     ensureColumn(db, 'wechat_articles', 'cover_path', 'TEXT')
     ensureColumn(db, 'wechat_articles', 'file_path', 'TEXT')
-    ensureColumn(db, 'wechat_issues', 'msg_data_id', 'TEXT')
-    ensureColumn(db, 'wechat_issues', 'article_id', 'TEXT')
-    ensureColumn(db, 'wechat_issues', 'dir_path', 'TEXT')
+    ensureColumn(db, 'wechat_news', 'msg_data_id', 'TEXT')
+    ensureColumn(db, 'wechat_news', 'article_id', 'TEXT')
+    ensureColumn(db, 'wechat_news', 'dir_path', 'TEXT')
     ensureColumn(db, 'wechat_fans', 'is_blocked', 'INTEGER NOT NULL DEFAULT 0')
     // 旧库补列后再迁移索引：迁移语句要读 default_author
     ensureColumn(db, 'wechat_accounts', 'default_author', 'TEXT')
-    migrateIssueStatus(db)
+    // 账号同步列：旧库补列后默认未同步，一次同步即回填
+    ensureColumn(db, 'wechat_accounts', 'remark', 'TEXT')
+    ensureColumn(db, 'wechat_accounts', 'sync_status', "TEXT NOT NULL DEFAULT 'unsynced'")
+    ensureColumn(db, 'wechat_accounts', 'sync_hint', 'TEXT')
+    ensureColumn(db, 'wechat_accounts', 'synced_at', 'TEXT')
+    ensureColumn(db, 'wechat_accounts', 'action_scope', 'TEXT')
+    migrateNewsStatus(db)
     migrateAccountAppIdIndex(db)
     return db
 }

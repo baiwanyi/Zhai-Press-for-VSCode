@@ -1,6 +1,6 @@
 /**
  * 素材库图文服务：为素材管理页提供永久素材图文的列表、打开、二维码与群发入口。
- * 复用约定：列表与摘要组装复用 issueService（与仪表盘图文页同一份口径），群发委托 publishService，
+ * 复用约定：列表与摘要组装复用 newsService（与仪表盘图文页同一份口径），群发委托 publishService，
  * 打开统一走宿主注入的内置浏览器回调，二维码由 urlQrcode 生成，本层不重复实现这些能力；
  * 预览链接按草稿 media_id 实时从平台草稿列表读取，Token 走 accountToken。
  * 关键约束：素材库只收「已上传」的图文——没有 media_id 的草稿不属于平台素材库，不能在此群发；
@@ -17,18 +17,18 @@ import type {
     WechatPublishResult,
 } from '@shared/types/wechat'
 import { requireWechatToken } from './accountToken'
-import { findWechatIssue } from './db/issueRepository'
+import { findWechatNews } from './db/newsRepository'
 import { WECHAT_MP_URL } from './endpoints'
 import { fetchDraftPreviewUrl } from './openapi'
 import { renderUrlQrcode } from './urlQrcode'
 import type { WechatTokenAccessDeps } from './accountToken'
-import type { WechatIssueRow } from './db/issueRepository'
-import type { WechatIssueService } from './issueService'
+import type { WechatNewsRow } from './db/newsRepository'
+import type { WechatNewsService } from './newsService'
 import type { WechatPublishService } from './publishService'
 
 /** 服务依赖：图文摘要、群发与内置浏览器打开都由外部能力提供，Token 用于实时取草稿预览链接 */
 export interface WechatMaterialNewsServiceDeps extends WechatTokenAccessDeps {
-    issues: WechatIssueService
+    news: WechatNewsService
     publish: WechatPublishService
     /** 在 VS Code 内置浏览器打开固定地址：只接受宿主常量与平台返回的预览链接 */
     openLink: (url: string) => Promise<void>
@@ -43,7 +43,7 @@ export class WechatMaterialNewsService {
      * 上传失败与未上传的草稿仍留在仪表盘，避免同一份图文在两处各显示一次。
      */
     public list(accountId: string): WechatNewsSummary[] {
-        return this.deps.issues.list(accountId).filter((news) => news.status === 'uploaded')
+        return this.deps.news.list(accountId).filter((news) => news.status === 'uploaded')
     }
 
     /**
@@ -52,11 +52,11 @@ export class WechatMaterialNewsService {
      */
     public async publish(
         accountId: string,
-        issueId: string,
+        newsId: string,
         onProgress?: (progress: WechatPublishProgress) => void,
     ): Promise<WechatPublishResult> {
-        this.requireIssue(accountId, issueId)
-        return this.deps.publish.publish(issueId, onProgress)
+        this.requireIssue(accountId, newsId)
+        return this.deps.publish.publish(newsId, onProgress)
     }
 
     /**
@@ -64,11 +64,11 @@ export class WechatMaterialNewsService {
      * 关键约束：临时链接带时效且每次实时拉取——缓存会让过期地址被反复打开；
      * 平台接口失败按真实原因抛出，只有确实取不到预览链接时才回落，避免把失败伪装成正常打开。
      */
-    public async open(accountId: string, issueId: string): Promise<WechatMaterialNewsOpenResult> {
-        const issue = this.requireIssue(accountId, issueId)
-        if (issue.media_id !== null && issue.media_id.length > 0) {
+    public async open(accountId: string, newsId: string): Promise<WechatMaterialNewsOpenResult> {
+        const news = this.requireIssue(accountId, newsId)
+        if (news.media_id !== null && news.media_id.length > 0) {
             const { appId } = await requireWechatToken(this.deps, accountId)
-            const lookup = await fetchDraftPreviewUrl(appId, issue.media_id)
+            const lookup = await fetchDraftPreviewUrl(appId, news.media_id)
             if (lookup.url !== null) {
                 await this.deps.openLink(lookup.url)
                 return { opened: true, target: 'preview' }
@@ -78,7 +78,7 @@ export class WechatMaterialNewsService {
             }
             throw new Error(`平台返回的预览地址不是微信官方域名：${lookup.rawUrl.slice(0, 120)}`)
         }
-        const articleUrl = readArticleUrl(issue)
+        const articleUrl = readArticleUrl(news)
         if (articleUrl === null) {
             await this.deps.openLink(WECHAT_MP_URL)
             return { opened: true, target: 'backend' }
@@ -91,9 +91,9 @@ export class WechatMaterialNewsService {
      * 生成图文二维码：内容固定为文章永久链接。
      * 关键约束：未群发的图文没有可扫码地址，直接拒绝并给出可执行提示，不生成指向后台的二维码。
      */
-    public async qrcode(accountId: string, issueId: string): Promise<WechatMaterialNewsQrcodeResult> {
-        const issue = this.requireIssue(accountId, issueId)
-        const articleUrl = readArticleUrl(issue)
+    public async qrcode(accountId: string, newsId: string): Promise<WechatMaterialNewsQrcodeResult> {
+        const news = this.requireIssue(accountId, newsId)
+        const articleUrl = readArticleUrl(news)
         if (articleUrl === null) {
             throw new Error('这篇图文还没有群发成功，暂时没有可扫码的文章地址')
         }
@@ -102,20 +102,20 @@ export class WechatMaterialNewsService {
     }
 
     /** 按账号 + 图文定位：不存在与跨账号访问给同一条可执行提示，不泄露其它账号的图文是否存在 */
-    private requireIssue(accountId: string, issueId: string): WechatIssueRow {
-        const issue = findWechatIssue(this.deps.db, issueId)
-        if (issue === null) {
+    private requireIssue(accountId: string, newsId: string): WechatNewsRow {
+        const news = findWechatNews(this.deps.db, newsId)
+        if (news === null) {
             throw new Error('图文不存在，可能已被删除')
         }
-        if (issue.account_id !== accountId) {
+        if (news.account_id !== accountId) {
             throw new Error('该图文不属于当前公众号账号')
         }
-        return issue
+        return news
     }
 }
 
 /** 读取文章永久链接：空串与缺省同义，都表示尚未群发成功 */
-function readArticleUrl(issue: WechatIssueRow): string | null {
-    const url = issue.article_url
+function readArticleUrl(news: WechatNewsRow): string | null {
+    const url = news.article_url
     return url === null || url.length === 0 ? null : url
 }

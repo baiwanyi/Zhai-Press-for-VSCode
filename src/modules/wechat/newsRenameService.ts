@@ -1,33 +1,33 @@
 /**
- * 批次文章重命名：保存时让文件名与库内标题跟随正文的一级标题，与笔记维持同一条「文件名 = 标题」规则。
- * 复用约定：标题与正文拆解走 ./issueDocument（与发布同源），文件名合法化与同名顺延沿用笔记口径，
- * 记录定位走 db/issueRepository 的 file_path 反查，路径构造走 common/storagePath。
- * 关键约束：只处理 wechat/{appid}/post/ 下的 Markdown，其它文件原样放过；
- * 标题为空或文件名已一致（忽略大小写）即跳过；目标名被占用时顺延序号，绝不覆盖；
+ * 图文文章重命名：保存时让文件名与库内标题跟随正文的一级标题，与笔记维持同一条「文件名 = 标题」规则。
+ * 复用约定：标题与正文拆解走 ./newsDocument（与发布同源），文件名合法化与同名顺延沿用笔记口径，
+ * 记录定位走 db/newsRepository 的 file_path 反查，路径构造走 common/storagePath。
+ * 关键约束：只处理 wechat/{YYYYMMDD-HHmm-NN}/ 下的 Markdown，其它文件原样放过；
+ * 标题为空或文件名已一致（忽略大小写）即跳过；改名保留文章位序号，绝不覆盖既有文件；
  * 同一文件的连续保存事件按路径去重，重命名后若正在编辑该文档，把编辑器切到新文件。
  */
 import * as path from 'node:path'
 import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
-import { isWechatBatchDocPath } from '@shared/types/wechat'
+import { isWechatNewsDocPath } from '@shared/types/wechat'
 import {
     findWechatArticleByFilePath,
     updateWechatArticleFilePath,
     updateWechatArticleTitle,
-} from './db/issueRepository'
+} from './db/newsRepository'
 import {
     buildWechatDocFileName,
     focusWechatArticleIfActive,
     parseWechatArticleContent,
-    readWechatDirectoryNames,
+    readWechatDocSlot,
     renameWechatArticleDoc,
-} from './issueDocument'
+} from './newsDocument'
 import type Database from 'better-sqlite3'
 import type * as vscode from 'vscode'
 
-/** 判定是否批次文章：只认 wechat/{appid}/post/ 下的 Markdown，与活跃文档判定同源 */
-export function isWechatIssueArticlePath(relativePath: string): boolean {
-    return isWechatBatchDocPath(relativePath)
+/** 判定是否图文文章：只认 wechat/{appid}/post/ 下的 Markdown，与活跃文档判定同源 */
+export function isWechatNewsArticlePath(relativePath: string): boolean {
+    return isWechatNewsDocPath(relativePath)
 }
 
 /** 取存储根口径的相对路径：不在存储根内返回 null */
@@ -37,7 +37,7 @@ function toStorageRelative(filePath: string): string | null {
     return relativePath.startsWith('..') || path.isAbsolute(relativePath) ? null : relativePath
 }
 
-export class WechatIssueRenameService {
+export class WechatNewsRenameService {
     /** 处理中的文件：保存事件可能连续到达，重命名过程中再次触发一律丢弃 */
     private readonly pending = new Set<string>()
 
@@ -49,7 +49,7 @@ export class WechatIssueRenameService {
             return
         }
         const relativePath = toStorageRelative(document.uri.fsPath)
-        if (relativePath === null || !isWechatIssueArticlePath(relativePath)) {
+        if (relativePath === null || !isWechatNewsArticlePath(relativePath)) {
             return
         }
         if (this.pending.has(relativePath)) {
@@ -94,9 +94,12 @@ export class WechatIssueRenameService {
         const root = resolveStorageRoot()
         const dirPath = relativePath.slice(0, separator)
         const currentName = relativePath.slice(separator + 1)
-        const taken = await readWechatDirectoryNames(root, dirPath)
-        taken.delete(currentName.toLowerCase())
-        const fileName = buildWechatDocFileName(title, taken)
+        // 序号是显示顺序的唯一真相源：改名只替换标题部分，解析不出序号的文件不参与改名
+        const slot = readWechatDocSlot(currentName)
+        if (slot === null) {
+            return null
+        }
+        const fileName = buildWechatDocFileName(slot, title)
         if (fileName.toLowerCase() === currentName.toLowerCase()) {
             return null
         }

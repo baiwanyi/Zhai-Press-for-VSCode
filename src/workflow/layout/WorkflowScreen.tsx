@@ -95,11 +95,7 @@ export function WorkflowScreen(): JSX.Element {
                     {scope === 'press' ? (
                         <WorkflowPress context={context} section={section} />
                     ) : scope === 'wechat' ? (
-                        <WorkflowWechat
-                            section={section}
-                            scopeDir={readScopeDir(context, scope)}
-                            docPath={context.docPath}
-                        />
+                        <WorkflowWechat section={section} docPath={context.docPath} />
                     ) : (
                         <WorkflowResidentSection
                             section={section}

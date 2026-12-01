@@ -1,19 +1,21 @@
 /**
- * 公众号账号服务：账号的列表、创建、更新、删除、鉴权测试与「当前账号」选定的唯一编排层。
- * 复用约定：落库走 db/accountRepository，密钥走 credentials，Token 走 tokenService；
+ * 公众号账号服务：账号的列表、创建、更新、删除、鉴权测试、平台同步与「当前账号」选定的唯一编排层。
+ * 复用约定：落库走 db/accountRepository，账号别名校验走 tokenService，平台同步走注入的同步传输；
  * 状态归一交给 client 的错误码表，本层只负责把结果写回账号并组装界面摘要。
- * 关键约束：创建即鉴权，鉴权失败不回滚账号（用户填错密钥时保留输入，改完可直接重测）；
- * 任一写操作后必须 invalidate 该账号的 Token 缓存，否则改动密钥后仍在用旧 Token；
- * AppSecret 只在此层短暂持有，摘要里只回传「是否已配置 + 尾号」，明文不进入返回值。
+ * 关键约束：创建即鉴权，鉴权失败不回滚账号；任一写操作后必须 invalidate 该账号的 Token 缓存；
+ * 账号保存后自动同步至中转平台，同步失败只标记失败并保留重试入口，不阻断本地保存；
+ * 本层不采集、不读取、不回传任何密钥——AppSecret 只在云端。
  */
 import { randomUUID } from 'node:crypto'
 import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import {
     readWechatAccountName,
+    readWechatAccountRemark,
     readWechatAccountType,
     readWechatArticleAuthor,
     WECHAT_ACCOUNT_STATUSES,
+    WECHAT_ACCOUNT_SYNC_STATES,
     WECHAT_MODULE_DIR,
     type CreateWechatAccountRequest,
     type CreateWechatAccountResult,
@@ -25,26 +27,30 @@ import {
     type UpdateWechatAccountResult,
     type WechatAccountStatus,
     type WechatAccountSummary,
+    type WechatAccountSyncResult,
+    type WechatAccountSyncState,
     type WechatAccountTestResult,
     type WechatAccountsResult,
 } from '@shared/types/wechat'
 import { NETWORK_ERROR_CODE } from './client'
-import { formatWechatSecretHint, type WechatSecretStore } from './credentials'
 import {
     deleteWechatAccount,
     findWechatAccount,
     findWechatAccountByAppId,
     insertWechatAccount,
     listWechatAccounts,
-    readWechatIssueMetrics,
+    readWechatNewsMetrics,
     updateWechatAccountAppId,
     updateWechatAccountAuth,
     updateWechatAccountProfile,
+    updateWechatAccountSync,
     type WechatAccountRow,
 } from './db/accountRepository'
 import { deleteAccountFanData } from './db/fanRepository'
 import { deleteWechatMenuJson } from './db/menuRepository'
-import { removeWechatIssueDirectory } from './issueDocument'
+import { removeWechatNewsDirectory } from './newsDocument'
+import type { WechatSecretStore } from './credentials'
+import type { WechatAccountSyncTransport } from './proxyAccountSync'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
 import type * as vscode from 'vscode'
@@ -55,12 +61,20 @@ const SELECTED_ACCOUNT_KEY = 'zhai.wechat.selectedAccountId'
 /** 未配置云端账号时的状态提示：中转模式下由云端持有密钥 */
 const MISSING_SECRET_HINT = '尚未登记云端公众号账号，请填写 AppID 并由管理员在云端按同一 AppID 登记账号。'
 
-/** 服务依赖：库、密钥存取、Token 缓存与当前账号的持久化位置 */
+/** 未填写账号别名时的同步提示：没有别名就没有可同步的对象 */
+const MISSING_ALIAS_SYNC_HINT = '尚未填写账号别名（AppID）：填写并保存后会自动同步至中转平台。'
+
+/** 未注入同步传输时的提示：先配置平台基址，再重试同步 */
+const MISSING_TRANSPORT_HINT = '账号同步能力尚未就绪：请先配置中转平台地址后重试。'
+
+/** 服务依赖：库、密钥清理、Token 缓存、平台同步与当前账号的持久化位置 */
 export interface WechatAccountServiceDeps {
     db: Database.Database
     secrets: WechatSecretStore
     tokens: WechatTokenService
     state: vscode.Memento
+    /** 平台同步：未注入时同步直接标记失败并保留重试入口 */
+    syncTransport?: WechatAccountSyncTransport
     /**
      * 账号删除后的清理回调：把该账号（wechat/{appid}）的历史会话归入通用对话，返回归入条数。
      * 未注入时按 0 处理——账号删除本身不能因为会话清理不可用而失败。
@@ -73,6 +87,30 @@ function readStatus(value: string): WechatAccountStatus {
     return WECHAT_ACCOUNT_STATUSES.find((status) => status === value) ?? 'unauthenticated'
 }
 
+/** 收窄同步状态：脏数据按未同步处理，用户重试一次即可恢复 */
+function readSyncState(value: string): WechatAccountSyncState {
+    return WECHAT_ACCOUNT_SYNC_STATES.find((state) => state === value) ?? 'unsynced'
+}
+
+/**
+ * 解析平台回写的动作范围：库内存 JSON 数组文本，脏值按空数组处理。
+ * 关键约束：只做本地只读展示与「是否允许调用」的判断，不回写平台。
+ */
+function readActionScope(value: string | null): string[] {
+    if (value === null || value.length === 0) {
+        return []
+    }
+    try {
+        const parsed: unknown = JSON.parse(value)
+        if (!Array.isArray(parsed)) {
+            return []
+        }
+        return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    } catch {
+        return []
+    }
+}
+
 /** 错误码 → 账号状态：仅区分额度与权限受限、一般错误，成功态由调用方给出 */
 function readStatusFromCode(errorCode: number): WechatAccountStatus {
     return errorCode === 45009 || errorCode === 48001 ? 'limited' : 'error'
@@ -81,23 +119,21 @@ function readStatusFromCode(errorCode: number): WechatAccountStatus {
 export class WechatAccountService {
     public constructor(private readonly deps: WechatAccountServiceDeps) {}
 
-    /** 列出全部账号：批次数与最近推送时间来自 wechat_issues 聚合，当前账号一并回传供列表打标 */
-    public async list(): Promise<WechatAccountsResult> {
+    /** 列出全部账号：图文数与最近推送时间来自 wechat_news 聚合，当前账号一并回传供列表打标 */
+    public list(): Promise<WechatAccountsResult> {
         const rows = listWechatAccounts(this.deps.db)
-        const metrics = readWechatIssueMetrics(this.deps.db)
-        const accounts = await Promise.all(
-            rows.map((row) => {
-                const metric = metrics.get(row.id)
-                return this.toSummary(row, metric?.issueCount ?? 0, metric?.lastPublishAt ?? null)
-            }),
-        )
-        return { accounts, selectedId: this.selectedId() }
+        const metrics = readWechatNewsMetrics(this.deps.db)
+        const accounts = rows.map((row) => {
+            const metric = metrics.get(row.id)
+            return this.toSummary(row, metric?.newsCount ?? 0, metric?.lastPublishAt ?? null)
+        })
+        return Promise.resolve({ accounts, selectedId: this.selectedId() })
     }
 
     /**
-     * 创建账号：只写账号设置，AppID / AppSecret 留空等用户在「密钥设置」里补。
-     * 关键约束：AppID 未配置前落空串，状态置为未鉴权并给出「去登记云端账号」的提示；
-     * 批次目录以 AppID 命名，因此未配置账号的账号不能建批次（由批次服务校验）。
+     * 创建账号：只写账号设置，账号别名留空等用户在「账号别名」里补。
+     * 关键约束：别名未配置前落空串，同步状态置为未同步并给出补齐提示；
+     * 图文目录以别名命名，因此未配置别名的账号不能建图文（由图文服务校验）。
      */
     public async create(request: CreateWechatAccountRequest): Promise<CreateWechatAccountResult> {
         const name = readWechatAccountName(request.name)
@@ -114,19 +150,21 @@ export class WechatAccountService {
             accountType: readWechatAccountType(request.accountType),
             status: 'unauthenticated',
             defaultAuthor: readWechatArticleAuthor(request.defaultAuthor) || null,
+            remark: readWechatAccountRemark(request.remark) || null,
             createdAt: now,
         })
 
-        // 没有密钥时 authenticate 只写「未配置」提示，不会发起网络请求
+        // 没有别名时 authenticate 只写「未配置」提示，不会发起网络请求
         await this.authenticate(id)
-        const account = await this.readSummary(id)
+        await this.syncAfterSave(id)
+        const account = this.readSummary(id)
         if (account === null) {
             throw new Error('账号创建后未能读取，请重试')
         }
         return { account }
     }
 
-    /** 更新账号设置：名称、类型与默认作者，不触碰凭据与鉴权状态 */
+    /** 更新账号设置：名称、类型、默认作者与备注，不触碰别名与鉴权状态；保存后自动同步 */
     public async update(request: UpdateWechatAccountRequest): Promise<UpdateWechatAccountResult> {
         const existing = findWechatAccount(this.deps.db, request.id)
         if (existing === null) {
@@ -141,10 +179,12 @@ export class WechatAccountService {
             name,
             accountType: readWechatAccountType(request.accountType),
             defaultAuthor: readWechatArticleAuthor(request.defaultAuthor) || null,
+            remark: readWechatAccountRemark(request.remark) || null,
             updatedAt: new Date().toISOString(),
         })
+        await this.syncAfterSave(existing.id)
 
-        const account = await this.readSummary(existing.id)
+        const account = this.readSummary(existing.id)
         if (account === null) {
             throw new Error('账号更新后未能读取，请重试')
         }
@@ -152,9 +192,10 @@ export class WechatAccountService {
     }
 
     /**
-     * 保存云端账号映射并立即鉴权：AppID 必填，AppSecret 可留空（中转模式下密钥只存在云端）。
-     * 关键约束：AppID 与其他账号重复即拒绝；写入后先失效 Token 再鉴权，
-     * 否则续用旧 Token 会让「改完账号仍连不上」看起来像没生效。
+     * 保存账号别名并立即鉴权：别名必填，成功后自动同步至中转平台。
+     * 关键约束：别名与其他账号重复即拒绝；写入后先失效 Token 再鉴权，
+     * 否则续用旧 Token 会让「改完账号仍连不上」看起来像没生效；
+     * 保存时顺带清除该账号可能残留的历史 AppSecret 键，避免旧版本升级后留下明文。
      */
     public async saveCredentials(
         request: SaveWechatAccountCredentialsRequest,
@@ -166,30 +207,28 @@ export class WechatAccountService {
         const appId = request.appId.trim()
         const duplicated = findWechatAccountByAppId(this.deps.db, appId)
         if (duplicated !== null && duplicated.id !== existing.id) {
-            throw new Error(`该 AppID 已被其它账号使用：${appId}`)
+            throw new Error(`该账号别名已被其它账号使用：${appId}`)
         }
-        // 中转模式下 AppSecret 只存在云端；本地若填了则兼容旧流程，留空不是错误
-        const nextSecret = request.appSecret?.trim() ?? ''
-        if (nextSecret.length > 0) {
-            await this.deps.secrets.write(existing.id, nextSecret)
-        }
+        // 本地不再保存密钥：这里只清理历史残留键，删除不存在的键是幂等的
+        await this.deps.secrets.remove(existing.id)
 
         if (appId !== existing.app_id) {
             updateWechatAccountAppId(this.deps.db, existing.id, appId)
         }
         this.deps.tokens.invalidate(existing.id)
         await this.authenticate(existing.id)
+        await this.syncAfterSave(existing.id)
 
-        const account = await this.readSummary(existing.id)
+        const account = this.readSummary(existing.id)
         if (account === null) {
-            throw new Error('凭据保存后未能读取，请重试')
+            throw new Error('账号别名保存后未能读取，请重试')
         }
         return { account }
     }
 
     /**
-     * 删除账号：同步清理密钥、Token 缓存与该账号的批次目录；当前账号被删时一并清空选择。
-     * 关键约束：批次稿目录是本模块生成的，账号没了就没有再保留的理由；删不掉只记日志，不阻断账号删除。
+     * 删除账号：同步清理历史密钥残留、Token 缓存与该账号的图文目录；当前账号被删时一并清空选择。
+     * 关键约束：图文稿目录是本模块生成的，账号没了就没有再保留的理由；删不掉只记日志，不阻断账号删除。
      */
     public async remove(id: string): Promise<RemoveWechatAccountResult> {
         const existing = findWechatAccount(this.deps.db, id)
@@ -200,7 +239,7 @@ export class WechatAccountService {
         deleteAccountFanData(this.deps.db, id)
         deleteWechatMenuJson(this.deps.db, id)
         await this.removeAccountDirectory(existing.app_id)
-        // 账号目录已删：其历史会话（含旧版按批次建立的）归入通用对话，避免留下打不开的孤儿会话。
+        // 账号目录已删：其历史会话（含旧版按图文建立的）归入通用对话，避免留下打不开的孤儿会话。
         // 未配置 AppID 的账号以空串落库，此时不能拿它拼作用域——那会把整个公众号模块的会话一起归入。
         const adoptedConversations =
             existing.app_id.length === 0 ? 0 : (this.deps.onAccountRemoved?.(existing.app_id) ?? 0)
@@ -219,6 +258,24 @@ export class WechatAccountService {
             throw new Error('账号不存在，可能已被删除')
         }
         return this.authenticate(id)
+    }
+
+    /**
+     * 手动同步账号至中转平台：同步失败只标记失败并回写提示，不抛出异常。
+     * 关键约束：失败状态下账号不可作为可用账号调用，界面据此显示重试入口；
+     * 动作范围只在成功时覆盖，失败时保留上一次的平台授权快照。
+     */
+    public async sync(id: string): Promise<WechatAccountSyncResult> {
+        const existing = findWechatAccount(this.deps.db, id)
+        if (existing === null) {
+            throw new Error('账号不存在，可能已被删除')
+        }
+        await this.runSync(existing)
+        const account = this.readSummary(id)
+        if (account === null) {
+            throw new Error('账号同步后未能读取，请重试')
+        }
+        return { account }
     }
 
     /** 读取当前账号 id：工作流面板据此决定六分区的作用域 */
@@ -290,33 +347,108 @@ export class WechatAccountService {
         return { status, ...(isNetwork ? {} : { errorCode: outcome.errorCode }), hint: outcome.message }
     }
 
-    /** 清掉该账号的批次目录：存储根未配置或目录被占用时只记日志，不阻断账号删除 */
+    /** 保存后同步：同步失败只落库状态，不抛出，避免「保存成功但同步失败」被当成保存失败 */
+    private async syncAfterSave(id: string): Promise<void> {
+        const row = findWechatAccount(this.deps.db, id)
+        if (row === null) {
+            return
+        }
+        await this.runSync(row)
+    }
+
+    /**
+     * 执行一次平台同步：先把状态推进到「同步中」，再按结果落「已同步」或「失败」。
+     * 关键约束：别名缺失与传输未注入都属于前置失败，直接落提示而不发请求；
+     * 动作范围为空时不覆盖历史快照（传 null 由仓储 COALESCE 保留上一次平台授权）。
+     */
+    private async runSync(row: WechatAccountRow): Promise<void> {
+        const now = new Date().toISOString()
+        if (row.app_id.length === 0) {
+            updateWechatAccountSync(this.deps.db, {
+                id: row.id,
+                syncStatus: 'unsynced',
+                syncHint: MISSING_ALIAS_SYNC_HINT,
+                syncedAt: null,
+                actionScope: null,
+                updatedAt: now,
+            })
+            return
+        }
+        const transport = this.deps.syncTransport
+        if (transport === undefined) {
+            updateWechatAccountSync(this.deps.db, {
+                id: row.id,
+                syncStatus: 'failed',
+                syncHint: MISSING_TRANSPORT_HINT,
+                syncedAt: row.synced_at,
+                actionScope: null,
+                updatedAt: now,
+            })
+            return
+        }
+        updateWechatAccountSync(this.deps.db, {
+            id: row.id,
+            syncStatus: 'syncing',
+            syncHint: null,
+            syncedAt: row.synced_at,
+            actionScope: null,
+            updatedAt: now,
+        })
+        const outcome = await transport.sync({
+            alias: row.app_id,
+            displayName: row.name,
+            accountType: readWechatAccountType(row.account_type),
+            verified: row.verified === 1,
+            defaultAuthor: row.default_author,
+            remark: row.remark,
+            status: readStatus(row.status),
+        })
+        if (!outcome.ok) {
+            updateWechatAccountSync(this.deps.db, {
+                id: row.id,
+                syncStatus: 'failed',
+                syncHint: outcome.message,
+                syncedAt: row.synced_at,
+                actionScope: null,
+                updatedAt: now,
+            })
+            return
+        }
+        updateWechatAccountSync(this.deps.db, {
+            id: row.id,
+            syncStatus: 'synced',
+            syncHint: null,
+            syncedAt: now,
+            actionScope: outcome.actionScope.length === 0 ? null : JSON.stringify(outcome.actionScope),
+            updatedAt: now,
+        })
+    }
+
+    /** 清掉该账号的图文目录：存储根未配置或目录被占用时只记日志，不阻断账号删除 */
     private async removeAccountDirectory(appId: string): Promise<void> {
         try {
-            await removeWechatIssueDirectory(resolveStorageRoot(), `${WECHAT_MODULE_DIR}/${appId}`)
+            await removeWechatNewsDirectory(resolveStorageRoot(), `${WECHAT_MODULE_DIR}/${appId}`)
         } catch (cause) {
-            logger.warn(`账号批次目录清理失败：${appId}（${cause instanceof Error ? cause.message : String(cause)}）`)
+            logger.warn(`账号图文目录清理失败：${appId}（${cause instanceof Error ? cause.message : String(cause)}）`)
         }
     }
 
     /** 读取单个账号摘要：写操作后回传最新快照，前端不必再拉全量 */
-    private async readSummary(id: string): Promise<WechatAccountSummary | null> {
+    private readSummary(id: string): WechatAccountSummary | null {
         const row = findWechatAccount(this.deps.db, id)
         if (row === null) {
             return null
         }
-        const metric = readWechatIssueMetrics(this.deps.db).get(id)
-        return this.toSummary(row, metric?.issueCount ?? 0, metric?.lastPublishAt ?? null)
+        const metric = readWechatNewsMetrics(this.deps.db).get(id)
+        return this.toSummary(row, metric?.newsCount ?? 0, metric?.lastPublishAt ?? null)
     }
 
-    /** 行 → 界面摘要：密钥只读尾号，未配置时不返回 secretHint */
-    private async toSummary(
+    /** 行 → 界面摘要：同步状态与动作范围直接取库，不在这里推断账号是否可用 */
+    private toSummary(
         row: WechatAccountRow,
-        issueCount: number,
+        newsCount: number,
         lastPublishAt: string | null,
-    ): Promise<WechatAccountSummary> {
-        const appSecret = await this.deps.secrets.read(row.id)
-        const hasSecret = appSecret !== undefined && appSecret.length > 0
+    ): WechatAccountSummary {
         return {
             id: row.id,
             name: row.name,
@@ -326,15 +458,18 @@ export class WechatAccountService {
             ...(row.default_author === null || row.default_author.length === 0
                 ? {}
                 : { defaultAuthor: row.default_author }),
+            ...(row.remark === null || row.remark.length === 0 ? {} : { remark: row.remark }),
             verified: row.verified === 1,
             status: readStatus(row.status),
             ...(row.last_error_code === null ? {} : { lastErrorCode: row.last_error_code }),
             ...(row.status_hint === null ? {} : { statusHint: row.status_hint }),
+            syncStatus: readSyncState(row.sync_status),
+            ...(row.sync_hint === null || row.sync_hint.length === 0 ? {} : { syncHint: row.sync_hint }),
+            syncedAt: row.synced_at,
+            actionScope: readActionScope(row.action_scope),
             fanCount: row.fan_count,
-            issueCount,
+            newsCount,
             lastPublishAt,
-            hasSecret,
-            ...(hasSecret ? { secretHint: formatWechatSecretHint(appSecret) } : {}),
             updatedAt: row.updated_at,
         }
     }

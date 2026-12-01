@@ -1,6 +1,6 @@
 /**
  * 图文素材数据：当前账号已群发且拿到 articleId 的图文，作为菜单「图文」内容的选择来源。
- * 复用约定：列表读 wechat/issues（与推送管理共用一份数据），错误文案由本层收窄、展示交给调用方；
+ * 复用约定：列表读 wechat/news（与推送管理共用一份数据），错误文案由本层收窄、展示交给调用方；
  * 关键约束：只读，不触发任何平台写操作；只有群发完成且带 articleId 的图文才能被菜单下发，
  * 未群发或未取到 articleId 的图文会被过滤，避免出现选了却点不动的菜单。
  */
@@ -25,7 +25,7 @@ export function useWechatNewsSources(accountId: string): WechatNewsSourcesState 
     const reload = useCallback(async (): Promise<void> => {
         const payload: WechatNewsRequest = { accountId }
         try {
-            const result = await request<WechatNewsSummary[]>(WECHAT_METHODS.issues, payload)
+            const result = await request<WechatNewsSummary[]>(WECHAT_METHODS.news, payload)
             const usable = Array.isArray(result)
                 ? result.filter((news) => news.articleCount > 0 && news.articleId !== undefined)
                 : []

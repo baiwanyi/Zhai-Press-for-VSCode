@@ -19,7 +19,7 @@ export function createMenuContent(kind: WechatMenuContentKind): WechatMenuConten
         return { kind: 'image', materialId: '', mediaId: '', url: '' }
     }
     if (kind === 'news') {
-        return { kind: 'news', issueId: '', articleId: '', title: '' }
+        return { kind: 'news', newsId: '', articleId: '', title: '' }
     }
     if (kind === 'link') {
         return { kind: 'link', linkUrl: '' }
@@ -38,7 +38,7 @@ export function isMenuContentComplete(content: WechatMenuContent): boolean {
     }
     if (content.kind === 'news') {
         return (
-            (content.issueId ?? '').length > 0 &&
+            (content.newsId ?? '').length > 0 &&
             (content.articleId ?? '').length > 0 &&
             (content.title ?? '').length > 0
         )
@@ -70,7 +70,7 @@ export function toImageContent(material: WechatMaterialSummary): WechatMenuConte
 export function toNewsContent(news: NewsSelectItem): WechatMenuContent {
     return {
         kind: 'news',
-        issueId: news.id,
+        newsId: news.id,
         articleId: news.articleId ?? '',
         title: news.title,
         articleCount: news.articleCount,

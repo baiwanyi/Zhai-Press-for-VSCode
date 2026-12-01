@@ -692,9 +692,12 @@ export class AiChatViewProvider implements vscode.WebviewViewProvider, vscode.Di
     /** 选定模块：侧边导航与仪表盘入口共用同一状态，结果由广播下发，本层不判定场景 */
     private openWorkflow(payload: unknown): OpenWorkflowResult {
         if (!isOpenWorkflowRequest(payload)) {
-            throw new Error('workflow/open 参数非法：module 须为非空模块键')
+            throw new Error('workflow/open 参数非法：module 须为模块键，section 须为小写字母数字与连字符')
         }
         this.workflowRouter.selectModule(payload.module)
+        if (payload.section !== undefined) {
+            this.workflowRouter.requestView(payload.section)
+        }
         return { opened: true }
     }
 

@@ -102,7 +102,7 @@ export async function assembleAiLayer(deps: AiLayerDeps): Promise<AiLayer> {
         deps.readReferenceImages,
     )
     context.subscriptions.push(chat)
-    // 旧粒度会话归并：作用域从「作品按章 / 公众号按批次」收敛为「作品按作品 / 公众号按账号」后，
+    // 旧粒度会话归并：作用域从「作品按章 / 公众号按图文」收敛为「作品按作品 / 公众号按账号」后，
     // 旧键在新口径下永不命中；升级后一次性把归属改到父目录，只改 project_dir，不动消息与通道会话号。
     // 用 globalState 记版本，幂等且只跑一次；归并失败不阻断激活（不写标记，下次激活重试）
     const legacyScopeMergeKey = 'ai.sessionScope.merged.v1'

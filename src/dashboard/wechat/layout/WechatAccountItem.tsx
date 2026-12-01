@@ -34,6 +34,8 @@ interface WechatAccountItemProps {
     /** 打开密钥设置：AppID 与 AppSecret 单独维护 */
     onEditCredentials: (account: WechatAccountSummary) => void
     onTest: (id: string) => void
+    /** 重试同步：同步失败与未同步的账号需要，成功后徽标随重拉更新 */
+    onSync: (id: string) => void
     /** 打开关注二维码：弹窗由列表页持有 */
     onShowQrcode: (account: WechatAccountSummary) => void
     /** 打开公众号后台：由行内账号菜单触发 */
@@ -49,11 +51,19 @@ export function WechatAccountItem({
     onEdit,
     onEditCredentials,
     onTest,
+    onSync,
     onShowQrcode,
     onOpenBackend,
     onRemove,
 }: WechatAccountItemProps): JSX.Element {
     const isAbnormal = account.status !== 'connected'
+    const isSyncBroken = account.syncStatus === 'failed' || account.syncStatus === 'unsynced'
+    // 连接异常优先说明，其次是同步失败原因，最后才是常规元信息：一行只能给最该先处理的事
+    const description = isAbnormal
+        ? formatAccountStatusHint(account)
+        : isSyncBroken && account.syncHint !== undefined
+            ? account.syncHint
+            : formatAccountMeta(account)
     /** 整行的键盘入口：只响应焦点落在行本身的按键，避免行内菜单的 Space/Enter 被误判为进入账号页 */
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
         if (event.target !== event.currentTarget) {
@@ -94,9 +104,19 @@ export function WechatAccountItem({
                             认证
                         </Badge>
                     )}
+                    {account.syncStatus === 'failed' && (
+                        <Badge variant="outline" className="shrink-0 text-destructive">
+                            同步失败
+                        </Badge>
+                    )}
+                    {account.syncStatus === 'synced' && (
+                        <Badge variant="outline" className="shrink-0">
+                            已同步
+                        </Badge>
+                    )}
                 </ItemTitle>
-                <ItemDescription className={isAbnormal ? 'line-clamp-2 text-xs' : 'truncate text-xs'}>
-                    {isAbnormal ? formatAccountStatusHint(account) : formatAccountMeta(account)}
+                <ItemDescription className={isAbnormal || isSyncBroken ? 'line-clamp-2 text-xs' : 'truncate text-xs'}>
+                    {description}
                 </ItemDescription>
             </ItemContent>
             <ItemActions className="shrink-0 gap-1">
@@ -120,6 +140,7 @@ export function WechatAccountItem({
                     onOpenBackend={onOpenBackend}
                     onEdit={() => onEdit(account)}
                     onEditCredentials={() => onEditCredentials(account)}
+                    onSync={() => onSync(account.id)}
                     onRemove={() => onRemove(account)}
                 />
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -1,5 +1,5 @@
 /**
- * 公众号协议路由：把 wechat/accounts、wechat/account/* 与批次、文章相关方法分发到对应服务。
+ * 公众号协议路由：把 wechat/accounts、wechat/account/* 与图文、文章相关方法分发到对应服务。
  * 复用约定：由 DashboardViewProvider 按前缀委托，入参收窄统一在 shared/types/wechat 完成，
  * 本层只做方法名到服务方法的映射，不解析业务字段、不拼装提示文案。
  * 关键约束：方法名与 shared/types/messages 的 HostMethodName 一一对应，新增方法须两侧同时维护；
@@ -13,6 +13,7 @@ import {
     isTestWechatAccountRequest,
     isUpdateWechatAccountRequest,
     isWechatAccountQrcodeRequest,
+    isWechatAccountSyncRequest,
     isWechatArticleCoverRequest,
     isWechatArticleCreateRequest,
     isWechatArticleImportRequest,
@@ -56,11 +57,14 @@ import {
     isWechatMaterialUploadRequest,
     isWechatMenuRequest,
     isWechatMenuSaveRequest,
+    isWechatProxyPairRequest,
+    isWechatProxyRevokeRequest,
     isWechatPublishDraftRequest,
     isWechatPublishQuotaRequest,
     isWechatPublishRequest,
     isWechatStatsQueryRequest,
     isWechatStatsRequest,
+    readPairingCode,
 } from '@shared/types/wechat'
 import type { WechatPublishProgress } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
@@ -69,10 +73,11 @@ import type { WechatCommentService } from './commentService'
 import type { WechatFanService } from './fanService'
 import type { WechatFanSyncService } from './fanSyncService'
 import type { WechatFanWriteService } from './fanWriteService'
-import type { WechatIssueService } from './issueService'
 import type { WechatMaterialNewsService } from './materialNewsService'
 import type { WechatMaterialService } from './materialService'
 import type { WechatMenuService } from './menuService'
+import type { WechatNewsService } from './newsService'
+import type { WechatProxyAccess } from './proxyAccess'
 import type { WechatPublishService } from './publishService'
 import type { WechatQrcodeService } from './qrcodeService'
 import type { WechatStatsService } from './statsService'
@@ -91,7 +96,7 @@ export const WECHAT_DOCUMENT_METHODS: ReadonlySet<string> = new Set([
 export interface WechatRouteDeps {
     accounts: WechatAccountService
     qrcode: WechatQrcodeService
-    issues: WechatIssueService
+    news: WechatNewsService
     publish: WechatPublishService
     materials: WechatMaterialService
     /** 素材库图文：列表、打开、二维码与群发，全部按账号 + 图文校验归属 */
@@ -102,6 +107,8 @@ export interface WechatRouteDeps {
     fanWrite: WechatFanWriteService
     stats: WechatStatsService
     comments: WechatCommentService
+    /** 平台接入：配对、设备列表、吊销与登出，未配置平台基址时由实现给出中文提示 */
+    proxy: WechatProxyAccess
     /** 在 VS Code 内置浏览器打开链接：原文跳转由本层取库校验后调用，未注入时该能力整体不可用 */
     openLink?: (url: string) => Promise<void>
 }
@@ -165,55 +172,85 @@ export class WechatRoutes {
                 }
                 return this.deps.accounts.select(payload.id)
             }
-            case WECHAT_METHODS.issues: {
-                if (!isWechatNewsRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issues} 参数非法：accountId 须为合法账号标识`)
+            case WECHAT_METHODS.accountSync: {
+                if (!isWechatAccountSyncRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.accountSync} 参数非法：id 须为合法账号标识`)
                 }
-                return this.deps.issues.list(payload.accountId)
+                return this.deps.accounts.sync(payload.id)
             }
-            case WECHAT_METHODS.issuesMerge: {
-                if (!isWechatNewsMergeRequest(payload)) {
+            case WECHAT_METHODS.proxyStatus:
+                // 只读且无参数：页面进入时查询一次，用于展示配对状态与设备引导
+                return this.deps.proxy.status()
+            case WECHAT_METHODS.proxyDevices:
+                return this.deps.proxy.devices()
+            case WECHAT_METHODS.proxyPair: {
+                if (!isWechatProxyPairRequest(payload)) {
                     throw new Error(
-                        `${WECHAT_METHODS.issuesMerge} 参数非法：ids 须为 1~20 个合法批次标识，targetId 须合法且不在 ids 内`,
+                        `${WECHAT_METHODS.proxyPair} 参数非法：配对码须为 8 位字母数字，设备名须为 1~40 字符`,
                     )
                 }
-                return this.deps.issues.merge(payload)
+                return this.deps.proxy.pair({
+                    pairingCode: readPairingCode(payload.pairingCode),
+                    deviceName: payload.deviceName.trim(),
+                })
             }
-            case WECHAT_METHODS.issuesRemoveBatch: {
+            case WECHAT_METHODS.proxyRevoke: {
+                if (!isWechatProxyRevokeRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.proxyRevoke} 参数非法：clientId 须为云端签发的设备标识`)
+                }
+                return this.deps.proxy.revoke(payload.clientId)
+            }
+            case WECHAT_METHODS.proxyLogout:
+                return this.deps.proxy.logout()
+            case WECHAT_METHODS.news: {
+                if (!isWechatNewsRequest(payload)) {
+                    throw new Error(`${WECHAT_METHODS.news} 参数非法：accountId 须为合法账号标识或 null`)
+                }
+                return this.deps.news.list(payload.accountId)
+            }
+            case WECHAT_METHODS.newsMerge: {
+                if (!isWechatNewsMergeRequest(payload)) {
+                    throw new Error(
+                        `${WECHAT_METHODS.newsMerge} 参数非法：ids 须为 1~20 个合法图文标识，targetId 须合法且不在 ids 内`,
+                    )
+                }
+                return this.deps.news.merge(payload)
+            }
+            case WECHAT_METHODS.newsRemoveBatch: {
                 if (!isWechatNewsRemoveBatchRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issuesRemoveBatch} 参数非法：ids 须为 1~50 个合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.newsRemoveBatch} 参数非法：ids 须为 1~50 个合法图文标识`)
                 }
-                return this.deps.issues.removeMany(payload.ids)
+                return this.deps.news.removeMany(payload.ids)
             }
-            case WECHAT_METHODS.issueCreate: {
+            case WECHAT_METHODS.newsCreate: {
                 if (!isWechatNewsCreateRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issueCreate} 参数非法：accountId 须合法，title 为可选字符串`)
+                    throw new Error(`${WECHAT_METHODS.newsCreate} 参数非法：accountId 须合法，title 为可选字符串`)
                 }
-                return this.deps.issues.create(payload)
+                return this.deps.news.create(payload)
             }
-            case WECHAT_METHODS.issueDetail: {
+            case WECHAT_METHODS.newsDetail: {
                 if (!isWechatNewsDetailRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issueDetail} 参数非法：id 须为合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.newsDetail} 参数非法：id 须为合法图文标识`)
                 }
-                return this.deps.issues.detail(payload.id)
+                return this.deps.news.detail(payload.id)
             }
-            case WECHAT_METHODS.issueRemove: {
+            case WECHAT_METHODS.newsRemove: {
                 if (!isWechatNewsRemoveRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issueRemove} 参数非法：id 须为合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.newsRemove} 参数非法：id 须为合法图文标识`)
                 }
-                return this.deps.issues.remove(payload.id)
+                return this.deps.news.remove(payload.id)
             }
-            case WECHAT_METHODS.issuePublishDraft: {
+            case WECHAT_METHODS.newsPublishDraft: {
                 if (!isWechatPublishDraftRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issuePublishDraft} 参数非法：issueId 须为合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.newsPublishDraft} 参数非法：newsId 须为合法图文标识`)
                 }
-                return this.deps.publish.publishDraft(payload.issueId, onProgress)
+                return this.deps.publish.publishDraft(payload.newsId, onProgress)
             }
-            case WECHAT_METHODS.issuePublish: {
+            case WECHAT_METHODS.newsPublish: {
                 if (!isWechatPublishRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.issuePublish} 参数非法：issueId 须为合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.newsPublish} 参数非法：newsId 须为合法图文标识`)
                 }
-                return this.deps.publish.publish(payload.issueId, onProgress)
+                return this.deps.publish.publish(payload.newsId, onProgress)
             }
             case WECHAT_METHODS.tasks:
                 // 进行中任务只读且无参数：任意页面进入时查询一次，用于展示「现在在跑什么」
@@ -226,41 +263,41 @@ export class WechatRoutes {
             }
             case WECHAT_METHODS.articleCreate: {
                 if (!isWechatArticleCreateRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.articleCreate} 参数非法：issueId 与标题必填，正文不得超长`)
+                    throw new Error(`${WECHAT_METHODS.articleCreate} 参数非法：newsId 与标题必填，正文不得超长`)
                 }
-                return this.deps.issues.createArticle(payload)
+                return this.deps.news.createArticle(payload)
             }
             case WECHAT_METHODS.articleUpdate: {
                 if (!isWechatArticleUpdateRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.articleUpdate} 参数非法：id 与标题必填，正文不得超长`)
                 }
-                return this.deps.issues.updateArticle(payload)
+                return this.deps.news.updateArticle(payload)
             }
             case WECHAT_METHODS.articleRemove: {
                 if (!isWechatArticleRemoveRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.articleRemove} 参数非法：id 须为合法文章标识`)
                 }
-                return this.deps.issues.removeArticle(payload.id)
+                return this.deps.news.removeArticle(payload.id)
             }
             case WECHAT_METHODS.articleImport: {
                 if (!isWechatArticleImportRequest(payload)) {
                     throw new Error(
-                        `${WECHAT_METHODS.articleImport} 参数非法：issueId 须合法，sourceKind 须为 note 或 press`,
+                        `${WECHAT_METHODS.articleImport} 参数非法：newsId 须合法，sourceKind 须为 note 或 press`,
                     )
                 }
-                return this.deps.issues.importArticle(payload)
+                return this.deps.news.importArticle(payload)
             }
             case WECHAT_METHODS.articleQuickCreate: {
                 if (!isWechatArticleQuickCreateRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.articleQuickCreate} 参数非法：issueId 须为合法批次标识`)
+                    throw new Error(`${WECHAT_METHODS.articleQuickCreate} 参数非法：newsId 须为合法图文标识`)
                 }
-                return this.deps.issues.quickCreateArticle(payload.issueId)
+                return this.deps.news.quickCreateArticle(payload.newsId)
             }
             case WECHAT_METHODS.articleOpen: {
                 if (!isWechatArticleOpenRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.articleOpen} 参数非法：id 须为合法文章标识`)
                 }
-                return this.deps.issues.openArticle(payload.id)
+                return this.deps.news.openArticle(payload.id)
             }
             case WECHAT_METHODS.articleMeta: {
                 if (!isWechatArticleMetaRequest(payload)) {
@@ -268,13 +305,13 @@ export class WechatRoutes {
                         `${WECHAT_METHODS.articleMeta} 参数非法：id 必填，标题给出时须非空，封面与留言开关须为合法类型`,
                     )
                 }
-                return this.deps.issues.updateArticleMeta(payload)
+                return this.deps.news.updateArticleMeta(payload)
             }
             case WECHAT_METHODS.articleMove: {
                 if (!isWechatArticleMoveRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.articleMove} 参数非法：id 须合法，direction 只接受 up 或 down`)
                 }
-                return this.deps.issues.moveArticle(payload)
+                return this.deps.news.moveArticle(payload)
             }
             case WECHAT_METHODS.articleCover: {
                 if (!isWechatArticleCoverRequest(payload)) {
@@ -282,15 +319,15 @@ export class WechatRoutes {
                         `${WECHAT_METHODS.articleCover} 参数非法：id 须合法，dataUrl 须为 jpeg/png 的 base64 内联图`,
                     )
                 }
-                return this.deps.issues.saveArticleCover(payload)
+                return this.deps.news.saveArticleCover(payload)
             }
             case WECHAT_METHODS.coverPick:
-                return this.deps.issues.pickCover()
+                return this.deps.news.pickCover()
             case WECHAT_METHODS.coverSource: {
                 if (!isWechatCoverSourceRequest(payload)) {
                     throw new Error(`${WECHAT_METHODS.coverSource} 参数非法：path 须为非空路径`)
                 }
-                return this.deps.issues.readCoverSource(payload)
+                return this.deps.news.readCoverSource(payload)
             }
             case WECHAT_METHODS.materialList: {
                 if (!isWechatMaterialListRequest(payload)) {
@@ -332,21 +369,21 @@ export class WechatRoutes {
             }
             case WECHAT_METHODS.materialNewsOpen: {
                 if (!isWechatMaterialNewsActionRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.materialNewsOpen} 参数非法：accountId 与 issueId 须为合法标识`)
+                    throw new Error(`${WECHAT_METHODS.materialNewsOpen} 参数非法：accountId 与 newsId 须为合法标识`)
                 }
-                return this.deps.materialNews.open(payload.accountId, payload.issueId)
+                return this.deps.materialNews.open(payload.accountId, payload.newsId)
             }
             case WECHAT_METHODS.materialNewsQrcode: {
                 if (!isWechatMaterialNewsActionRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.materialNewsQrcode} 参数非法：accountId 与 issueId 须为合法标识`)
+                    throw new Error(`${WECHAT_METHODS.materialNewsQrcode} 参数非法：accountId 与 newsId 须为合法标识`)
                 }
-                return this.deps.materialNews.qrcode(payload.accountId, payload.issueId)
+                return this.deps.materialNews.qrcode(payload.accountId, payload.newsId)
             }
             case WECHAT_METHODS.materialNewsPublish: {
                 if (!isWechatMaterialNewsActionRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.materialNewsPublish} 参数非法：accountId 与 issueId 须为合法标识`)
+                    throw new Error(`${WECHAT_METHODS.materialNewsPublish} 参数非法：accountId 与 newsId 须为合法标识`)
                 }
-                return this.deps.materialNews.publish(payload.accountId, payload.issueId, onProgress)
+                return this.deps.materialNews.publish(payload.accountId, payload.newsId, onProgress)
             }
             case WECHAT_METHODS.menuGet: {
                 if (!isWechatMenuRequest(payload)) {
@@ -467,7 +504,7 @@ export class WechatRoutes {
             }
             case WECHAT_METHODS.commentArticle: {
                 if (!isWechatCommentArticleRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.commentArticle} 参数非法：accountId 与 issueId 均须合法`)
+                    throw new Error(`${WECHAT_METHODS.commentArticle} 参数非法：accountId 与 newsId 均须合法`)
                 }
                 const articleUrl = this.deps.comments.readArticleUrl(payload)
                 const openLink = this.deps.openLink
@@ -485,7 +522,7 @@ export class WechatRoutes {
             }
             case WECHAT_METHODS.commentList: {
                 if (!isWechatCommentListRequest(payload)) {
-                    throw new Error(`${WECHAT_METHODS.commentList} 参数非法：accountId、issueId、sortIndex 均须合法`)
+                    throw new Error(`${WECHAT_METHODS.commentList} 参数非法：accountId、newsId、sortIndex 均须合法`)
                 }
                 return this.deps.comments.list(payload)
             }

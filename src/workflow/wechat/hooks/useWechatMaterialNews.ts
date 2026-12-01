@@ -37,11 +37,11 @@ export interface WechatMaterialNewsState {
     publishingId: string | null
     reload: () => Promise<void>
     /** 群发：不可撤销，调用方负责二次确认 */
-    publish: (issueId: string) => Promise<boolean>
+    publish: (newsId: string) => Promise<boolean>
     /** 内置浏览器打开：返回实际打开的是文章还是公众号后台 */
-    open: (issueId: string) => Promise<WechatMaterialNewsOpenResult | null>
+    open: (newsId: string) => Promise<WechatMaterialNewsOpenResult | null>
     /** 取图文二维码：未群发的图文由宿主拒绝并给出原因 */
-    loadQrcode: (issueId: string) => Promise<WechatMaterialNewsQrcodeResult | null>
+    loadQrcode: (newsId: string) => Promise<WechatMaterialNewsQrcodeResult | null>
     /** 查询群发额度：确认弹窗打开时拉取 */
     loadQuota: () => Promise<WechatPublishQuotaResult | null>
 }
@@ -81,9 +81,9 @@ export function useWechatMaterialNews(accountId: string): WechatMaterialNewsStat
      * 无论成功失败都重拉列表——失败原因与群发时间都落在图文记录上。
      */
     const publish = useCallback(
-        async (issueId: string): Promise<boolean> => {
-            const payload: WechatMaterialNewsActionRequest = { accountId, issueId }
-            setPublishingId(issueId)
+        async (newsId: string): Promise<boolean> => {
+            const payload: WechatMaterialNewsActionRequest = { accountId, newsId }
+            setPublishingId(newsId)
             try {
                 const result = await request<WechatPublishResult>(WECHAT_METHODS.materialNewsPublish, payload, 180_000)
                 await reload()
@@ -107,8 +107,8 @@ export function useWechatMaterialNews(accountId: string): WechatMaterialNewsStat
 
     /** 内置浏览器打开：已群发跳文章永久链接，未群发跳公众号后台，提示据 target 区分 */
     const open = useCallback(
-        async (issueId: string): Promise<WechatMaterialNewsOpenResult | null> => {
-            const payload: WechatMaterialNewsActionRequest = { accountId, issueId }
+        async (newsId: string): Promise<WechatMaterialNewsOpenResult | null> => {
+            const payload: WechatMaterialNewsActionRequest = { accountId, newsId }
             try {
                 const result = await request<WechatMaterialNewsOpenResult>(
                     WECHAT_METHODS.materialNewsOpen,
@@ -132,8 +132,8 @@ export function useWechatMaterialNews(accountId: string): WechatMaterialNewsStat
      * 关键约束：未群发的图文没有公开地址，宿主直接拒绝，这里只把原因提示出来。
      */
     const loadQrcode = useCallback(
-        async (issueId: string): Promise<WechatMaterialNewsQrcodeResult | null> => {
-            const payload: WechatMaterialNewsActionRequest = { accountId, issueId }
+        async (newsId: string): Promise<WechatMaterialNewsQrcodeResult | null> => {
+            const payload: WechatMaterialNewsActionRequest = { accountId, newsId }
             try {
                 return await request<WechatMaterialNewsQrcodeResult>(WECHAT_METHODS.materialNewsQrcode, payload, 30_000)
             } catch (cause) {

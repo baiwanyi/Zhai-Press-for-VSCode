@@ -1,6 +1,6 @@
 /**
- * 推送批次与文章契约的单元测试：覆盖文本规整、平台上限与请求收窄。
- * 纯函数测试，不触网、不落库、不弹选择器；批次服务里的导入流程依赖 vscode 与索引库，留待集成验证。
+ * 推送图文与文章契约的单元测试：覆盖文本规整、平台上限与请求收窄。
+ * 纯函数测试，不触网、不落库、不弹选择器；图文服务里的导入流程依赖 vscode 与索引库，留待集成验证。
  * 断言集中在「哪些输入被拒绝」与「截断是否发生」两处，避免只验证快乐路径。
  */
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import {
     isWechatArticleBody,
     isWechatArticleCoverRequest,
     isWechatArticleCreateRequest,
-    isWechatBatchDocPath,
+    isWechatNewsDocPath,
     isWechatArticleImportRequest,
     isWechatArticleMetaRequest,
     isWechatArticleMoveRequest,
@@ -36,10 +36,10 @@ import {
     isWechatPublishProgress,
 } from '../src/shared/types/wechat'
 
-/** 合法账号与批次 id：与宿主生成的短 id 同形态 */
+/** 合法账号与图文 id：与宿主生成的短 id 同形态 */
 const ACCOUNT_ID = 'acc-1a2b3c4d5e'
 const NEWS_ID = 'iss-1a2b3c4d5e'
-/** 第二个批次 id：合并用例需要区分源与目标 */
+/** 第二个图文 id：合并用例需要区分源与目标 */
 const OTHER_NEWS_ID = 'iss-6f7a8b9c0d'
 const ARTICLE_ID = 'art-1a2b3c4d5e'
 
@@ -77,20 +77,20 @@ describe('isWechatArticleBody', () => {
     })
 })
 
-describe('批次请求收窄', () => {
-    it('按账号列举批次要求合法 accountId', () => {
+describe('图文请求收窄', () => {
+    it('按账号列举图文要求合法 accountId', () => {
         expect(isWechatNewsRequest({ accountId: ACCOUNT_ID })).toBe(true)
         expect(isWechatNewsRequest({ accountId: 'ACC-1' })).toBe(false)
         expect(isWechatNewsRequest({})).toBe(false)
     })
 
-    it('新建批次的标题可缺省', () => {
+    it('新建图文的标题可缺省', () => {
         expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID })).toBe(true)
         expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID, title: '十月刊' })).toBe(true)
         expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID, title: 1 })).toBe(false)
     })
 
-    it('详情与删除共用批次 id 收窄', () => {
+    it('详情与删除共用图文 id 收窄', () => {
         expect(isWechatNewsDetailRequest({ id: NEWS_ID })).toBe(true)
         expect(isWechatNewsRemoveRequest({ id: NEWS_ID })).toBe(true)
         expect(isWechatNewsRemoveRequest({ id: 'iss/../x' })).toBe(false)
@@ -99,15 +99,15 @@ describe('批次请求收窄', () => {
 
 describe('文章请求收窄', () => {
     it('新建文章：标题必填，正文可缺省', () => {
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID, title: '标题' })).toBe(true)
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID, title: '   ' })).toBe(false)
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID })).toBe(false)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID, title: '标题' })).toBe(true)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID, title: '   ' })).toBe(false)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID })).toBe(false)
     })
 
     it('新建文章：正文超限时拒绝', () => {
         expect(
             isWechatArticleCreateRequest({
-                issueId: NEWS_ID,
+                newsId: NEWS_ID,
                 title: '标题',
                 body: 'a'.repeat(WECHAT_ARTICLE_BODY_MAX + 1),
             }),
@@ -120,8 +120,8 @@ describe('文章请求收窄', () => {
     })
 
     it('留言开关为可选布尔值，类型不符即拒绝', () => {
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID, title: '标题', allowComment: true })).toBe(true)
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID, title: '标题', allowComment: 1 })).toBe(false)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID, title: '标题', allowComment: true })).toBe(true)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID, title: '标题', allowComment: 1 })).toBe(false)
         expect(isWechatArticleUpdateRequest({ id: ARTICLE_ID, title: '标题', body: '', allowComment: false })).toBe(
             true,
         )
@@ -156,12 +156,12 @@ describe('文章请求收窄', () => {
     it('封面路径为可选字符串，类型不符即拒绝', () => {
         expect(
             isWechatArticleCreateRequest({
-                issueId: NEWS_ID,
+                newsId: NEWS_ID,
                 title: '标题',
                 coverPath: 'images/202610/cover.png',
             }),
         ).toBe(true)
-        expect(isWechatArticleCreateRequest({ issueId: NEWS_ID, title: '标题', coverPath: 1 })).toBe(false)
+        expect(isWechatArticleCreateRequest({ newsId: NEWS_ID, title: '标题', coverPath: 1 })).toBe(false)
         expect(
             isWechatArticleUpdateRequest({ id: ARTICLE_ID, title: '标题', body: '', coverPath: 'images/a.png' }),
         ).toBe(true)
@@ -174,19 +174,21 @@ describe('文章请求收窄', () => {
     })
 
     it('快速新建与打开文件只要求合法标识', () => {
-        expect(isWechatArticleQuickCreateRequest({ issueId: NEWS_ID })).toBe(true)
-        expect(isWechatArticleQuickCreateRequest({ issueId: 'bad id' })).toBe(false)
+        expect(isWechatArticleQuickCreateRequest({ newsId: NEWS_ID })).toBe(true)
+        expect(isWechatArticleQuickCreateRequest({ newsId: 'bad id' })).toBe(false)
         expect(isWechatArticleQuickCreateRequest({})).toBe(false)
         expect(isWechatArticleOpenRequest({ id: ARTICLE_ID })).toBe(true)
         expect(isWechatArticleOpenRequest({ id: 1 })).toBe(false)
     })
 
-    it('批次文档路径只认 wechat/{appid}/post/{时间戳}/{文件}.md', () => {
-        expect(isWechatBatchDocPath('wechat/wx1234567890/post/202611021530/标题.md')).toBe(true)
-        expect(isWechatBatchDocPath('wechat/wx1234567890/post/标题.md')).toBe(false)
-        expect(isWechatBatchDocPath('wechat/wx1234567890/posts/202611021530/标题.md')).toBe(false)
-        expect(isWechatBatchDocPath('notes/202611/随手记.md')).toBe(false)
-        expect(isWechatBatchDocPath('wechat/wx1234567890/post/202611021530/封面.png')).toBe(false)
+    it('图文文档路径只认 wechat/{appid}/post/{时间戳}/{文件}.md', () => {
+        expect(isWechatNewsDocPath('wechat/20261102-1530-01/01-标题.md')).toBe(true)
+        expect(isWechatNewsDocPath('wechat/20261102-1530-100/08-标题.md')).toBe(true)
+        expect(isWechatNewsDocPath('wechat/20261102-1530-01/封面.md')).toBe(true)
+        expect(isWechatNewsDocPath('wechat/20261102-1530/01-标题.md')).toBe(false)
+        expect(isWechatNewsDocPath('wechat/wx1234567890/post/202611021530/标题.md')).toBe(false)
+        expect(isWechatNewsDocPath('notes/202611/随手记.md')).toBe(false)
+        expect(isWechatNewsDocPath('wechat/20261102-1530-01/封面.png')).toBe(false)
     })
 
     it('调整顺序只接受 up / down 两个方向', () => {
@@ -211,20 +213,20 @@ describe('文章请求收窄', () => {
         expect(
             isWechatPublishProgress({
                 kind: 'progress',
-                issueId: NEWS_ID,
+                newsId: NEWS_ID,
                 stage: 'render',
                 message: '渲染第 1/2 篇',
             }),
         ).toBe(true)
-        expect(isWechatPublishProgress({ kind: 'progress', issueId: NEWS_ID, stage: 'nope', message: 'x' })).toBe(false)
-        expect(isWechatPublishProgress({ kind: 'progress', issueId: NEWS_ID, stage: 'render', message: '' })).toBe(
+        expect(isWechatPublishProgress({ kind: 'progress', newsId: NEWS_ID, stage: 'nope', message: 'x' })).toBe(false)
+        expect(isWechatPublishProgress({ kind: 'progress', newsId: NEWS_ID, stage: 'render', message: '' })).toBe(
             false,
         )
-        expect(isWechatPublishProgress({ kind: 'other', issueId: NEWS_ID, stage: 'render', message: 'x' })).toBe(false)
+        expect(isWechatPublishProgress({ kind: 'other', newsId: NEWS_ID, stage: 'render', message: 'x' })).toBe(false)
         expect(isWechatPublishProgress(null)).toBe(false)
     })
 
-    it('批次合并要求 1~20 个源批次，且目标不在源列表内', () => {
+    it('图文合并要求 1~20 个源图文，且目标不在源列表内', () => {
         expect(isWechatNewsMergeRequest({ ids: [NEWS_ID], targetId: OTHER_NEWS_ID })).toBe(true)
         expect(isWechatNewsMergeRequest({ ids: [], targetId: OTHER_NEWS_ID })).toBe(false)
         expect(isWechatNewsMergeRequest({ ids: [NEWS_ID], targetId: NEWS_ID })).toBe(false)
@@ -237,7 +239,7 @@ describe('文章请求收窄', () => {
         expect(isWechatNewsMergeRequest({ ids: [NEWS_ID], targetId: 'bad id' })).toBe(false)
     })
 
-    it('批量删除只接受 1~50 个合法批次 id', () => {
+    it('批量删除只接受 1~50 个合法图文 id', () => {
         expect(isWechatNewsRemoveBatchRequest({ ids: [NEWS_ID] })).toBe(true)
         expect(isWechatNewsRemoveBatchRequest({ ids: [] })).toBe(false)
         expect(isWechatNewsRemoveBatchRequest({ ids: ['bad id'] })).toBe(false)
@@ -270,9 +272,9 @@ describe('文章请求收窄', () => {
     })
 
     it('导入只接受 note 与 press 两个来源', () => {
-        expect(isWechatArticleImportRequest({ issueId: NEWS_ID, sourceKind: 'note' })).toBe(true)
-        expect(isWechatArticleImportRequest({ issueId: NEWS_ID, sourceKind: 'press' })).toBe(true)
-        expect(isWechatArticleImportRequest({ issueId: NEWS_ID, sourceKind: 'manual' })).toBe(false)
-        expect(isWechatArticleImportRequest({ issueId: NEWS_ID })).toBe(false)
+        expect(isWechatArticleImportRequest({ newsId: NEWS_ID, sourceKind: 'note' })).toBe(true)
+        expect(isWechatArticleImportRequest({ newsId: NEWS_ID, sourceKind: 'press' })).toBe(true)
+        expect(isWechatArticleImportRequest({ newsId: NEWS_ID, sourceKind: 'manual' })).toBe(false)
+        expect(isWechatArticleImportRequest({ newsId: NEWS_ID })).toBe(false)
     })
 })

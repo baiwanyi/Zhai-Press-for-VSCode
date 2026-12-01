@@ -7,6 +7,7 @@
  */
 import * as os from 'node:os'
 import * as vscode from 'vscode'
+import type { WechatDeviceSummary } from '@shared/types/wechat'
 import type { ProxySession } from './proxySession'
 
 /** 隐私说明：与 6.11 的三类信息逐项对应，绑定前必须展示 */
@@ -39,11 +40,39 @@ function defaultDeviceName(): string {
     }
 }
 
+/** 绑定后补同步的回执：没有可同步账号时两项都为 0 */
+export interface AccountSyncSummary {
+    synced: number
+    failed: number
+}
+
 /**
- * 绑定设备：展示隐私说明 → 输入配对码 → 输入设备名 → 换取设备凭据。
- * 关键约束：任一环节用户取消即整体中止，不留半成品凭据。
+ * 绑定后的账号补同步：绑定前没有会话，账号同步必然失败，配对成功后补一次。
+ * 关键约束：同步失败不影响绑定结果本身，只把结论补进提示里，由用户决定是否重试。
  */
-async function bindDevice(session: ProxySession): Promise<void> {
+async function describeAccountSync(onPaired?: () => Promise<AccountSyncSummary>): Promise<string> {
+    if (onPaired === undefined) {
+        return ''
+    }
+    try {
+        const { synced, failed } = await onPaired()
+        if (synced === 0 && failed === 0) {
+            return ''
+        }
+        return failed === 0
+            ? `已同步 ${String(synced)} 个账号。`
+            : `已同步 ${String(synced)} 个账号，${String(failed)} 个失败，可在「账号管理」里点「重试同步」。`
+    } catch (error) {
+        return `账号同步失败：${errorMessage(error)}`
+    }
+}
+
+/**
+ * 绑定设备：展示隐私说明 → 输入配对码 → 输入设备名 → 换取设备凭据 → 补同步账号。
+ * 关键约束：任一环节用户取消即整体中止，不留半成品凭据；
+ * 补同步在绑定成功之后执行，同步结果只作提示，不改变「设备已绑定」的结论。
+ */
+async function bindDevice(session: ProxySession, onPaired?: () => Promise<AccountSyncSummary>): Promise<void> {
     const acknowledged = await vscode.window.showInformationMessage(
         PRIVACY_NOTICE,
         { modal: true },
@@ -83,7 +112,10 @@ async function bindDevice(session: ProxySession): Promise<void> {
             result.accountHints.length > 0
                 ? `可用账号：${result.accountHints.join('、')}`
                 : '云端尚未登记账号，请联系运维在 init-data 脚本里写入'
-        await vscode.window.showInformationMessage(`设备已绑定（${result.clientId}）。${hint}`)
+        const syncText = await describeAccountSync(onPaired)
+        await vscode.window.showInformationMessage(
+            `设备已绑定（${result.clientId}）。${hint}${syncText.length === 0 ? '' : `\n${syncText}`}`,
+        )
     } catch (error) {
         await vscode.window.showErrorMessage(`绑定失败：${errorMessage(error)}`)
     }
@@ -94,7 +126,7 @@ async function bindDevice(session: ProxySession): Promise<void> {
  * 关键约束：吊销会同时使其全部会话失效，必须二次确认；不能吊销当前设备以外的误操作也由确认挡住。
  */
 async function revokeDevice(session: ProxySession): Promise<void> {
-    let devices: readonly Record<string, unknown>[]
+    let devices: readonly WechatDeviceSummary[]
     try {
         devices = await session.listDevices()
     } catch (error) {
@@ -106,17 +138,11 @@ async function revokeDevice(session: ProxySession): Promise<void> {
         return
     }
 
-    const items = devices.map((device) => {
-        const clientId = typeof device['clientId'] === 'string' ? device['clientId'] : ''
-        const deviceName = typeof device['deviceName'] === 'string' ? device['deviceName'] : '未命名设备'
-        const status = typeof device['status'] === 'string' ? device['status'] : 'unknown'
-        const sessions = typeof device['activeSessions'] === 'number' ? device['activeSessions'] : 0
-        return {
-            label: deviceName,
-            description: `${clientId} · ${status === 'active' ? '启用中' : '已停用'} · ${String(sessions)} 个会话`,
-            clientId,
-        }
-    })
+    const items = devices.map((device) => ({
+        label: device.deviceName,
+        description: `${device.clientId} · ${device.status === 'active' ? '启用中' : '已停用'} · ${String(device.activeSessions)} 个会话${device.isCurrent ? ' · 当前设备' : ''}`,
+        clientId: device.clientId,
+    }))
     const picked = await vscode.window.showQuickPick(items, {
         title: '吊销设备',
         placeHolder: '选择要吊销的设备（其全部会话将立即失效）',
@@ -146,10 +172,12 @@ async function revokeDevice(session: ProxySession): Promise<void> {
 /**
  * 注册绑定相关命令。
  * @param getSession 取当前中转会话；未配置平台地址时返回 null，命令给出明确提示而不是静默失败
+ * @param onPaired 绑定成功后的补同步回调：把已配置别名的账号重新同步一次
  */
 export function registerWechatBindingCommands(
     context: vscode.ExtensionContext,
     getSession: () => ProxySession | null,
+    onPaired?: () => Promise<AccountSyncSummary>,
 ): void {
     const requireSession = (): ProxySession | null => {
         const session = getSession()
@@ -168,7 +196,7 @@ export function registerWechatBindingCommands(
             if (session === null) {
                 return
             }
-            await bindDevice(session)
+            await bindDevice(session, onPaired)
         }),
         vscode.commands.registerCommand(REVOKE_DEVICE_COMMAND, async (): Promise<void> => {
             const session = requireSession()

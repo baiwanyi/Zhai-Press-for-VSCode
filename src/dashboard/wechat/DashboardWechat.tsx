@@ -16,9 +16,9 @@ import { AppContent, AppDescription, AppFooter, AppHeader, AppPage, AppTitle } f
 import { Button } from '@webview/components/Button'
 import { useRemountDialog } from './hooks/useRemountDialog'
 import { useWechatAccounts } from './hooks/useWechatAccounts'
+import { WechatAccountAliasDialog } from './layout/WechatAccountAliasDialog'
 import { WechatAccountDialog } from './layout/WechatAccountDialog'
 import { WechatAccountList } from './layout/WechatAccountList'
-import { WechatAccountSecretDialog } from './layout/WechatAccountSecretDialog'
 import { WechatQrcodeDialog } from './layout/WechatQrcodeDialog'
 import type { WechatAccountFormInput } from './hooks/useWechatAccounts'
 import type { JSX } from 'react'
@@ -41,6 +41,7 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
         createAccount,
         updateAccount,
         saveCredentials,
+        syncAccount,
         removeAccount,
         testAccount,
     } = useWechatAccounts()
@@ -93,7 +94,7 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
         [accountDialog, createAccount, dialogAccount, updateAccount],
     )
 
-    /** 打开密钥设置：换 key 重挂载，AppID 回填当前值、AppSecret 每次都从空开始 */
+    /** 打开账号别名弹窗：换 key 重挂载，AppID 回填当前值 */
     const openCredentials = useCallback(
         (account: WechatAccountSummary): void => {
             setSecretTarget(account)
@@ -102,9 +103,9 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
         [secretDialog],
     )
 
-    /** 保存凭据：成功后关闭弹窗，失败保留让用户就地修正 */
+    /** 保存账号别名：成功后关闭弹窗，失败保留让用户就地修正 */
     const handleCredentialsSubmit = useCallback(
-        async (input: { appId: string; appSecret: string }): Promise<boolean> => {
+        async (input: { appId: string }): Promise<boolean> => {
             if (secretTarget === null) {
                 return false
             }
@@ -157,6 +158,7 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
                         onEdit={openEdit}
                         onEditCredentials={openCredentials}
                         onTest={(id) => void testAccount(id)}
+                        onSync={(id) => void syncAccount(id)}
                         onShowQrcode={setQrcodeTarget}
                         onOpenBackend={handleOpenBackend}
                         onRemove={setPendingRemove}
@@ -187,7 +189,7 @@ export function DashboardWechat({ onOpenAccount }: DashboardWechatProps): JSX.El
             />
 
             {secretTarget !== null && (
-                <WechatAccountSecretDialog
+                <WechatAccountAliasDialog
                     key={secretDialog.key}
                     open
                     account={secretTarget}

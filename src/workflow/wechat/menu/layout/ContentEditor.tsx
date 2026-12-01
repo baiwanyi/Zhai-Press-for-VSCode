@@ -71,7 +71,7 @@ export function ContentEditor({ accountId, value, onChange }: ContentEditorProps
             {value.kind === 'news' && (
                 <NewsPicker
                     accountId={accountId}
-                    selectedId={value.issueId ?? ''}
+                    selectedId={value.newsId ?? ''}
                     onSelect={(news) => onChange(toNewsContent(news))}
                 />
             )}
@@ -149,7 +149,7 @@ function MiniProgramFields({ value, onChange }: MiniProgramFieldsProps): JSX.Ele
     )
 }
 
-/** 图片网格每批渲染张数与首批批次数：首批限量挂载，其余由加载更多逐批展开 */
+/** 图片网格每批渲染张数与首批图文数：首批限量挂载，其余由加载更多逐批展开 */
 const IMAGE_PAGE_SIZE = 30
 const IMAGE_INITIAL_BATCHES = 10
 
@@ -159,7 +159,7 @@ interface ImagePickerProps {
     onSelect: (material: WechatMaterialSummary) => void
 }
 
-/** 图片素材网格：单选，选中项打勾描边且禁用重复点击，按批次限量渲染 */
+/** 图片素材网格：单选，选中项打勾描边且禁用重复点击，按图文限量渲染 */
 function ImagePicker({ accountId, selectedId, onSelect }: ImagePickerProps): JSX.Element {
     const { materials, status, error, reload } = useWechatMaterials(accountId)
     const { limit, hasMore, remaining, loadMore } = useRenderLimit(

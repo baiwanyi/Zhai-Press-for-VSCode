@@ -1,8 +1,8 @@
 /**
  * 留言服务：按「群发消息 + 文章序号」读取、回复、加精与删除留言，并提供原文链接查询。
- * 复用约定：Token 走 accountToken 并按失效码重取，接口走 openapi，批次与文章序号来自 wechat_issues；
+ * 复用约定：Token 走 accountToken 并按失效码重取，接口走 openapi，图文与文章序号来自 wechat_news；
  * 平台侧用 0 基 index，界面用 1 基 sortIndex，转换只在本文件的 requireTarget 里发生一次。
- * 关键约束：必须已群发并保存 msg_data_id，批次归属与文章范围都要校验，避免跨账号操作；
+ * 关键约束：必须已群发并保存 msg_data_id，图文归属与文章范围都要校验，避免跨账号操作；
  * 平台没有「修改回复」接口，已回复留言的更新须先删后加，两步语义分别向用户交代；
  * 原文链接只查库不调平台且必须过域名白名单；留言内容不落库，始终以平台为准。
  */
@@ -19,7 +19,7 @@ import type {
 } from '@shared/types/wechat'
 import { requireWechatToken } from './accountToken'
 import { findWechatAccount } from './db/accountRepository'
-import { findWechatIssue, updateWechatArticleAllowComment } from './db/issueRepository'
+import { findWechatNews, updateWechatArticleAllowComment } from './db/newsRepository'
 import {
     deleteWechatComment,
     deleteWechatCommentReply,
@@ -89,7 +89,7 @@ export class WechatCommentService {
         // 平台已生效，本地写库失败不能把整个操作报成失败，只能标记出来让界面提示刷新
         let isLocalSyncFailed = false
         try {
-            updateWechatArticleAllowComment(this.deps.db, request.issueId, request.sortIndex, request.enabled)
+            updateWechatArticleAllowComment(this.deps.db, request.newsId, request.sortIndex, request.enabled)
         } catch {
             isLocalSyncFailed = true
         }
@@ -153,22 +153,22 @@ export class WechatCommentService {
     /**
      * 读取留言所属文章的原文链接：只查库，不调平台接口。
      * 关键约束：链接来自平台回写，但落库后仍可能被改写，交给外部打开前必须再过一次域名白名单；
-     * 没有链接时给出可执行提示（旧批次 / 未发布完成），而不是返回空串让调用方自行猜测。
+     * 没有链接时给出可执行提示（旧图文 / 未发布完成），而不是返回空串让调用方自行猜测。
      */
-    public readArticleUrl(request: { accountId: string; issueId: string }): string {
+    public readArticleUrl(request: { accountId: string; newsId: string }): string {
         if (findWechatAccount(this.deps.db, request.accountId) === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        const issue = findWechatIssue(this.deps.db, request.issueId)
-        if (issue === null) {
-            throw new Error('推送批次不存在，可能已被删除')
+        const news = findWechatNews(this.deps.db, request.newsId)
+        if (news === null) {
+            throw new Error('推送图文不存在，可能已被删除')
         }
-        if (issue.account_id !== request.accountId) {
-            throw new Error('该批次不属于当前公众号账号')
+        if (news.account_id !== request.accountId) {
+            throw new Error('该图文不属于当前公众号账号')
         }
-        const url = issue.article_url
+        const url = news.article_url
         if (url === null || url.length === 0) {
-            throw new Error('该批次还没有原文链接：群发成功后由平台回写，旧批次可能没有')
+            throw new Error('该图文还没有原文链接：群发成功后由平台回写，旧图文可能没有')
         }
         if (!isWechatArticleUrl(url)) {
             throw new Error('原文链接不是公众号图文地址，已拒绝打开')
@@ -177,30 +177,30 @@ export class WechatCommentService {
     }
 
     /**
-     * 解析账号与批次归属：校验账号仍存在、批次属于该账号、已保存群发标识且文章序号在范围内。
+     * 解析账号与图文归属：校验账号仍存在、图文属于该账号、已保存群发标识且文章序号在范围内。
      * 关键约束：账号存在性由本方法和 readArticleUrl 各自校验，因为后者不取 Token 也不走这里；
      * index 由 1 基转 0 基只在这里做，其余地方一律用界面的 sortIndex。
      */
-    private requireTarget(request: { accountId: string; issueId: string; sortIndex: number }): WechatCommentTarget {
+    private requireTarget(request: { accountId: string; newsId: string; sortIndex: number }): WechatCommentTarget {
         if (findWechatAccount(this.deps.db, request.accountId) === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        const issue = findWechatIssue(this.deps.db, request.issueId)
-        if (issue === null) {
-            throw new Error('推送批次不存在，可能已被删除')
+        const news = findWechatNews(this.deps.db, request.newsId)
+        if (news === null) {
+            throw new Error('推送图文不存在，可能已被删除')
         }
-        if (issue.account_id !== request.accountId) {
-            throw new Error('该批次不属于当前公众号账号')
+        if (news.account_id !== request.accountId) {
+            throw new Error('该图文不属于当前公众号账号')
         }
-        if (issue.msg_data_id === null || issue.msg_data_id.length === 0) {
+        if (news.msg_data_id === null || news.msg_data_id.length === 0) {
             throw new Error(
-                '该批次没有群发消息标识：留言按「群发消息 + 文章序号」定位，请先用当前版本重新群发一次以记录标识',
+                '该图文没有群发消息标识：留言按「群发消息 + 文章序号」定位，请先用当前版本重新群发一次以记录标识',
             )
         }
-        if (!Number.isInteger(request.sortIndex) || request.sortIndex < 1 || request.sortIndex > issue.article_count) {
-            throw new Error('文章序号不在当前批次的范围内')
+        if (!Number.isInteger(request.sortIndex) || request.sortIndex < 1 || request.sortIndex > news.article_count) {
+            throw new Error('文章序号不在当前图文的范围内')
         }
-        return { msgDataId: issue.msg_data_id, index: request.sortIndex - 1 }
+        return { msgDataId: news.msg_data_id, index: request.sortIndex - 1 }
     }
 
     /**

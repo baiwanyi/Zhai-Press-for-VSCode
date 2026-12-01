@@ -8,8 +8,8 @@
  */
 import type { WechatAccountSummary, WechatArticleSummary } from '@shared/types/wechat'
 import { AlertDialog } from '@webview/components/AlertDialog'
+import { WechatAccountAliasDialog } from './WechatAccountAliasDialog'
 import { WechatAccountDialog } from './WechatAccountDialog'
-import { WechatAccountSecretDialog } from './WechatAccountSecretDialog'
 import { WechatArticleMetaDialog } from './WechatArticleMetaDialog'
 import { WechatCoverDialog } from './WechatCoverDialog'
 import { WechatQrcodeDialog } from './WechatQrcodeDialog'
@@ -83,7 +83,7 @@ export function WechatPostDialogs({
                 onSubmit={accountDialogs.edit.submit}
             />
 
-            <WechatAccountSecretDialog
+            <WechatAccountAliasDialog
                 key={accountDialogs.credentials.key}
                 open={accountDialogs.credentials.isOpen}
                 account={account}

@@ -2,7 +2,7 @@
  * 留言页交互状态：筛选、详情、回复草稿与待删项，以及由它们派生的视图数据和动作。
  * 复用约定：数据取 useWechatComments，筛选与计数走 utils/commentFilter，文案与文章上下文走 utils/commentText，
  * 续载观察走 useScrollSentinel；动作统一收拢为 WechatCommentActions 下发，避免页面逐条透传回调。
- * 关键约束：详情、回复与待删项都绑定某一条留言，切换批次或文章时整体清空，避免误操作上一篇的留言；
+ * 关键约束：详情、回复与待删项都绑定某一条留言，切换图文或文章时整体清空，避免误操作上一篇的留言；
  * 回复草稿全页只保留一份，行内与详情共用；删除确认不叠在详情之上，先收起详情再弹确认；
  * 提交期间切到别的留言时只清理本条草稿，不覆盖新打开的那份；
  * 写动作按「类型 + 留言 id」加同步锁，同帧双击在 disabled 生效前就被挡住。
@@ -48,7 +48,7 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
     const counts = useMemo(() => countComments(state.comments), [state.comments])
     const visibleComments = useMemo(() => filterComments(state.comments, filter), [state.comments, filter])
 
-    /** 当前批次与文章：页头描述、详情的「所属文章」与原文入口共用同一份推导结果 */
+    /** 当前图文与文章：页头描述、详情的「所属文章」与原文入口共用同一份推导结果 */
     const selectedNews = state.news.find((news) => news.id === state.selectedNewsId)
     const selectedArticle = selectedNews?.articles.find((article) => article.sortIndex === state.selectedSortIndex)
     const description = readPageDescription(
@@ -60,7 +60,7 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
         selectedArticle === undefined
             ? '所属文章未知'
             : readArticleLabel(selectedArticle.sortIndex, selectedArticle.title)
-    /** 原文入口：平台只回传多图文首篇的链接，第二篇起与旧批次都没有自己的地址 */
+    /** 原文入口：平台只回传多图文首篇的链接，第二篇起与旧图文都没有自己的地址 */
     const canOpenArticle = state.selectedSortIndex === 1 && selectedNews?.articleUrl !== undefined
     /** 评论开关：状态取本地文章元信息，平台没有查询接口；没有选中文章时不显示开关 */
     const isCommentEnabled = selectedArticle?.allowComment ?? null
@@ -108,9 +108,9 @@ export function useWechatCommentInteraction(accountName: string, state: WechatCo
 
     const actions: WechatCommentActions = {
         onChangeFilter: setFilter,
-        onSelectNews: (issueId) => {
+        onSelectNews: (newsId) => {
             resetTransientState()
-            state.selectNews(issueId)
+            state.selectNews(newsId)
         },
         onSelectArticle: (sortIndex) => {
             if (sortIndex === state.selectedSortIndex) {

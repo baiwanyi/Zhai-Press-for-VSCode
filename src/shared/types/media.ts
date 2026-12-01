@@ -99,18 +99,18 @@ export interface MediaListResult {
     total: number
 }
 
-/** 关联归属类型：作品、具体笔记、公众号批次与存储根外文档 */
+/** 关联归属类型：作品、具体笔记、公众号图文与存储根外文档 */
 export type MediaOwnerType = 'press' | 'note' | 'wechat' | 'external'
 
 /**
- * 关联归属：同一作品下的章节与封面合并成一条，笔记精确到某一篇，公众号精确到某一批次。
+ * 关联归属：同一作品下的章节与封面合并成一条，笔记精确到某一篇，公众号精确到某一图文。
  * refs 为该归属下的具体引用行，供详情面板展开到章节 / 文章。
  */
 export interface MediaOwner {
     type: MediaOwnerType
-    /** 归属标识：press/{作品名} · notes/{YYYYMM}/{文件}.md · wechat/{appid}/post/{批次} */
+    /** 归属标识：press/{作品名} · notes/{YYYYMM}/{文件}.md · wechat/{appid}/post/{图文} */
     id: string
-    /** 展示名：作品名 · 笔记标题 · 批次目录名 */
+    /** 展示名：作品名 · 笔记标题 · 图文目录名 */
     label: string
     /** 该归属下的引用行数 */
     refCount: number
@@ -121,7 +121,7 @@ export interface MediaOwner {
 export interface MediaDetailResult {
     item: MediaItem
     usages: MediaUsageItem[]
-    /** 按归属聚合后的引用：前端据此展示「作品《X》/ 笔记《Y》/ 公众号批次 Z」 */
+    /** 按归属聚合后的引用：前端据此展示「作品《X》/ 笔记《Y》/ 公众号图文 Z」 */
     owners: MediaOwner[]
 }
 

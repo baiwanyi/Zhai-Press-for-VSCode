@@ -12,7 +12,6 @@
  * 该意图只对「选定当时的那份文档」有效——宿主在活跃文档变化时清空它（见 WorkflowRouter），
  * 因此菜单始终跟随当前文档，不会被残留的模块选定压住。
  */
-import { readWechatAccountDir } from '@shared/types/wechat'
 import { NOTES_MODULE_KEY, WECHAT_MODULE_KEY, WEIBO_MODULE_KEY } from '@shared/types/workflow'
 import type { WorkflowContextState } from '@shared/types/workflow'
 import type { WorkflowSection } from './workflowSections'
@@ -23,11 +22,11 @@ export { WECHAT_MODULE_KEY, WEIBO_MODULE_KEY }
 /** 内容归属：null 表示文档不属于任何已接入模块 */
 export type ContentScope = 'press' | 'note' | 'wechat' | 'weibo'
 
-/** 归属 → 专属分区：公众号的六项运营分区与写作管理的四项并列；微博只有常驻分区 */
+/** 归属 → 专属分区：公众号的账号管理与五项运营菜单、写作管理的四项并列；微博只有常驻分区 */
 export const SCOPE_SECTIONS: Readonly<Record<ContentScope, readonly WorkflowSection[]>> = {
     press: ['setting', 'character', 'outline', 'naming'],
     note: [],
-    wechat: ['menu', 'material', 'stats', 'comment', 'fans', 'push'],
+    wechat: ['account', 'menu', 'material', 'stats', 'comment', 'fans'],
     weibo: [],
 }
 
@@ -84,7 +83,8 @@ export function readScopeDir(context: WorkflowContextState, scope: ContentScope 
         return context.projectDir
     }
     if (scope === 'wechat') {
-        return readWechatAccountDir(context.docPath) ?? WECHAT_MODULE_KEY
+        // 图文目录不承载账号信息：公众号对话固定模块级，不随账号切换
+        return WECHAT_MODULE_KEY
     }
     if (scope === 'weibo') {
         return WEIBO_MODULE_KEY

@@ -10,8 +10,8 @@ describe('createMenuContent', () => {
         expect(createMenuContent('image')).toEqual({ kind: 'image', materialId: '', mediaId: '', url: '' })
     })
 
-    it('图文类型只带批次与发布 id 必填字段', () => {
-        expect(createMenuContent('news')).toEqual({ kind: 'news', issueId: '', articleId: '', title: '' })
+    it('图文类型只带图文与发布 id 必填字段', () => {
+        expect(createMenuContent('news')).toEqual({ kind: 'news', newsId: '', articleId: '', title: '' })
     })
 
     it('链接类型只带空链接地址', () => {
@@ -36,9 +36,9 @@ describe('isMenuContentComplete', () => {
         ).toBe(true)
     })
 
-    it('图文必须同时有批次 id、发布 articleId 与标题', () => {
-        expect(isMenuContentComplete({ kind: 'news', issueId: 'i', title: '标题' })).toBe(false)
-        expect(isMenuContentComplete({ kind: 'news', issueId: 'i', articleId: 'a', title: '标题' })).toBe(true)
+    it('图文必须同时有图文 id、发布 articleId 与标题', () => {
+        expect(isMenuContentComplete({ kind: 'news', newsId: 'i', title: '标题' })).toBe(false)
+        expect(isMenuContentComplete({ kind: 'news', newsId: 'i', articleId: 'a', title: '标题' })).toBe(true)
     })
 
     it('链接必须是合法的 http/https 地址', () => {

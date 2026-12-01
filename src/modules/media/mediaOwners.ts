@@ -1,14 +1,14 @@
 /**
- * 媒体关联归属：把引用行折算成「作品 / 笔记 / 公众号批次 / 外部文档」四个归属，供详情面板分组展示。
+ * 媒体关联归属：把引用行折算成「作品 / 笔记 / 公众号图文 / 外部文档」四个归属，供详情面板分组展示。
  * 复用约定：归属只由 ref_type 与 ref_path 推导，不新增表结构；路径口径与 mediaReferenceService 的写入侧一致。
  * 关键约束：作品下的章节、角色封面与条目封面全部归到同一个作品名，避免同一作品被拆成多行；
- * 公众号按批次目录聚合而不是按单篇文章；存储根外的文档单列 external，展示名取引用标题。
+ * 公众号按图文目录聚合而不是按单篇文章；存储根外的文档单列 external，展示名取引用标题。
  */
 import type { MediaOwner, MediaOwnerType, MediaUsageItem } from '@shared/types/media'
 
 /** 作品路径的最小段数：press/{作品名} */
 const PRESS_SEGMENTS = 2
-/** 公众号批次路径：wechat/{appid}/post/{批次}/…，批次目录落在索引 3 */
+/** 公众号图文路径：wechat/{appid}/post/{图文}/…，图文目录落在索引 3 */
 const WECHAT_BATCH_INDEX = 3
 
 /** 取路径最后一段，用作缺标题时的兜底展示名 */
@@ -27,7 +27,7 @@ function resolveOwner(usage: MediaUsageItem): Pick<MediaOwner, 'type' | 'id' | '
         return {
             type: 'wechat',
             id: segments.slice(0, WECHAT_BATCH_INDEX + 1).join('/'),
-            label: `批次 ${batch}`,
+            label: `图文 ${batch}`,
         }
     }
     if (usage.refType === 'external') {

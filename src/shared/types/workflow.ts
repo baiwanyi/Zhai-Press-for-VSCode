@@ -50,7 +50,7 @@ export interface WorkflowContextState {
     projectDir: string | null
     /**
      * 当前活跃文档的相对路径（形如 notes/{笔记名}.md），无活跃文档或文档不属于当前作品时为 null。
-     * 对话粒度：笔记以本字段为会话作用域键（每篇一份），公众号由本字段解析批次目录（每批次一份），
+     * 对话粒度：笔记以本字段为会话作用域键（每篇一份），公众号由本字段解析图文目录（每图文一份），
      * 作品按 projectDir 聚合（整个作品一份，不使用本字段）。
      */
     docPath: string | null
@@ -79,10 +79,12 @@ export interface WorkflowViewRequest {
     seq: number
 }
 
-/** workflow/open 请求：模块入口携带的模块键 */
+/** workflow/open 请求：模块入口携带的模块键与可选的页内分区 */
 export interface OpenWorkflowRequest {
     /** 目标模块键，形如 press / wechat */
     module: string
+    /** 可选目标分区：打开后直接切到该分区（如 wechat 的 account），非法值由前端白名单忽略 */
+    section?: string
 }
 
 /** workflow/open 响应 */
@@ -143,6 +145,10 @@ export function isOpenWorkflowRequest(payload: unknown): payload is OpenWorkflow
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const module = (payload as { module?: unknown }).module
-    return typeof module === 'string' && /^[a-z][a-z0-9-]*$/.test(module)
+    const { module, section } = payload as { module?: unknown; section?: unknown }
+    if (typeof module !== 'string' || !/^[a-z][a-z0-9-]*$/.test(module)) {
+        return false
+    }
+    // section 只做形态校验，是否符合分区白名单由前端 isWorkflowSection 收窄，避免 shared 反向依赖界面层
+    return section === undefined || (typeof section === 'string' && /^[a-z][a-z0-9-]*$/.test(section))
 }

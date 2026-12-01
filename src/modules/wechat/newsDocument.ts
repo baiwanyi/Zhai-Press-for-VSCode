@@ -1,11 +1,12 @@
 /**
- * 批次文档：把群发批次落到存储根 wechat/{appid}/post/{YYYYMMDDHHmm}/，每篇文章一个 Markdown 文件，
- * 封面与正文图片副本统一收在批次目录的 images/ 下。
+ * 图文文档：把群发图文落到存储根 wechat/{YYYYMMDD-HHmm-NN}/，每个文章位一个 Markdown 文件，
+ * 封面与正文图片副本统一收在图文目录的 images/ 下。
  * 复用约定：标题提取走 common/db/fileMeta 的 parseTitle（首个一级标题），
- * 文件命名合法化复用 note/noteFactory，路径拼装与删除走 common/storagePath。
- * 关键约束：文件格式与笔记一致——不写也不认 frontmatter，标题就是正文首个 `# 标题`，文件名跟随标题；
- * 目录名取批次创建时分，同分钟重名追加 -2；文件是发布标题与正文的唯一来源，读不到或正文为空直接抛错；
- * 图片写入按调用方给定的文件名直接覆盖，重名分配由上层完成，本层不做去重。
+ * 文件名合法化复用 note/noteFactory，路径拼装与删除走 common/storagePath。
+ * 关键约束：文章位序号（01~08）是显示顺序的唯一真相源，文件名形如 `01-标题.md`；
+ * 目录名只表达创建图文、不承载账号信息，账号归属由本地账号记录维护；
+ * 同一分钟内按创建顺序递增序号，超过 99 自然扩展为三位；
+ * 文件格式与笔记一致——不写也不认 frontmatter，标题就是正文首个 `# 标题`。
  */
 import * as path from 'node:path'
 import * as vscode from 'vscode'
@@ -15,16 +16,16 @@ import { buildStorageUri, deleteResource, isPathExisting, toSafeSegments } from 
 import { getActiveDocument } from '@modules/editor/activeDocument'
 import { openStorageDocument } from '@modules/editor/openDocument'
 import { toNoteFileName } from '@modules/note/noteFactory'
-import { WECHAT_MODULE_DIR } from '@shared/types/wechat'
+import { WECHAT_MODULE_DIR, WECHAT_NEWS_ARTICLE_LIMIT } from '@shared/types/wechat'
 
-/** 批次目录下的二级目录名：与账号目录、素材目录平级 */
-const WECHAT_POST_DIR = 'post'
+/** 图文目录下的图片目录名：封面与正文图片副本都落在这里，正文按 `images/{文件名}` 相对引用 */
+export const WECHAT_NEWS_IMAGES_DIR = 'images'
 
-/** 批次目录下的图片目录名：封面与正文图片副本都落在这里，正文按 `images/{文件名}` 相对引用 */
-export const WECHAT_ISSUE_IMAGES_DIR = 'images'
+/** 每个图文固定的文章位数量：与平台单次群发的篇数上限一致 */
+export const WECHAT_ARTICLE_SLOT_COUNT = WECHAT_NEWS_ARTICLE_LIMIT
 
-/** 同名文件/目录的追加序号上限：超过说明目录已被塞满，交由用户整理 */
-const NAME_SUFFIX_LIMIT = 100
+/** 文章位序号的定宽位数：不足补零，超过 99 自然扩展为三位 */
+const SLOT_DIGITS = 2
 
 /** 文章文件的内容：标题取自首个一级标题，正文不含标题行 */
 export interface WechatArticleDoc {
@@ -32,51 +33,85 @@ export interface WechatArticleDoc {
     body: string
 }
 
-/** 时间戳：年-月-日-时-分，定宽便于按名称排序 */
-export function buildWechatIssueStamp(now: Date): string {
+/** 文章位序号转文件名前缀：1 → 01，100 → 100 */
+export function readWechatSlotLabel(slot: number): string {
+    return String(slot).padStart(SLOT_DIGITS, '0')
+}
+
+/** 空文章位的默认标题：未命名文章N，N 为文章位序号且不含空格 */
+export function buildWechatDefaultArticleTitle(slot: number): string {
+    return `未命名文章${String(slot)}`
+}
+
+/** 时间戳：YYYYMMDD-HHmm，定宽便于按名称排序与解析 */
+export function buildWechatNewsStamp(now: Date): string {
     const pad = (value: number): string => String(value).padStart(2, '0')
-    return [
-        String(now.getFullYear()),
-        pad(now.getMonth() + 1),
-        pad(now.getDate()),
-        pad(now.getHours()),
-        pad(now.getMinutes()),
-    ].join('')
+    const date = [String(now.getFullYear()), pad(now.getMonth() + 1), pad(now.getDate())].join('')
+    return `${date}-${pad(now.getHours())}${pad(now.getMinutes())}`
 }
 
-/** 标题转文件名：非法字符、保留名与超长由 toNoteFileName 兜底，同名按笔记口径顺延「标题 2」 */
-export function buildWechatDocFileName(title: string, taken: ReadonlySet<string>): string {
-    const preferred = toNoteFileName(title)
-    if (!taken.has(preferred.toLowerCase())) {
-        return preferred
-    }
-    const stem = preferred.slice(0, -'.md'.length)
-    for (let index = 2; index < NAME_SUFFIX_LIMIT; index += 1) {
-        const candidate = `${stem} ${String(index)}.md`
-        if (!taken.has(candidate.toLowerCase())) {
-            return candidate
-        }
-    }
-    throw new Error(`批次目录内同名文章过多（${preferred}），请先整理目录后再保存`)
+/**
+ * 文章文件名：`序号-h1标题.md`。
+ * 关键约束：序号已保证同目录唯一，因此标题重名不再追加「标题 2」——
+ * 追加会让「文件名 = 序号 + 标题」的映射在不同目录间不一致。
+ */
+export function buildWechatDocFileName(slot: number, title: string): string {
+    return `${readWechatSlotLabel(slot)}-${toNoteFileName(title)}`
 }
 
-/** 目录名去重：时间戳相同即追加 -2，保证一个批次独占一个目录 */
-function pickFreeDirectoryName(stamp: string, taken: ReadonlySet<string>): string {
-    if (!taken.has(stamp.toLowerCase())) {
-        return stamp
+/**
+ * 从文件名解析文章位序号：只认 `NN-` 与 `NNN-` 两种前缀。
+ * 关键约束：超出 01~08 范围或不是序号开头一律返回 null，由调用方按「非文章位文件」处理。
+ */
+export function readWechatDocSlot(fileName: string): number | null {
+    const matched = /^(\d{2,3})-/.exec(fileName)
+    if (matched === null) {
+        return null
     }
-    for (let index = 2; index < NAME_SUFFIX_LIMIT; index += 1) {
-        const candidate = `${stamp}-${String(index)}`
-        if (!taken.has(candidate.toLowerCase())) {
-            return candidate
+    const slot = Number(matched[1])
+    if (!Number.isInteger(slot) || slot < 1 || slot > WECHAT_ARTICLE_SLOT_COUNT) {
+        return null
+    }
+    return slot
+}
+
+/**
+ * 空文章位判定：标题仍是默认模板、正文为空且没有封面。
+ * 关键约束：这类文章位只是占位，不进入草稿与发布，也不计入"至少一篇"的校验。
+ */
+export function isWechatEmptyArticleSlot(title: string, body: string, slot: number, hasCover: boolean): boolean {
+    return !hasCover && body.trim().length === 0 && title === buildWechatDefaultArticleTitle(slot)
+}
+
+/** 解析目录名中的序号：`{stamp}-NN` 形态，其它返回 null */
+function readIssueSequence(stamp: string, name: string): number | null {
+    const prefix = `${stamp}-`
+    if (!name.startsWith(prefix)) {
+        return null
+    }
+    const rest = name.slice(prefix.length)
+    if (!/^\d{2,}$/.test(rest)) {
+        return null
+    }
+    const sequence = Number(rest)
+    return Number.isInteger(sequence) && sequence > 0 ? sequence : null
+}
+
+/** 目录内下一个可用序号：取同分钟最大序号 +1，超过 99 自然扩展为三位 */
+function pickNextIssueSequence(stamp: string, taken: ReadonlySet<string>): number {
+    let max = 0
+    for (const name of taken) {
+        const sequence = readIssueSequence(stamp, name)
+        if (sequence !== null && sequence > max) {
+            max = sequence
         }
     }
-    throw new Error(`同一分钟内批次过多（${stamp}），请稍后重试`)
+    return max + 1
 }
 
 /** 列出目录内的名称（小写）：目录不存在时返回空集合，调用方据此判断重名 */
 export async function readWechatDirectoryNames(root: vscode.Uri, relativePath: string): Promise<Set<string>> {
-    const uri = buildStorageUri(root, toSafeSegments(relativePath, '批次目录'))
+    const uri = buildStorageUri(root, toSafeSegments(relativePath, '图文目录'))
     try {
         const entries = await vscode.workspace.fs.readDirectory(uri)
         return new Set(entries.map(([name]) => name.toLowerCase()))
@@ -85,12 +120,12 @@ export async function readWechatDirectoryNames(root: vscode.Uri, relativePath: s
     }
 }
 
-/** 创建批次目录并返回相对存储根的路径，形如 wechat/wx123/post/202611021530 */
-export async function createWechatIssueDirectory(root: vscode.Uri, appId: string, now: Date): Promise<string> {
-    const parentSegments = [WECHAT_MODULE_DIR, appId, WECHAT_POST_DIR]
-    const taken = await readWechatDirectoryNames(root, parentSegments.join('/'))
-    const name = pickFreeDirectoryName(buildWechatIssueStamp(now), taken)
-    const segments = [...parentSegments, name]
+/** 创建图文目录并返回相对存储根的路径，形如 wechat/20261122-0100-01 */
+export async function createWechatNewsDirectory(root: vscode.Uri, now: Date): Promise<string> {
+    const taken = await readWechatDirectoryNames(root, WECHAT_MODULE_DIR)
+    const stamp = buildWechatNewsStamp(now)
+    const sequence = pickNextIssueSequence(stamp, taken)
+    const segments = [WECHAT_MODULE_DIR, `${stamp}-${readWechatSlotLabel(sequence)}`]
     await vscode.workspace.fs.createDirectory(buildStorageUri(root, segments))
     return segments.join('/')
 }
@@ -128,7 +163,7 @@ export async function writeWechatArticleDoc(root: vscode.Uri, relativePath: stri
 }
 
 /**
- * 写批次图片：落到 {批次目录}/images/ 下，返回存储根相对路径。
+ * 写图文图片：落到 {图文目录}/images/ 下，返回存储根相对路径。
  * 关键约束：文件名由调用方分配（调用方已避开同名占用），同名直接覆盖；
  * 字节内容不做格式校验，格式由调用方在写入前决定。
  */
@@ -138,8 +173,8 @@ export async function writeWechatIssueImage(
     fileName: string,
     bytes: Uint8Array,
 ): Promise<string> {
-    const relativePath = `${dirPath}/${WECHAT_ISSUE_IMAGES_DIR}/${fileName}`
-    const uri = buildStorageUri(root, toSafeSegments(relativePath, '批次图片'))
+    const relativePath = `${dirPath}/${WECHAT_NEWS_IMAGES_DIR}/${fileName}`
+    const uri = buildStorageUri(root, toSafeSegments(relativePath, '图文图片'))
     await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(uri.fsPath)))
     await vscode.workspace.fs.writeFile(uri, bytes)
     return relativePath
@@ -189,16 +224,16 @@ export async function removeWechatArticleDoc(root: vscode.Uri, relativePath: str
     await deleteResource(uri, false)
 }
 
-/** 删除整个批次目录：批次已从库里移除，目录删不掉只记日志，不阻断删除 */
-export async function removeWechatIssueDirectory(root: vscode.Uri, relativePath: string): Promise<void> {
-    const uri = buildStorageUri(root, toSafeSegments(relativePath, '批次目录'))
+/** 删除整个图文目录：图文已从库里移除，目录删不掉只记日志，不阻断删除 */
+export async function removeWechatNewsDirectory(root: vscode.Uri, relativePath: string): Promise<void> {
+    const uri = buildStorageUri(root, toSafeSegments(relativePath, '图文目录'))
     if (!(await isPathExisting(uri))) {
         return
     }
     try {
         await deleteResource(uri, true)
     } catch (cause) {
-        logger.warn(`批次目录删除失败：${relativePath}（${cause instanceof Error ? cause.message : String(cause)}）`)
+        logger.warn(`图文目录删除失败：${relativePath}（${cause instanceof Error ? cause.message : String(cause)}）`)
     }
 }
 

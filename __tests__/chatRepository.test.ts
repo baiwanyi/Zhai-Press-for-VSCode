@@ -285,17 +285,17 @@ describe('scope adoption', () => {
 })
 
 describe('legacy scope merge', () => {
-    it('按章节的旧会话归到作品目录，按批次的归到账号目录', () => {
+    it('按章节的旧会话归到作品目录，公众号旧路径保持原样', () => {
         insertConversation(db, makeConversation({ id: 'conv-legacy-ch1', projectDir: 'press/legacy-book/第一章.md' }))
         insertConversation(db, makeConversation({ id: 'conv-legacy-ch2', projectDir: 'press/legacy-book/第二章.md' }))
         insertConversation(
             db,
             makeConversation({ id: 'conv-legacy-post', projectDir: 'wechat/wx1234567890/post/202611021530/a.md' }),
         )
-        expect(mergeLegacyScopes(db)).toBe(3)
+        expect(mergeLegacyScopes(db)).toBe(2)
         expect(getConversation(db, 'conv-legacy-ch1')?.projectDir).toBe('press/legacy-book')
         expect(getConversation(db, 'conv-legacy-ch2')?.projectDir).toBe('press/legacy-book')
-        expect(getConversation(db, 'conv-legacy-post')?.projectDir).toBe('wechat/wx1234567890')
+        expect(getConversation(db, 'conv-legacy-post')?.projectDir).toBe('wechat/wx1234567890/post/202611021530/a.md')
     })
 
     it('已是新口径的会话不动', () => {

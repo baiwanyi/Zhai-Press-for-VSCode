@@ -35,7 +35,7 @@ export interface WechatAccountDialogsState {
         key: number
         open: () => void
         setOpen: (open: boolean) => void
-        submit: (input: { appId: string; appSecret: string }) => Promise<boolean>
+        submit: (input: { appId: string }) => Promise<boolean>
     }
     remove: {
         isOpen: boolean
@@ -64,7 +64,7 @@ export function useWechatAccountDialogs(deps: WechatAccountDialogsDeps): WechatA
 
     /** 保存凭据：成功后关闭弹窗；鉴权结果由列表状态与 toast 回显 */
     const submitCredentials = useCallback(
-        async (input: { appId: string; appSecret: string }): Promise<boolean> => {
+        async (input: { appId: string }): Promise<boolean> => {
             const isSaved = await saveCredentials({ id: accountId, ...input })
             if (isSaved) {
                 credentialsDialog.setOpen(false)

@@ -1,11 +1,12 @@
 /**
- * 账号操作菜单：重新验证连接、关注二维码、账号设置、密钥设置、公众号后台与删除账号，页脚与账号列表行共用。
+ * 账号操作菜单：重新验证连接、重试同步、关注二维码、账号设置、账号别名、公众号后台与删除账号。
  * 复用约定：下拉取 @components/ui/dropdown-menu，图标取 lucide，触发器取 components/Button；
  * 账号名标签只在页脚展示（列表行本身已有账号名），对齐方向由调用方决定；二维码入口只发回调，弹窗由页面持有。
  * 关键约束：列表行内使用时必须打开 shouldStopPropagation，否则点菜单会顺带触发整行跳转；
- * 「重新验证连接」在账号未连接时禁用——未配置密钥时鉴权必然失败，先引导用户去填凭据。
+ * 「重新验证连接」在账号未连接时禁用；「重试同步」只对未同步与失败的账号出现，
+ * 别名未填写时也禁用——没有别名就没有可同步的对象。
  */
-import { ExternalLink, KeyRound, MoreHorizontal, QrCode, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import { CloudUpload, ExternalLink, KeyRound, MoreHorizontal, QrCode, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -34,6 +35,8 @@ interface WechatAccountMenuProps {
     onOpenBackend: () => void
     onEdit: () => void
     onEditCredentials: () => void
+    /** 重试同步：未注入时不显示该项，页脚等入口无需关心同步 */
+    onSync?: () => void
     onRemove: () => void
 }
 
@@ -48,6 +51,7 @@ export function WechatAccountMenu({
     onOpenBackend,
     onEdit,
     onEditCredentials,
+    onSync,
     onRemove,
 }: WechatAccountMenuProps): JSX.Element {
     const stop = (event: MouseEvent): void => {
@@ -79,6 +83,15 @@ export function WechatAccountMenu({
                     <RefreshCw />
                     重新验证连接
                 </DropdownMenuItem>
+                {onSync === undefined ? null : (
+                    <DropdownMenuItem
+                        disabled={isDisabled || account.syncStatus === 'synced' || account.appId.length === 0}
+                        onSelect={onSync}
+                    >
+                        <CloudUpload />
+                        重试同步
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem disabled={isDisabled} onSelect={onShowQrcode}>
                     <QrCode />
                     关注二维码
@@ -89,7 +102,7 @@ export function WechatAccountMenu({
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={isDisabled} onSelect={onEditCredentials}>
                     <KeyRound />
-                    密钥设置
+                    账号别名
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={isDisabled} onSelect={onOpenBackend}>
                     <ExternalLink />

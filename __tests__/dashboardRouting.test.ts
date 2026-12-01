@@ -58,11 +58,11 @@ describe('parseRoute', () => {
 })
 
 describe('readWechatAppId', () => {
-    it('批次目录下的文档能解析出账号 AppID', () => {
+    it('图文目录下的文档能解析出账号 AppID', () => {
         expect(readWechatAppId('wechat/wx1234567890/post/202611021530/标题.md')).toBe('wx1234567890')
     })
 
-    it('只有 wechat/ 一级目录不算批次文档', () => {
+    it('只有 wechat/ 一级目录不算图文文档', () => {
         expect(readWechatAppId('wechat/wx1234567890/settings.json')).toBeNull()
         expect(readWechatAppId('wechat/wx1234567890/post')).toBeNull()
         expect(readWechatAppId('wechat/wx1234567890/posts/202611021530/a.md')).toBeNull()

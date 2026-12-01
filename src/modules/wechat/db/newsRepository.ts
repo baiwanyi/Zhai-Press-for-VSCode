@@ -1,5 +1,5 @@
 /**
- * 本地图文与文章的仓储：wechat_issues / wechat_articles 的全部读写。
+ * 本地图文与文章的仓储：wechat_news / wechat_articles 的全部读写。
  * 复用约定：SQL 全部走 better-sqlite3 预编译语句，批量写入与删除包在事务里；
  * 行列命名由本文件统一映射，调用方不接触 snake_case，也不自行拼装排序号。
  * 关键约束：删除图文必须同事务删掉其文章，避免留下无主正文；删除文章后重排 sort_index，
@@ -10,7 +10,7 @@
 import type Database from 'better-sqlite3'
 
 /** 图文行：字段名与 DDL 一致，仅在仓储内部使用 */
-export interface WechatIssueRow {
+export interface WechatNewsRow {
     id: string
     account_id: string
     title: string
@@ -28,14 +28,14 @@ export interface WechatIssueRow {
     scheduled_at: string | null
     published_at: string | null
     updated_at: string
-    /** 批次落盘目录（存储根相对路径），旧批次可能为空 */
+    /** 图文落盘目录（存储根相对路径），旧图文可能为空 */
     dir_path: string | null
 }
 
 /** 文章行：body 为 Markdown 源文，body_hash 用于幂等与「源文件已变更」判定 */
 export interface WechatArticleRow {
     id: string
-    issue_id: string
+    news_id: string
     sort_index: number
     title: string
     author: string | null
@@ -47,7 +47,7 @@ export interface WechatArticleRow {
     cover_media_id: string | null
     source_kind: string
     source_path: string | null
-    /** 批次内正文文件（存储根相对路径），发布只读它 */
+    /** 图文内正文文件（存储根相对路径），发布只读它 */
     file_path: string | null
     is_original: number
     /** 1 表示允许读者留言，写入草稿的 need_open_comment */
@@ -56,21 +56,21 @@ export interface WechatArticleRow {
     like_num: number
 }
 
-/** 新建批次的落库字段 */
-export interface WechatIssueRecord {
+/** 新建图文的落库字段 */
+export interface WechatNewsRecord {
     id: string
     accountId: string
     title: string
     status: string
     createdAt: string
-    /** 批次目录：服务层建好目录后传入 */
+    /** 图文目录：服务层建好目录后传入 */
     dirPath: string
 }
 
 /** 新建文章的落库字段 */
 export interface WechatArticleRecord {
     id: string
-    issueId: string
+    newsId: string
     title: string
     author: string | null
     digest: string | null
@@ -82,7 +82,17 @@ export interface WechatArticleRecord {
     allowComment: number
     sourceKind: string
     sourcePath: string | null
-    /** 批次内正文文件：服务层落盘成功后传入 */
+    /** 图文内正文文件：服务层落盘成功后传入 */
+    filePath: string
+    /** 文章位序号：初始化固定 8 个文章位时显式指定；省略时取当前最大序号 + 1 */
+    sortIndex?: number
+}
+
+/** 文章位重置：把一篇文章位恢复为未命名模板，保留序号与记录身份 */
+export interface WechatArticleSlotReset {
+    id: string
+    title: string
+    bodyHash: string
     filePath: string
 }
 
@@ -101,45 +111,50 @@ export interface WechatArticlePatch {
     filePath: string
 }
 
-/** 列出某账号的全部批次，按最近更新倒序 */
-export function listWechatIssues(db: Database.Database, accountId: string): WechatIssueRow[] {
+/** 列出图文：accountId 为 null 时返回全部账号的图文，按最近更新倒序 */
+export function listWechatNews(db: Database.Database, accountId: string | null): WechatNewsRow[] {
+    if (accountId === null) {
+        return db
+            .prepare('SELECT * FROM wechat_news ORDER BY updated_at DESC, id ASC')
+            .all() as WechatNewsRow[]
+    }
     return db
-        .prepare('SELECT * FROM wechat_issues WHERE account_id = ? ORDER BY updated_at DESC, id ASC')
-        .all(accountId) as WechatIssueRow[]
+        .prepare('SELECT * FROM wechat_news WHERE account_id = ? ORDER BY updated_at DESC, id ASC')
+        .all(accountId) as WechatNewsRow[]
 }
 
-/** 按 id 查批次 */
-export function findWechatIssue(db: Database.Database, id: string): WechatIssueRow | null {
-    const row = db.prepare('SELECT * FROM wechat_issues WHERE id = ?').get(id)
-    return row === undefined ? null : (row as WechatIssueRow)
+/** 按 id 查图文 */
+export function findWechatNews(db: Database.Database, id: string): WechatNewsRow | null {
+    const row = db.prepare('SELECT * FROM wechat_news WHERE id = ?').get(id)
+    return row === undefined ? null : (row as WechatNewsRow)
 }
 
-/** 插入批次：article_count 与 status 由调用方给出，写入即视为草稿 */
-export function insertWechatIssue(db: Database.Database, record: WechatIssueRecord): void {
+/** 插入图文：article_count 与 status 由调用方给出，写入即视为草稿 */
+export function insertWechatNews(db: Database.Database, record: WechatNewsRecord): void {
     db.prepare(
-        `INSERT INTO wechat_issues (id, account_id, title, article_count, status, updated_at, dir_path)
+        `INSERT INTO wechat_news (id, account_id, title, article_count, status, updated_at, dir_path)
          VALUES (@id, @accountId, @title, 0, @status, @createdAt, @dirPath)`,
     ).run(record)
 }
 
-/** 回写批次目录：旧批次首次写入正文时补建目录，此后固定不变 */
-export function updateWechatIssueDirPath(db: Database.Database, id: string, dirPath: string): void {
-    db.prepare('UPDATE wechat_issues SET dir_path = @dirPath WHERE id = @id').run({ id, dirPath })
+/** 回写图文目录：旧图文首次写入正文时补建目录，此后固定不变 */
+export function updateWechatNewsDirPath(db: Database.Database, id: string, dirPath: string): void {
+    db.prepare('UPDATE wechat_news SET dir_path = @dirPath WHERE id = @id').run({ id, dirPath })
 }
 
-/** 更新批次标题 */
-export function updateWechatIssueTitle(db: Database.Database, id: string, title: string, updatedAt: string): void {
-    db.prepare('UPDATE wechat_issues SET title = @title, updated_at = @updatedAt WHERE id = @id').run({
+/** 更新图文标题 */
+export function updateWechatNewsTitle(db: Database.Database, id: string, title: string, updatedAt: string): void {
+    db.prepare('UPDATE wechat_news SET title = @title, updated_at = @updatedAt WHERE id = @id').run({
         id,
         title,
         updatedAt,
     })
 }
 
-/** 刷新批次的文章数与更新时间：增删文章后调用 */
-export function syncWechatIssueArticleCount(db: Database.Database, id: string, updatedAt: string): number {
+/** 刷新图文的文章数与更新时间：增删文章后调用 */
+export function syncWechatNewsArticleCount(db: Database.Database, id: string, updatedAt: string): number {
     const count = readWechatArticleCount(db, id)
-    db.prepare('UPDATE wechat_issues SET article_count = @count, updated_at = @updatedAt WHERE id = @id').run({
+    db.prepare('UPDATE wechat_news SET article_count = @count, updated_at = @updatedAt WHERE id = @id').run({
         id,
         count,
         updatedAt,
@@ -148,7 +163,7 @@ export function syncWechatIssueArticleCount(db: Database.Database, id: string, u
 }
 
 /** 素材库提交结果回写：成功清空错误、写入 media_id 并推进状态；失败只记错误，状态不动 */
-export interface WechatIssueDraftPatch {
+export interface WechatNewsDraftPatch {
     id: string
     mediaId: string | null
     status: string
@@ -158,9 +173,9 @@ export interface WechatIssueDraftPatch {
 }
 
 /** 回写草稿提交结果 */
-export function updateWechatIssueDraft(db: Database.Database, patch: WechatIssueDraftPatch): void {
+export function updateWechatNewsDraft(db: Database.Database, patch: WechatNewsDraftPatch): void {
     db.prepare(
-        `UPDATE wechat_issues
+        `UPDATE wechat_news
             SET media_id = @mediaId, status = @status, error_code = @errorCode,
                 error_hint = @errorHint, updated_at = @updatedAt
           WHERE id = @id`,
@@ -171,14 +186,14 @@ export function updateWechatIssueDraft(db: Database.Database, patch: WechatIssue
  * 群发结果回写：publish_id、群发消息标识、图文 id、永久链接与失败原因一并落库。
  * 关键约束：状态机只描述本地草稿与素材库，群发不改 status——不传即保持原值。
  */
-export interface WechatIssuePublishPatch {
+export interface WechatNewsPublishPatch {
     id: string
     /** 缺省表示不改状态：群发结果不再影响本地图文状态 */
     status?: string
     publishId: string | null
     /** 群发消息标识：留言接口按它 + 文章序号定位，缺失时留言分区不可用 */
     msgDataId: string | null
-    /** 发布后图文 id：article_id 类型菜单据此下发，旧批次可能为空 */
+    /** 发布后图文 id：article_id 类型菜单据此下发，旧图文可能为空 */
     articleId: string | null
     articleUrl: string | null
     publishedAt: string | null
@@ -188,9 +203,9 @@ export interface WechatIssuePublishPatch {
 }
 
 /** 回写群发结果：status 缺省时保持原值（群发不再改变本地图文状态） */
-export function updateWechatIssuePublish(db: Database.Database, patch: WechatIssuePublishPatch): void {
+export function updateWechatNewsPublish(db: Database.Database, patch: WechatNewsPublishPatch): void {
     db.prepare(
-        `UPDATE wechat_issues
+        `UPDATE wechat_news
             SET status = COALESCE(@status, status), publish_id = @publishId, msg_data_id = @msgDataId,
                 article_id = @articleId, article_url = @articleUrl, published_at = @publishedAt,
                 error_code = @errorCode, error_hint = @errorHint, updated_at = @updatedAt
@@ -205,7 +220,7 @@ export function updateWechatIssuePublish(db: Database.Database, patch: WechatIss
 export function listWechatPublishedTimes(db: Database.Database, accountId: string): string[] {
     const rows = db
         .prepare(
-            `SELECT published_at FROM wechat_issues
+            `SELECT published_at FROM wechat_news
               WHERE account_id = ? AND published_at IS NOT NULL
               ORDER BY published_at DESC`,
         )
@@ -214,11 +229,11 @@ export function listWechatPublishedTimes(db: Database.Database, accountId: strin
 }
 
 /**
- * 把源批次的全部文章并入目标批次：顺序号整体接在 startIndex 之后。
- * 关键约束：只改 issue_id 与 sort_index，不碰正文；源批次由调用方在同一事务里删除，
- * 否则中途失败会留下一批「文章已搬走但批次还在」的空壳。
+ * 把源图文的全部文章并入目标图文：顺序号整体接在 startIndex 之后。
+ * 关键约束：只改 news_id 与 sort_index，不碰正文；源图文由调用方在同一事务里删除，
+ * 否则中途失败会留下一批「文章已搬走但图文还在」的空壳。
  */
-export function moveWechatArticlesToIssue(
+export function moveWechatArticlesToNews(
     db: Database.Database,
     fromIssueId: string,
     toIssueId: string,
@@ -226,41 +241,41 @@ export function moveWechatArticlesToIssue(
 ): void {
     db.prepare(
         `UPDATE wechat_articles
-            SET issue_id = @toIssueId, sort_index = @startIndex + (sort_index - 1)
-          WHERE issue_id = @fromIssueId`,
+            SET news_id = @toIssueId, sort_index = @startIndex + (sort_index - 1)
+          WHERE news_id = @fromIssueId`,
     ).run({ toIssueId, startIndex, fromIssueId })
 }
 
-/** 删除批次及其文章：同事务执行，避免留下无主正文 */
-export function deleteWechatIssue(db: Database.Database, id: string): void {
+/** 删除图文及其文章：同事务执行，避免留下无主正文 */
+export function deleteWechatNews(db: Database.Database, id: string): void {
     db.transaction(() => {
-        db.prepare('DELETE FROM wechat_articles WHERE issue_id = ?').run(id)
-        db.prepare('DELETE FROM wechat_issues WHERE id = ?').run(id)
+        db.prepare('DELETE FROM wechat_articles WHERE news_id = ?').run(id)
+        db.prepare('DELETE FROM wechat_news WHERE id = ?').run(id)
     })()
 }
 
-/** 列出某批次的文章，按顺序号升序 */
-export function listWechatArticles(db: Database.Database, issueId: string): WechatArticleRow[] {
+/** 列出某图文的文章，按顺序号升序 */
+export function listWechatArticles(db: Database.Database, newsId: string): WechatArticleRow[] {
     return db
-        .prepare('SELECT * FROM wechat_articles WHERE issue_id = ? ORDER BY sort_index ASC')
-        .all(issueId) as WechatArticleRow[]
+        .prepare('SELECT * FROM wechat_articles WHERE news_id = ? ORDER BY sort_index ASC')
+        .all(newsId) as WechatArticleRow[]
 }
 
-/** 一次取出多个批次的文章：列表页据此渲染每个批次的前若干条，避免逐批次查询 */
-export function listWechatArticlesByIssues(db: Database.Database, issueIds: string[]): WechatArticleRow[] {
-    if (issueIds.length === 0) {
+/** 一次取出多个图文的文章：列表页据此渲染每个图文的前若干条，避免逐图文查询 */
+export function listWechatArticlesByNews(db: Database.Database, newsIds: string[]): WechatArticleRow[] {
+    if (newsIds.length === 0) {
         return []
     }
-    const placeholders = issueIds.map(() => '?').join(', ')
+    const placeholders = newsIds.map(() => '?').join(', ')
     return db
         .prepare(
-            `SELECT id, issue_id, sort_index, title, author, digest, source_kind, source_path, file_path,
+            `SELECT id, news_id, sort_index, title, author, digest, source_kind, source_path, file_path,
                     word_count, cover_path, allow_comment
                FROM wechat_articles
-              WHERE issue_id IN (${placeholders})
-              ORDER BY issue_id ASC, sort_index ASC`,
+              WHERE news_id IN (${placeholders})
+              ORDER BY news_id ASC, sort_index ASC`,
         )
-        .all(...issueIds) as WechatArticleRow[]
+        .all(...newsIds) as WechatArticleRow[]
 }
 
 /** 按 id 查文章（含正文） */
@@ -269,17 +284,32 @@ export function findWechatArticle(db: Database.Database, id: string): WechatArti
     return row === undefined ? null : (row as WechatArticleRow)
 }
 
-/** 插入文章：顺序号取当前最大序号 + 1 */
+/** 插入文章：顺序号优先用记录里显式给出的文章位，否则取当前条数 + 1 */
 export function insertWechatArticle(db: Database.Database, record: WechatArticleRecord): number {
-    const nextIndex = readWechatArticleCount(db, record.issueId) + 1
+    const nextIndex = record.sortIndex ?? readWechatArticleCount(db, record.newsId) + 1
     db.prepare(
         `INSERT INTO wechat_articles
-            (id, issue_id, sort_index, title, author, digest, body, body_hash, word_count,
+            (id, news_id, sort_index, title, author, digest, body, body_hash, word_count,
              cover_path, allow_comment, source_kind, source_path, file_path)
          VALUES
-            (@id, @issueId, @nextIndex, @title, @author, @digest, @body, @bodyHash, @wordCount,
+            (@id, @newsId, @nextIndex, @title, @author, @digest, @body, @bodyHash, @wordCount,
              @coverPath, @allowComment, @sourceKind, @sourcePath, @filePath)`,
-    ).run({ ...record, nextIndex })
+    ).run({
+        id: record.id,
+        newsId: record.newsId,
+        title: record.title,
+        author: record.author,
+        digest: record.digest,
+        body: record.body,
+        bodyHash: record.bodyHash,
+        wordCount: record.wordCount,
+        coverPath: record.coverPath,
+        allowComment: record.allowComment,
+        sourceKind: record.sourceKind,
+        sourcePath: record.sourcePath,
+        filePath: record.filePath,
+        nextIndex,
+    })
     return nextIndex
 }
 
@@ -294,29 +324,44 @@ export function updateWechatArticle(db: Database.Database, patch: WechatArticleP
     ).run(patch)
 }
 
-/** 回写正文文件路径：合并批次搬动文件后逐篇更新，不动其它字段 */
+/**
+ * 重置文章位：清空正文与元信息、恢复未命名标题，保留记录与序号。
+ * 关键约束：文章位数量固定为 8，"删除文章"只清空内容，不删除记录、不重排序号。
+ */
+export function resetWechatArticleSlot(db: Database.Database, patch: WechatArticleSlotReset): void {
+    db.prepare(
+        `UPDATE wechat_articles
+            SET title = @title, author = NULL, digest = NULL,
+                body = '', body_hash = @bodyHash, word_count = 0,
+                cover_path = NULL, allow_comment = 0, source_kind = 'manual', source_path = NULL,
+                file_path = @filePath
+          WHERE id = @id`,
+    ).run(patch)
+}
+
+/** 回写正文文件路径：合并图文搬动文件后逐篇更新，不动其它字段 */
 export function updateWechatArticleFilePath(db: Database.Database, id: string, filePath: string): void {
     db.prepare('UPDATE wechat_articles SET file_path = @filePath WHERE id = @id').run({ id, filePath })
 }
 
 /**
- * 回写评论开关：按批次与 1 基文章序号定位，只动 allow_comment。
+ * 回写评论开关：按图文与 1 基文章序号定位，只动 allow_comment。
  * 平台没有查询评论开关状态的接口，本地字段是界面显示的唯一来源，open/close 成功后必须同步。
  */
 export function updateWechatArticleAllowComment(
     db: Database.Database,
-    issueId: string,
+    newsId: string,
     sortIndex: number,
     enabled: boolean,
 ): void {
     db.prepare(
-        'UPDATE wechat_articles SET allow_comment = @allowComment WHERE issue_id = @issueId AND sort_index = @sortIndex',
-    ).run({ issueId, sortIndex, allowComment: enabled ? 1 : 0 })
+        'UPDATE wechat_articles SET allow_comment = @allowComment WHERE news_id = @newsId AND sort_index = @sortIndex',
+    ).run({ newsId, sortIndex, allowComment: enabled ? 1 : 0 })
 }
 
 /**
  * 交换两篇的序号：顺序号即推送顺序，同事务内互换避免中途失败留下重复序号。
- * 关键约束：调用方保证两条属于同一批次；任一条不存在时静默返回，由服务层先行校验。
+ * 关键约束：调用方保证两条属于同一图文；任一条不存在时静默返回，由服务层先行校验。
  */
 export function swapWechatArticleSortIndex(db: Database.Database, firstId: string, secondId: string): void {
     db.transaction(() => {
@@ -337,7 +382,7 @@ export function updateWechatArticleTitle(db: Database.Database, id: string, titl
     db.prepare('UPDATE wechat_articles SET title = @title WHERE id = @id').run({ id, title })
 }
 
-/** 回写封面路径：裁剪后的封面落在批次 images/ 下，只改这一列，不动正文与其它元信息 */
+/** 回写封面路径：裁剪后的封面落在图文 images/ 下，只改这一列，不动正文与其它元信息 */
 export function updateWechatArticleCover(db: Database.Database, id: string, coverPath: string | null): void {
     db.prepare('UPDATE wechat_articles SET cover_path = @coverPath WHERE id = @id').run({ id, coverPath })
 }
@@ -351,15 +396,15 @@ export function findWechatArticleByFilePath(db: Database.Database, filePath: str
 /** 删除文章并重排剩余序号，保证界面与推送顺序连续 */
 export function deleteWechatArticle(db: Database.Database, id: string): void {
     db.transaction(() => {
-        const row = db.prepare('SELECT issue_id FROM wechat_articles WHERE id = ?').get(id) as
-            { issue_id: string } | undefined
+        const row = db.prepare('SELECT news_id FROM wechat_articles WHERE id = ?').get(id) as
+            { news_id: string } | undefined
         if (row === undefined) {
             return
         }
         db.prepare('DELETE FROM wechat_articles WHERE id = ?').run(id)
         const remaining = db
-            .prepare('SELECT id FROM wechat_articles WHERE issue_id = ? ORDER BY sort_index ASC')
-            .all(row.issue_id) as { id: string }[]
+            .prepare('SELECT id FROM wechat_articles WHERE news_id = ? ORDER BY sort_index ASC')
+            .all(row.news_id) as { id: string }[]
         const restate = db.prepare('UPDATE wechat_articles SET sort_index = ? WHERE id = ?')
         remaining.forEach((item, index) => {
             restate.run(index + 1, item.id)
@@ -367,9 +412,9 @@ export function deleteWechatArticle(db: Database.Database, id: string): void {
     })()
 }
 
-/** 统计批次内文章数 */
-export function readWechatArticleCount(db: Database.Database, issueId: string): number {
-    const row = db.prepare('SELECT COUNT(*) AS count FROM wechat_articles WHERE issue_id = ?').get(issueId) as
+/** 统计图文内文章数 */
+export function readWechatArticleCount(db: Database.Database, newsId: string): number {
+    const row = db.prepare('SELECT COUNT(*) AS count FROM wechat_articles WHERE news_id = ?').get(newsId) as
         { count: number } | undefined
     return row?.count ?? 0
 }

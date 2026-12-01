@@ -2,7 +2,7 @@
  * 账号列表区块：按加载状态分派，加载中给骨架、失败给重试、无数据给引导、有数据给条目列表。
  * 复用 @components/ui 的 item 与 skeleton、业务公共层的 Empty；标题与数量由页面页头承担。
  * 关键约束：条目组显式声明 w-full，宽度跟随 AppContent 的可用宽度撑满；空态给出两步引导
- * （先配 IP 白名单、再填 AppID 与 AppSecret），未认证账号只能建草稿的须知也在这里说明；
+ * （先配 IP 白名单、再填账号别名），未认证账号只能建草稿的须知也在这里说明；
  * 骨架条数与条目同高，等待期间列表不塌陷、也不出现跳动。
  */
 import { Plus, UsersRound } from 'lucide-react'
@@ -30,9 +30,11 @@ interface WechatAccountListProps {
     onOpen: (id: string) => void
     onAdd: () => void
     onEdit: (account: WechatAccountSummary) => void
-    /** 打开密钥设置：AppID 与 AppSecret 单独维护 */
+    /** 打开账号别名弹窗：只维护别名，不采集密钥 */
     onEditCredentials: (account: WechatAccountSummary) => void
     onTest: (id: string) => void
+    /** 重试同步：失败与未同步的账号可用 */
+    onSync: (id: string) => void
     /** 打开关注二维码：弹窗由列表页持有 */
     onShowQrcode: (account: WechatAccountSummary) => void
     /** 打开公众号后台：列表页统一注入，与具体账号无关 */
@@ -53,6 +55,7 @@ export function WechatAccountList({
     onEdit,
     onEditCredentials,
     onTest,
+    onSync,
     onShowQrcode,
     onOpenBackend,
     onRemove,
@@ -76,7 +79,7 @@ export function WechatAccountList({
         return (
             <Empty
                 title="还没有公众号账号"
-                description="先在公众号后台把当前出口 IP 加入白名单，再填入 AppID；AppSecret 由中转平台云端保存。未认证的账号只能创建草稿。"
+                description="先在公众号后台把当前出口 IP 加入白名单，再填入账号别名（AppID）并同步；密钥由中转平台云端保存。未认证的账号只能创建草稿。"
                 icon={UsersRound}
             >
                 <Button disabled={isAddDisabled} onClick={onAdd}>
@@ -99,6 +102,7 @@ export function WechatAccountList({
                     onEdit={onEdit}
                     onEditCredentials={onEditCredentials}
                     onTest={onTest}
+                    onSync={onSync}
                     onShowQrcode={onShowQrcode}
                     onOpenBackend={onOpenBackend}
                     onRemove={onRemove}

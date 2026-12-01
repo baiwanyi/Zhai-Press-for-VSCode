@@ -204,7 +204,7 @@ describe('readWechatMenuButtons', () => {
                 articleId: 'article1',
                 content: {
                     kind: 'news',
-                    issueId: 'i1',
+                    newsId: 'i1',
                     articleId: 'article1',
                     title: '图文标题',
                     articleCount: 3,
@@ -244,7 +244,7 @@ describe('readWechatMenuButtons', () => {
         })
         expect(buttons?.[1]?.content).toEqual({
             kind: 'news',
-            issueId: 'i1',
+            newsId: 'i1',
             articleId: 'article1',
             title: '图文标题',
             articleCount: 3,
@@ -266,7 +266,7 @@ describe('readWechatMenuButtons', () => {
                     name: '图文',
                     type: 'media_id',
                     mediaId: 'M',
-                    content: { kind: 'news', issueId: 'i', articleId: 'A', title: '标题' },
+                    content: { kind: 'news', newsId: 'i', articleId: 'A', title: '标题' },
                 },
             ]),
         ).toBeNull()
@@ -313,7 +313,7 @@ describe('readWechatMenuButtons', () => {
             { id: 'id-1', name: '菜单', type: 'media_id', mediaId: 'M', content },
         ]
         expect(readWechatMenuButtons(withContent({ kind: 'image', materialId: 'm' }))).toBeNull()
-        expect(readWechatMenuButtons(withContent({ kind: 'news', issueId: 'i' }))).toBeNull()
+        expect(readWechatMenuButtons(withContent({ kind: 'news', newsId: 'i' }))).toBeNull()
         expect(readWechatMenuButtons(withContent({ kind: 'video', url: 'https://x' }))).toBeNull()
     })
 

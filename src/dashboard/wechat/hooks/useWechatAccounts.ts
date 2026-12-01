@@ -1,10 +1,10 @@
 /**
- * 公众号账号列表数据：拉取账号快照与当前账号，并提供创建、更新、删除、切换与重新鉴权五个动作。
+ * 公众号账号列表数据：拉取账号快照与当前账号，并提供创建、更新、同步、删除、切换与重新鉴权动作。
  * 复用约定：请求走 shared/utils/bridge，错误与提示走 shared/utils/error，展示口径取 wechat/utils；
  * 写操作成功后统一重拉，使列表与宿主落库结果一致，不在前端本地拼装状态。
  * 关键约束：写操作进行中置 isMutating 阻止重复提交；重新鉴权按账号 id 集合记录，
- * 只禁用对应的行且并发鉴权互不覆盖，避免整列表在刷新时不可用；创建失败返回 null，由页面决定是否关闭弹窗；
- * 切换账号只写宿主选定并重拉，不改动本地 accounts 顺序；重拉只接受最后一次发起的回包。
+ * 只禁用对应的行且并发鉴权互不覆盖；创建失败返回 null，由页面决定是否关闭弹窗；
+ * 账号别名保存与同步结果都由宿主落库后重拉，前端不推断「是否已同步」。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -22,6 +22,8 @@ import type {
     UpdateWechatAccountResult,
     WechatAccountAuthFailureEvent,
     WechatAccountSummary,
+    WechatAccountSyncRequest,
+    WechatAccountSyncResult,
     WechatAccountTestResult,
     WechatAccountType,
     WechatAccountsResult,
@@ -34,12 +36,14 @@ import { useWechatMutation } from './useWechatMutation'
 import { useWechatStateEvent } from './useWechatStateEvent'
 import { WECHAT_STATUS_LABELS, type WechatListStatus } from '../utils'
 
-/** 账号设置表单：名称、类型与默认作者；凭据走单独的保存动作 */
+/** 账号设置表单：名称、类型、默认作者与备注；账号别名走单独的保存动作 */
 export interface WechatAccountFormInput {
     name: string
     accountType: WechatAccountType
     /** 默认作者：文章设置里作者字段的初始值，空表示不预填 */
     defaultAuthor: string
+    /** 备注：随账号信息同步至平台，空表示不填 */
+    remark: string
 }
 
 /** 更新账号设置的表单载荷 */
@@ -47,11 +51,10 @@ export interface WechatAccountUpdateInput extends WechatAccountFormInput {
     id: string
 }
 
-/** 凭据表单：首次配置必须带 AppSecret，之后留空表示沿用已存密钥 */
+/** 账号别名表单：只填云端账号别名，客户端不采集任何密钥 */
 export interface WechatAccountCredentialsInput {
     id: string
     appId: string
-    appSecret: string
 }
 
 export interface WechatAccountsState {
@@ -67,8 +70,10 @@ export interface WechatAccountsState {
     reload: () => Promise<void>
     createAccount: (input: WechatAccountFormInput) => Promise<WechatAccountSummary | null>
     updateAccount: (input: WechatAccountUpdateInput) => Promise<boolean>
-    /** 保存 AppID / AppSecret：成功后由宿主立即鉴权 */
+    /** 保存账号别名：成功后由宿主立即鉴权并同步至中转平台 */
     saveCredentials: (input: WechatAccountCredentialsInput) => Promise<boolean>
+    /** 手动重试账号同步：失败状态下账号不可作为可用账号调用 */
+    syncAccount: (id: string) => Promise<boolean>
     removeAccount: (id: string) => Promise<boolean>
     testAccount: (id: string) => Promise<void>
     selectAccount: (id: string) => Promise<void>
@@ -123,7 +128,7 @@ export function useWechatAccounts(): WechatAccountsState {
 
     const { isMutating, run } = useWechatMutation(reload)
 
-    /** 创建账号：只提交账号设置，成功后提示去「密钥设置」补凭据 */
+    /** 创建账号：只提交账号设置，成功后提示去「账号别名」补别名并触发同步 */
     const createAccount = useCallback(
         async (input: WechatAccountFormInput): Promise<WechatAccountSummary | null> => {
             const created = await run({
@@ -132,18 +137,19 @@ export function useWechatAccounts(): WechatAccountsState {
                         name: input.name,
                         accountType: input.accountType,
                         defaultAuthor: input.defaultAuthor,
+                        remark: input.remark,
                     }
                     return request<CreateWechatAccountResult>(WECHAT_METHODS.accountCreate, payload)
                 },
                 success: (result) =>
-                    `已添加公众号：${result.account.name}，请继续在「密钥设置」里填写 AppID 与 AppSecret`,
+                    `已添加公众号：${result.account.name}，请继续在「账号别名」里填写 AppID 完成同步`,
             })
             return created?.account ?? null
         },
         [run],
     )
 
-    /** 更新账号设置：只改名称、类型与默认作者，凭据走 saveCredentials */
+    /** 更新账号设置：只改名称、类型、默认作者与备注，账号别名走 saveCredentials */
     const updateAccount = useCallback(
         async (input: WechatAccountUpdateInput): Promise<boolean> => {
             const isSaved = await run({
@@ -153,18 +159,19 @@ export function useWechatAccounts(): WechatAccountsState {
                         name: input.name,
                         accountType: input.accountType,
                         defaultAuthor: input.defaultAuthor,
+                        remark: input.remark,
                     }
                     await request<UpdateWechatAccountResult>(WECHAT_METHODS.accountUpdate, payload)
                     return true
                 },
-                success: () => '账号设置已保存',
+                success: () => '账号设置已保存，已提交同步',
             })
             return isSaved === true
         },
         [run],
     )
 
-    /** 保存凭据：宿主写入密钥后立即鉴权，状态与尾号随重拉结果更新 */
+    /** 保存账号别名：宿主写入后立即鉴权并同步，状态随重拉结果更新 */
     const saveCredentials = useCallback(
         async (input: WechatAccountCredentialsInput): Promise<boolean> => {
             const isSaved = await run({
@@ -172,14 +179,29 @@ export function useWechatAccounts(): WechatAccountsState {
                     const payload: SaveWechatAccountCredentialsRequest = {
                         id: input.id,
                         appId: input.appId,
-                        ...(input.appSecret.length > 0 ? { appSecret: input.appSecret } : {}),
                     }
                     await request<SaveWechatAccountCredentialsResult>(WECHAT_METHODS.accountCredentials, payload)
                     return true
                 },
-                success: () => '凭据已保存，鉴权结果已更新',
+                success: () => '账号别名已保存，鉴权与同步结果已更新',
             })
             return isSaved === true
+        },
+        [run],
+    )
+
+    /** 重试账号同步：失败状态只标记不阻断本地保存，重试入口由界面对失败账号给出 */
+    const syncAccount = useCallback(
+        async (id: string): Promise<boolean> => {
+            const synced = await run({
+                execute: async () => {
+                    const payload: WechatAccountSyncRequest = { id }
+                    return request<WechatAccountSyncResult>(WECHAT_METHODS.accountSync, payload)
+                },
+                success: (result) =>
+                    result.account.syncStatus === 'synced' ? '账号已同步至中转平台' : '已提交同步，请稍后查看状态',
+            })
+            return synced !== undefined
         },
         [run],
     )
@@ -247,6 +269,7 @@ export function useWechatAccounts(): WechatAccountsState {
         testingIds,
         reload,
         createAccount,
+        syncAccount,
         updateAccount,
         saveCredentials,
         removeAccount,

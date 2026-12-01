@@ -1,9 +1,9 @@
 /**
- * 账号设置弹窗：只改账号名称、类型与默认作者，凭据在独立的密钥设置弹窗里维护。
+ * 账号设置弹窗：只改账号名称、类型、默认作者与备注，账号别名在独立的别名弹窗里维护。
  * 复用约定：骨架取 Dialog，账号类型取 SegmentedRail + shared/types/wechat 的枚举与文案，
  * 文本状态与 trim 判定取 useTrimmedInput，输入控件取 @components/ui/input。
- * 关键约束：新建时不询问 AppID / AppSecret——先建出账号，再引导去「密钥设置」补凭据；
- * 默认作者与文章作者同一套长度限制，留空表示文章设置不预填；
+ * 关键约束：新建时不询问 AppID 与密钥——先建出账号，再引导去「账号别名」补别名并触发同步；
+ * 默认作者与备注的长度上限取共享常量，留空表示不预填；
  * 表单重置由页面在每次打开时更换组件 key 完成（重挂载即回到当前账号的值），本组件不在 effect 中写状态。
  */
 import { useState } from 'react'
@@ -12,6 +12,7 @@ import { Input } from '@components/ui/input'
 import {
     readWechatAccountType,
     WECHAT_ACCOUNT_NAME_MAX,
+    WECHAT_ACCOUNT_REMARK_MAX,
     WECHAT_ACCOUNT_TYPE_LABELS,
     WECHAT_ACCOUNT_TYPES,
     WECHAT_ARTICLE_AUTHOR_MAX,
@@ -43,6 +44,7 @@ export function WechatAccountDialog({
     const isEditing = account !== null
     const name = useTrimmedInput(account?.name ?? '')
     const defaultAuthor = useTrimmedInput(account?.defaultAuthor ?? '')
+    const remark = useTrimmedInput(account?.remark ?? '')
     // 初始值只取一次：编辑态回填当前账号类型，新建态回落订阅号
     const [accountType, setAccountType] = useState<WechatAccountType>(() => readWechatAccountType(account?.accountType))
 
@@ -56,6 +58,7 @@ export function WechatAccountDialog({
             name: name.value,
             accountType,
             defaultAuthor: defaultAuthor.value,
+            remark: remark.value,
         })
     }
 
@@ -65,8 +68,8 @@ export function WechatAccountDialog({
             title={isEditing ? '账号设置' : '添加公众号'}
             description={
                 isEditing
-                    ? '只改展示用的账号资料；AppID 在「密钥设置」里单独维护，AppSecret 由云端保存。'
-                    : '先填账号资料即可创建，创建后再到「密钥设置」填写 AppID 完成鉴权。'
+                    ? '只改账号资料；AppID 在「账号别名」里单独维护，保存后自动同步至中转平台。'
+                    : '先填账号资料即可创建，创建后再到「账号别名」填写 AppID 完成鉴权与同步。'
             }
             confirmLabel={isEditing ? '保存' : '创建账号'}
             isLoading={isSubmitting}
@@ -115,6 +118,20 @@ export function WechatAccountDialog({
                     />
                     <FieldDescription>
                         {`最多 ${String(WECHAT_ARTICLE_AUTHOR_MAX)} 字；新建文章设置时会带出这个作者，可按篇改写。`}
+                    </FieldDescription>
+                </Field>
+                <Field>
+                    <FieldLabel htmlFor="wechat-account-remark">备注</FieldLabel>
+                    <Input
+                        id="wechat-account-remark"
+                        value={remark.value}
+                        maxLength={WECHAT_ACCOUNT_REMARK_MAX}
+                        placeholder="可留空，例如：主号 / 备用号"
+                        disabled={isSubmitting}
+                        onChange={(event) => remark.setValue(event.target.value)}
+                    />
+                    <FieldDescription>
+                        {`最多 ${String(WECHAT_ACCOUNT_REMARK_MAX)} 字；随账号信息同步至中转平台，仅用于辨识。`}
                     </FieldDescription>
                 </Field>
             </FieldGroup>

@@ -4,7 +4,7 @@
  * 重点防的是四条回归：公众号在「选了模块但没打开该模块文档」时丢失归属；
  * 公众号对话作用域回落到 root，与管理面板共用同一个作用域；
  * 笔记的会话作用域退回模块目录，导致同一目录下所有笔记共用一份对话；
- * 作品与公众号账号被按文档 / 批次拆分，导致同一作品换章、同一账号换批次就断掉上下文。
+ * 作品与公众号账号被按文档 / 图文拆分，导致同一作品换章、同一账号换图文就断掉上下文。
  */
 import { describe, expect, it } from 'vitest'
 import type { WorkflowContextState } from '../src/shared/types/workflow'
@@ -82,28 +82,16 @@ describe('readScopeDir', () => {
         expect(readScopeDir(state, 'press')).toBe('press/剑来')
     })
 
-    it('公众号按账号聚合：同账号内不同批次、不同文章共用一份对话', () => {
-        const first = context({
-            module: WECHAT_MODULE_KEY,
-            docPath: 'wechat/wx1234567890/post/202611021530/第一篇.md',
-        })
-        const second = context({
-            module: WECHAT_MODULE_KEY,
-            docPath: 'wechat/wx1234567890/post/202611022030/第二篇.md',
-        })
-        expect(readScopeDir(first, 'wechat')).toBe('wechat/wx1234567890')
-        expect(readScopeDir(second, 'wechat')).toBe('wechat/wx1234567890')
+    it('公众号文档不再从目录推导账号：图文路径一律回落到模块键', () => {
+        const first = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/20261102-1530-01/01-第一篇.md' })
+        const second = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/20261102-2030-01/02-第二篇.md' })
+        expect(readScopeDir(first, 'wechat')).toBe(WECHAT_MODULE_KEY)
+        expect(readScopeDir(second, 'wechat')).toBe(WECHAT_MODULE_KEY)
     })
 
-    it('不同账号各不相同', () => {
-        const left = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/wx1234567890/post/202611021530/篇.md' })
-        const right = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/wx0987654321/post/202611021530/篇.md' })
-        expect(readScopeDir(left, 'wechat')).not.toBe(readScopeDir(right, 'wechat'))
-    })
-
-    it('账号目录下的账号级文档同样归到该账号', () => {
-        const state = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/wx1234567890/账号说明.md' })
-        expect(readScopeDir(state, 'wechat')).toBe('wechat/wx1234567890')
+    it('历史账号目录形态不再视为账号作用域', () => {
+        const state = context({ module: WECHAT_MODULE_KEY, docPath: 'wechat/wx1234567890/post/202611021530/篇.md' })
+        expect(readScopeDir(state, 'wechat')).toBe(WECHAT_MODULE_KEY)
     })
 
     it('不在账号目录下的文档回落到模块键', () => {
@@ -148,14 +136,15 @@ describe('readScopeDir', () => {
 })
 
 describe('分区清单', () => {
-    it('公众号专属分区为六项运营页', () => {
-        expect(SCOPE_SECTIONS.wechat).toEqual(['menu', 'material', 'stats', 'comment', 'fans', 'push'])
+    it('公众号专属分区为账号管理加五项运营菜单', () => {
+        expect(SCOPE_SECTIONS.wechat).toEqual(['account', 'menu', 'material', 'stats', 'comment', 'fans'])
     })
 
     it('公众号归属下可用分区 = 常驻 + 六个专属', () => {
         const available = readAvailableSections('wechat')
         expect(available).toHaveLength(RESIDENT_SECTIONS.length + SCOPE_SECTIONS.wechat.length)
-        expect(available).toContain('push')
+        expect(available).toContain('account')
+        expect(available).not.toContain('push')
         expect(available).not.toContain('setting')
     })
 

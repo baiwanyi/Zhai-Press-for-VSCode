@@ -1,6 +1,6 @@
 /**
  * 留言数据：已群发图文 → 文章 → 留言列表，以及回复、加精、删除三个写操作。
- * 复用约定：图文读 wechat/issues，留言读 wechat/comment/list（网络抖动重试一次），写操作走 comment/{reply,mark,remove}。
+ * 复用约定：图文读 wechat/news，留言读 wechat/comment/list（网络抖动重试一次），写操作走 comment/{reply,mark,remove}。
  * 关键约束：默认选中首个已群发图文的首篇；未群发时没有群发消息标识，不可选；
  * 写后按已加载范围重拉并去重，重拉失败保留成功结果但明确提示；
  * 各请求按序号丢弃迟到响应，续载用同步锁防双入口并发；
@@ -59,7 +59,7 @@ export interface WechatCommentsState {
     mutatingCommentId: number | null
     /** 是否正在追加下一页：只标续载，首屏与写操作后的重拉不计入 */
     isLoadingMore: boolean
-    selectNews: (issueId: string) => void
+    selectNews: (newsId: string) => void
     selectArticle: (sortIndex: number) => void
     reload: () => Promise<void>
     loadMore: () => Promise<void>
@@ -84,7 +84,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
     const [mutatingCommentId, setMutatingCommentId] = useState<number | null>(null)
     const [isLoadingMore, setIsLoadingMore] = useState(false)
 
-    // 请求序号：切换批次/文章与写后重拉会让在途响应失效，避免旧数据覆盖新视图
+    // 请求序号：切换图文/文章与写后重拉会让在途响应失效，避免旧数据覆盖新视图
     const commentsReloadIdRef = useRef(0)
     const newsReloadIdRef = useRef(0)
     // 已加载列表与总数的镜像：让 refreshLoaded / loadMore 不随分页状态重建
@@ -105,7 +105,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
         [],
     )
 
-    // 首次拿到批次后补默认选中；刷新后旧批次被删除时也要重选，否则会用失效 id 请求并卡在错误态
+    // 首次拿到图文后补默认选中；刷新后旧图文被删除时也要重选，否则会用失效 id 请求并卡在错误态
     useEffect(() => {
         if (news.length === 0) {
             return
@@ -133,7 +133,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             const payload: WechatCommentListRequest = {
                 accountId,
-                issueId: selectedNewsId,
+                newsId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 offset,
             }
@@ -230,18 +230,18 @@ export function useWechatComments(accountId: string): WechatCommentsState {
         }
     }, [fetchPage, selectedNewsId])
 
-    /** 只拉批次列表：与留言分开，避免切换文章时重复请求批次 */
+    /** 只拉图文列表：与留言分开，避免切换文章时重复请求图文 */
     const loadNews = useCallback(async (): Promise<void> => {
         const reloadId = ++newsReloadIdRef.current
         const payload: WechatNewsRequest = { accountId }
         try {
-            const next = await request<WechatNewsSummary[]>(WECHAT_METHODS.issues, payload)
+            const next = await request<WechatNewsSummary[]>(WECHAT_METHODS.news, payload)
             if (reloadId !== newsReloadIdRef.current) {
                 return
             }
             const nextNews = Array.isArray(next) ? next : []
             setAllNews(nextNews)
-            // 没有可查看批次时选中 effect 与留言 effect 都会提前返回，loadComments 永不执行；
+            // 没有可查看图文时选中 effect 与留言 effect 都会提前返回，loadComments 永不执行；
             // 必须在这里收尾 loading 并清空旧选中态，否则骨架屏永久不退、旧数据也会残留。
             if (selectViewableNews(nextNews).length === 0) {
                 commentsRef.current = []
@@ -262,12 +262,12 @@ export function useWechatComments(accountId: string): WechatCommentsState {
         }
     }, [accountId])
 
-    // 进入页面或账号切换时拉批次
+    // 进入页面或账号切换时拉图文
     useEffect(() => {
         void loadNews()
     }, [loadNews])
 
-    // 选中批次或文章变化时重载首页留言
+    // 选中图文或文章变化时重载首页留言
     useEffect(() => {
         if (selectedNewsId === null) {
             return
@@ -282,9 +282,9 @@ export function useWechatComments(accountId: string): WechatCommentsState {
     }, [loadComments, loadNews])
 
     const selectNews = useCallback(
-        (issueId: string): void => {
-            setSelectedNewsId(issueId)
-            const target = news.find((item) => item.id === issueId)
+        (newsId: string): void => {
+            setSelectedNewsId(newsId)
+            const target = news.find((item) => item.id === newsId)
             setSelectedSortIndex(target?.articles[0]?.sortIndex ?? 1)
         },
         [news],
@@ -340,7 +340,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             const payload: WechatCommentReplyRequest = {
                 accountId,
-                issueId: selectedNewsId,
+                newsId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
                 content,
@@ -357,7 +357,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             const payload: WechatCommentMarkRequest = {
                 accountId,
-                issueId: selectedNewsId,
+                newsId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
                 elected,
@@ -378,7 +378,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             const payload: WechatCommentRemoveRequest = {
                 accountId,
-                issueId: selectedNewsId,
+                newsId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 commentId,
             }
@@ -398,7 +398,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
             }
             const payload: WechatCommentSwitchRequest = {
                 accountId,
-                issueId: selectedNewsId,
+                newsId: selectedNewsId,
                 sortIndex: selectedSortIndex,
                 enabled,
             }
@@ -433,14 +433,14 @@ export function useWechatComments(accountId: string): WechatCommentsState {
     )
 
     /**
-     * 打开原文：只传账号与批次，地址由宿主取库并校验域名后在 VS Code 内置浏览器打开。
+     * 打开原文：只传账号与图文，地址由宿主取库并校验域名后在 VS Code 内置浏览器打开。
      * 关键约束：失败用 toast 提示而不是改写列表状态——打开链接失败与留言数据无关。
      */
     const openArticle = useCallback(async (): Promise<boolean> => {
         if (selectedNewsId === null) {
             return false
         }
-        const payload: WechatCommentArticleRequest = { accountId, issueId: selectedNewsId }
+        const payload: WechatCommentArticleRequest = { accountId, newsId: selectedNewsId }
         try {
             await request<WechatCommentArticleResult>(WECHAT_METHODS.commentArticle, payload)
             return true

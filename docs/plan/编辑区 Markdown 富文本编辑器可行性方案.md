@@ -360,8 +360,8 @@ context.subscriptions.push(
 | 笔记打开 / 新建 | `src/modules/note/noteService.ts:30` 的 `showNoteDocument` | 改调统一封装 `openStorageDocument` |
 | 作品 README / 设定 / 大纲 | `src/modules/press/projectService.ts`（3 处 `showTextDocument`） | 同上 |
 | 章节打开 | `src/modules/press/projectService.ts` 的 `openChapter` | 同上 |
-| 公众号正文打开 | `src/modules/wechat/issueService.ts:503` | 同上 |
-| 公众号切下一篇 | `src/modules/wechat/issueDocument.ts:230` | 同上 |
+| 公众号正文打开 | `src/modules/wechat/newsService.ts:503` | 同上 |
+| 公众号切下一篇 | `src/modules/wechat/newsDocument.ts:230` | 同上 |
 
 统一封装（`src/modules/editor/openDocument.ts`）：
 
@@ -884,7 +884,7 @@ docs/modules/editor.md                    # 模块文档（实现期补）
 | `vite.config.mjs` | `input` 增加 `editor: src/editor/index.html` |
 | `src/shared/types/messages.ts` | `HostMethodName` 增加 `editor/*`、`annotation/list` 等；`StateMessage.channel` 增加 `'editor'` |
 | `src/extension.ts` | 装配 `EditorLayer`、注册 provider 与命令、`trackActiveDocument`；`deactivate` 关闭标注库连接 |
-| `src/modules/note/noteService.ts`、`src/modules/press/projectService.ts`、`src/modules/wechat/issueService.ts`、`src/modules/wechat/issueDocument.ts` | 打开入口改调 `openStorageDocument`（见 6.5 清单） |
+| `src/modules/note/noteService.ts`、`src/modules/press/projectService.ts`、`src/modules/wechat/newsService.ts`、`src/modules/wechat/newsDocument.ts` | 打开入口改调 `openStorageDocument`（见 6.5 清单） |
 | `src/modules/ai/workflowRouter.ts`、`src/modules/common/insertTarget.ts`、`src/modules/common/dashboardProvider.ts`、`src/modules/ai/chatService.ts`、`src/modules/ai/aiChatProvider.ts`、`src/modules/note/noteRenameService.ts`、`src/modules/proofread/proofreadService.ts`、`src/modules/proofread/target/targetReader.ts`、`src/modules/stock/stockTargetService.ts` | `activeTextEditor` 改读 `activeDocument` 抽象（见 6.6 优先级） |
 | `src/activation/editorLayer.ts` | 新装配层（复用 `ai.aiProvider` / `ai.usageRecorder`；标注库走 `createStorageDatabaseProvider`） |
 | `src/activation/lifecycle.ts` | `zhai.*` 配置变更回调追加 `closeAnnotationsDatabases()`（与 media / stock 并列） |

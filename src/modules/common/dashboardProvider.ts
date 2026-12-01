@@ -143,7 +143,7 @@ import {
 import type { TrashClearResult, TrashListResult, TrashPurgeResult, TrashRestoreResult } from '@shared/types/trash'
 import { isTrashPurgeRequest, isTrashRestoreRequest } from '@shared/types/trash'
 import type { WechatAccountAuthFailureEvent, WechatCoverPreviewResult } from '@shared/types/wechat'
-import { isWechatBatchDocPath, isWechatCoverPreviewRequest } from '@shared/types/wechat'
+import { isWechatNewsDocPath, isWechatCoverPreviewRequest } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import type { OpenWorkflowResult } from '@shared/types/workflow'
 import { isOpenWorkflowRequest } from '@shared/types/workflow'
@@ -873,9 +873,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
      */
     private async openWorkflow(payload: unknown): Promise<OpenWorkflowResult> {
         if (!isOpenWorkflowRequest(payload)) {
-            throw new Error('workflow/open 参数非法：module 须为非空模块键')
+            throw new Error('workflow/open 参数非法：module 须为模块键，section 须为小写字母数字与连字符')
         }
-        await vscode.commands.executeCommand('zhai.openAiChat', { module: payload.module })
+        await vscode.commands.executeCommand('zhai.openAiChat', {
+            module: payload.module,
+            ...(payload.section === undefined ? {} : { section: payload.section }),
+        })
         return { opened: true }
     }
 
@@ -1400,7 +1403,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         if (known !== null) {
             return { activePath: known.path, hasEditor: true }
         }
-        return { activePath: isWechatBatchDocPath(relativePath) ? relativePath : null, hasEditor: true }
+        return { activePath: isWechatNewsDocPath(relativePath) ? relativePath : null, hasEditor: true }
     }
 
     /**

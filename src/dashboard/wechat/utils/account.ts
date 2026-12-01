@@ -37,7 +37,7 @@ export function formatAccountType(account: WechatAccountSummary): string {
 export function formatAccountMeta(account: WechatAccountSummary): string {
     const publishText =
         account.lastPublishAt === null ? '尚未群发' : `最近群发 ${formatRelativeTime(account.lastPublishAt)}`
-    return [`${String(account.issueCount)} 篇图文`, `${formatWordCount(account.fanCount)} 粉丝`, publishText]
+    return [`${String(account.newsCount)} 篇图文`, `${formatWordCount(account.fanCount)} 粉丝`, publishText]
         .filter((part) => part.length > 0)
         .join(' · ')
 }

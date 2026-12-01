@@ -1,6 +1,6 @@
 /**
  * 推送管理数据：当前账号的图文快照、群发额度与文章元信息写入。
- * 复用约定：图文读 wechat/issues（与仪表盘图文页同一份数据），额度读 wechat/publishQuota，
+ * 复用约定：图文读 wechat/news（与仪表盘图文页同一份数据），额度读 wechat/publishQuota，
  * 文章元信息写 wechat/article/meta，封面选择走 wechat/cover/pick；错误提示与展示口径交给页面。
  * 关键约束：额度与图文必须同时可用——只拿到图文而额度失败时仍渲染列表，
  * 额度区单独显示失败原因，不因一个次要数据源失败把整页变成错误页；
@@ -42,7 +42,7 @@ export interface WechatPushOverviewState {
     /** 额度单独失败时的说明：有值时额度区显示该文案而不显示数字 */
     quotaError: string | null
     reload: () => Promise<void>
-    /** 保存文章元信息：成功后重拉批次，正文文件由宿主原样保留 */
+    /** 保存文章元信息：成功后重拉图文，正文文件由宿主原样保留 */
     saveArticleMeta: (input: WechatArticleMetaInput) => Promise<boolean>
     /** 选择封面图：返回存储根相对路径，取消返回 null */
     pickCover: () => Promise<string | null>
@@ -52,14 +52,14 @@ export function useWechatPushOverview(accountId: string): WechatPushOverviewStat
     const [news, setNews] = useState<WechatNewsSummary[]>([])
     const [tasks, setTasks] = useState<WechatPublishProgress[]>([])
 
-    // 即时进度：宿主播报阶段时按批次覆盖，结束时由下一次查询清理
+    // 即时进度：宿主播报阶段时按图文覆盖，结束时由下一次查询清理
     useEffect(() => {
         return onState((message) => {
             if (message.channel !== 'wechat' || !isWechatPublishProgress(message.payload)) {
                 return
             }
             const progress = message.payload
-            setTasks((previous) => [...previous.filter((item) => item.issueId !== progress.issueId), progress])
+            setTasks((previous) => [...previous.filter((item) => item.newsId !== progress.newsId), progress])
         })
     }, [])
     const [quota, setQuota] = useState<WechatPublishQuotaResult | null>(null)
@@ -71,7 +71,7 @@ export function useWechatPushOverview(accountId: string): WechatPushOverviewStat
         const newsPayload: WechatNewsRequest = { accountId }
         const quotaPayload: WechatPublishQuotaRequest = { accountId }
         const [newsResult, quotaResult, tasksResult] = await Promise.allSettled([
-            request<WechatNewsSummary[]>(WECHAT_METHODS.issues, newsPayload),
+            request<WechatNewsSummary[]>(WECHAT_METHODS.news, newsPayload),
             request<WechatPublishQuotaResult>(WECHAT_METHODS.publishQuota, quotaPayload),
             request<WechatPublishProgress[]>(WECHAT_METHODS.tasks),
         ])
@@ -101,7 +101,7 @@ export function useWechatPushOverview(accountId: string): WechatPushOverviewStat
         void reload()
     }, [reload])
 
-    /** 保存文章元信息：全文以宿主重写的一级标题与正文为准，成功后重拉批次让卡片显示新标题 */
+    /** 保存文章元信息：全文以宿主重写的一级标题与正文为准，成功后重拉图文让卡片显示新标题 */
     const saveArticleMeta = useCallback(
         async (input: WechatArticleMetaInput): Promise<boolean> => {
             const payload: WechatArticleMetaRequest = {

@@ -1,10 +1,9 @@
 /**
- * 公众号接口客户端：换取 access_token，并把微信错误码归一为账号状态与可执行提示。
- * 复用约定：统一走 Node 内置 fetch，不引入第三方 SDK；超时用 AbortSignal.timeout，
- * 错误码文案集中在本文件的错误表，服务层与界面不再各自拼接提示。
- * 关键约束：只做网络与报文收窄，不写库、不缓存（Token 缓存与并发去重见 tokenService）；
- * 平台返回的 errmsg 只作辅助信息，面向用户的提示以本表的 hint 为准，避免出现英文原文；
- * 密钥不得进入日志或错误消息。
+ * 公众号接口客户端：经中转平台发起业务动作，并把上游错误码归一为账号状态与可执行提示。
+ * 复用约定：请求一律交给中转层（proxyInvoke）发出，错误码文案集中在本文件的错误表，
+ * 服务层与界面不再各自拼接提示；平台返回的 errmsg 只作辅助，面向用户的提示以 hint 为准。
+ * 关键约束：本客户端不持有 AppSecret、不换取 access_token，凭据只在云端；
+ * 任何密钥都不得进入日志或错误消息，面向用户的提示不得出现英文原文。
  */
 import type { WechatAccountStatus } from '@shared/types/wechat'
 import {
@@ -93,9 +92,9 @@ const ERROR_HINTS: Readonly<Record<string, WechatErrorHint>> = {
         status: 'error',
         hint: '调用方 IP 不在公众号后台的 IP 白名单内：请把当前出口 IP 加入「设置与开发 → 基本配置 → IP 白名单」。',
     },
-    '40001': { status: 'error', hint: 'AppSecret 不正确或已被重置，请重新填写密钥。' },
-    '40013': { status: 'error', hint: 'AppID 无效，请核对公众号后台的开发者 ID。' },
-    '40125': { status: 'error', hint: 'AppSecret 无效，请重新填写密钥。' },
+    '40001': { status: 'error', hint: '云端保存的公众号凭据已失效，请联系运维在平台侧更新密钥。' },
+    '40013': { status: 'error', hint: '账号别名无效：请核对公众号后台的开发者 ID 与云端登记是否一致。' },
+    '40125': { status: 'error', hint: '云端保存的公众号密钥无效，请联系运维在平台侧重新配置。' },
     '45009': { status: 'limited', hint: '接口调用超过当日额度，请稍后再试。' },
     '48001': { status: 'limited', hint: '该账号未获得此接口权限（通常需要认证主体）。' },
     '61500': { status: 'error', hint: '日期格式有误，请按 YYYY-MM-DD 重新选择。' },
@@ -105,7 +104,7 @@ const ERROR_HINTS: Readonly<Record<string, WechatErrorHint>> = {
 }
 
 /** 未知错误码的兜底提示 */
-const FALLBACK_HINT: WechatErrorHint = { status: 'error', hint: '鉴权失败，请检查 AppID 与 AppSecret 后重试。' }
+const FALLBACK_HINT: WechatErrorHint = { status: 'error', hint: '鉴权失败：请核对账号别名与云端凭据配置后重试。' }
 
 /** 网络层失败的错误码：0 表示没有拿到平台响应，与服务端错误码区分 */
 export const NETWORK_ERROR_CODE = 0
@@ -121,7 +120,7 @@ export function describeWechatError(errorCode: number): WechatErrorHint {
 /** 菜单类错误码的专属提示：名称长度、权限等与鉴权语义不同，不能复用鉴权兜底文案 */
 const MENU_ERROR_HINTS: Readonly<Record<string, string>> = {
     '40018': '菜单名称超出长度限制：一级不超过 16 字节（约 4 个汉字），二级不超过 60 字节（约 8 个汉字）',
-    '40001': 'AppSecret 不正确或已被重置，请重新填写密钥',
+    '40001': '云端保存的公众号凭据已失效，请联系运维在平台侧更新密钥',
     '40164': '调用方 IP 不在白名单：请把当前出口 IP 加入公众号后台的 IP 白名单',
     '42001': 'access_token 已过期，请重试',
     '45009': '接口调用超过当日额度，请稍后再试',

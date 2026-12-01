@@ -1,13 +1,13 @@
 /**
  * 工作流侧边导航：全局常驻的纵向图标列，入口分「常驻分区」与「当前内容的专属分区」两类。
  * 分组自上而下为「AI 对话 → 中段（专属分区 + 媒体、上传、在线图库、校对、标注，可滚动）→ 快照与 AI 使用量」，
- * 专属分区由内容归属决定：作品显示设定/角色/大纲/取名，公众号显示菜单/素材/统计/留言/用户/推送，
+ * 专属分区由内容归属决定：作品显示设定/角色/大纲/取名，公众号显示账号管理与五项运营菜单，
  * 其余文档只显示常驻分区，专属组与它的分隔线都不渲染。
  * 复用约定：受控组件，激活分区、内容归属与选中动作由外壳传入；文案与图标集中在 SECTION_META，
  * 分组只声明分区 id 顺序，专属分区清单见 contentScope 的 SCOPE_SECTIONS；
  * 配色取 globals.css 桥接的活动栏主题令牌，不写死色值。
  * 关键约束：分区项点击只切换高亮，本组件不承载保存动作，也不解析路由、不发起宿主命令；
- * 公众号六项加常驻项共 13 项（每项 48px），短面板下必然溢出，故中段自带纵向滚动且必须有 min-h-0，
+ * 公众号六项（账号管理 + 五项运营菜单）加常驻项必然溢出短面板，故中段自带纵向滚动且必须有 min-h-0，
  * 否则 flex 子项不会收缩、滚动条不出现；Tooltip 经 Portal 渲染到 body，滚动容器裁不到它。
  */
 import {
@@ -24,7 +24,7 @@ import {
     MessageSquareText,
     Aperture,
     SpellCheck,
-    Upload,
+    UserCog,
     UserRound,
     Users,
     WandSparkles,
@@ -60,12 +60,12 @@ const SECTION_META: Readonly<Record<WorkflowSection, SectionMeta>> = {
     character: { label: '角色', icon: <Users className="size-6" /> },
     outline: { label: '大纲', icon: <ListTree className="size-6" /> },
     naming: { label: '取名', icon: <WandSparkles className="size-6" /> },
-    // 公众号专属：内容归属为公众号时才显示，六项对应公众号运营流程
+    // 公众号专属：内容归属为公众号时才显示，账号管理加五项运营菜单
+    account: { label: '账号管理', icon: <UserCog className="size-6" /> },
     menu: { label: '自定义菜单', icon: <Menu className="size-6" /> },
     material: { label: '素材管理', icon: <Aperture className="size-6" /> },
     comment: { label: '留言管理', icon: <MessageSquareText className="size-6" /> },
     fans: { label: '用户管理', icon: <UserRound className="size-6" /> },
-    push: { label: '推送管理', icon: <Upload className="size-6" /> },
     stats: { label: '数据统计', icon: <BarChart3 className="size-6" /> },
     // 常驻工具：任何内容归属都显示，与专属分区同处中段滚动区
     media: { label: '生图', icon: <ImageSparkles className="size-6" /> },

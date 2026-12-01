@@ -2,47 +2,30 @@
  * 公众号契约：账号摘要、创建/更新/删除/测试连接与当前账号选定的请求结构，以及账号类型与状态的唯一口径。
  * 使用方：仪表盘 Webview 的公众号列表页与宿主侧 DashboardViewProvider、modules/wechat 服务。
  * 复用约定：id 取本地生成的短 id（小写字母数字与连字符），与页内路由 #/wechat/{accountId} 同源；
- * 账号名称、类型与 AppID 落 wechat.db，AppSecret 只回传「是否已配置 + 尾号」，明文仅存 SecretStorage。
+ * 账号名称、类型、AppID、备注、平台同步状态与可用动作范围全部落 wechat.db。
  * 关键约束：前端传入的字段一律不可信，宿主须经本文件的收窄函数校验后才可写库或发起网络请求；
- * 账号状态由宿主按接口错误码归一（40164 等），前端只负责展示，不自行推断。
+ * 账号状态由宿主按接口错误码归一（40164 等），前端只负责展示，不自行推断；
+ * 客户端不持有任何密钥——AppSecret 只在云端，本地既不采集也不回传密钥形态。
  */
 
-/** 公众号在存储根下的一级目录名：其下存放账号的批次正文 */
+/** 公众号在存储根下的一级目录名：其下存放账号的图文正文 */
 export const WECHAT_MODULE_DIR = 'wechat'
 
-/** 批次文档路径：wechat/{appid}/post/{时间戳}/{文件名}.md */
-const WECHAT_BATCH_DOC_PATTERN = /^wechat\/[^/]+\/post\/[^/]+\/[^/]+\.md$/
+/** 图文文档路径：wechat/{YYYYMMDD-HHmm-NN}/{序号}-{标题}.md */
+const WECHAT_NEWS_DOC_PATTERN = /^wechat\/\d{8}-\d{4}-\d{2,}\/[^/]+\.md$/
 
 /**
- * 判断是否为批次文档路径：只做形态判断，不校验账号与文件是否存在。
+ * 判断是否为图文文档路径：只做形态判断，不校验文件是否存在。
  * 关键约束：宿主与前端共用同一份正则，避免「索引未收录」时的兜底判定各写一套。
  */
-export function isWechatBatchDocPath(relativePath: string): boolean {
-    return WECHAT_BATCH_DOC_PATTERN.test(relativePath)
+export function isWechatNewsDocPath(relativePath: string): boolean {
+    return WECHAT_NEWS_DOC_PATTERN.test(relativePath)
 }
-
-/** 账号目录段数：wechat/{appid} 两段，第三段起是批次目录（post/...）或账号级文件 */
-const WECHAT_ACCOUNT_DIR_DEPTH = 2
 
 /**
- * 读取账号目录：公众号文档路径的前两段（wechat/{appid}），不在账号目录下返回 null。
- * 关键约束：对话作用域按账号聚合——同一账号下的所有批次与文章共用一份会话，故不取文档或批次路径；
- * appid 复用 APP_ID_PATTERN 的形态判定，避免把 wechat/其它临时目录误当成账号目录。
+ * 公众号对话作用域说明：图文目录不承载账号信息，作用域固定为模块键 `wechat`，不随账号切换。
+ * 因此不再提供「从路径推导账号」的函数——路径推不出稳定键，按账号拆分会话的做法已取消。
  */
-export function readWechatAccountDir(relativePath: string | null): string | null {
-    if (relativePath === null) {
-        return null
-    }
-    const segments = relativePath.split('/')
-    if (segments.length <= WECHAT_ACCOUNT_DIR_DEPTH) {
-        return null
-    }
-    const [module, appId] = segments
-    if (module !== WECHAT_MODULE_DIR || appId === undefined || !APP_ID_PATTERN.test(appId)) {
-        return null
-    }
-    return `${module}/${appId}`
-}
 
 /** 账号类型：订阅号与服务号的能力差异见 wechat.md 第 8 节 */
 export const WECHAT_ACCOUNT_TYPES = ['subscription', 'service'] as const
@@ -65,14 +48,31 @@ export const WECHAT_ACCOUNT_STATUSES = ['connected', 'unauthenticated', 'error',
 /** 账号连接状态取值 */
 export type WechatAccountStatus = (typeof WECHAT_ACCOUNT_STATUSES)[number]
 
+/**
+ * 平台同步状态：与 wechat_accounts.sync_status 同值，与上面的连接状态是两条独立链路。
+ * 关键约束：failed 与 unsynced 的账号不得作为可用账号发起业务调用，界面须给出重试入口。
+ */
+export const WECHAT_ACCOUNT_SYNC_STATES = ['unsynced', 'syncing', 'synced', 'failed'] as const
+
+/** 平台同步状态取值 */
+export type WechatAccountSyncState = (typeof WECHAT_ACCOUNT_SYNC_STATES)[number]
+
+/** 同步状态展示名：列表徽标与筛选选项共用一处口径 */
+export const WECHAT_ACCOUNT_SYNC_LABELS: Readonly<Record<WechatAccountSyncState, string>> = {
+    unsynced: '未同步',
+    syncing: '同步中',
+    synced: '已同步',
+    failed: '同步失败',
+}
+
+/** 账号备注长度上限：与平台侧字段长度约束一致 */
+export const WECHAT_ACCOUNT_REMARK_MAX = 100
+
 /** 账号名称长度上限：与公众号后台的账号名长度无关，仅为列表展示与输入约束 */
 export const WECHAT_ACCOUNT_NAME_MAX = 40
 
 /** AppID 形态：微博与公众号均由平台签发，公众号为 wx 开头的字母数字串；此处只做形态收窄，不做前缀强校验 */
 const APP_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
-
-/** AppSecret 形态：平台签发为字母数字串，长度随账号类型略有差异，按区间收窄 */
-const APP_SECRET_PATTERN = /^[A-Za-z0-9]{16,64}$/
 
 /** 本地账号 id 形态：与页内路由的 hash 段同源，禁止出现路径分隔符 */
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/
@@ -101,14 +101,20 @@ export interface WechatAccountSummary {
     statusHint?: string
     /** 粉丝数：由数据统计接口回填，未取到时为 0 */
     fanCount: number
-    /** 本地图文数：来自 wechat_issues 的聚合 */
-    issueCount: number
+    /** 本地图文数：来自 wechat_news 的聚合 */
+    newsCount: number
     /** 最近一次群发时间（ISO 8601），未群发过为 null */
     lastPublishAt: string | null
-    /** 是否在本机存过 AppSecret：仅用于界面展示，不代表鉴权前提（凭据由中转平台持有） */
-    hasSecret: boolean
-    /** 密钥尾号提示，形如 ****3f2a；未配置时缺省 */
-    secretHint?: string
+    /** 账号备注：随账号信息同步至平台，未填写时缺省 */
+    remark?: string
+    /** 平台同步状态：未同步 / 同步中 / 已同步 / 失败 */
+    syncStatus: WechatAccountSyncState
+    /** 同步失败的中文提示，成功或缺省时为空 */
+    syncHint?: string
+    /** 最近一次同步成功时间（ISO 8601），未同步过为 null */
+    syncedAt: string | null
+    /** 平台回写的可用动作范围：未回写时为空数组 */
+    actionScope: string[]
     /** 最近更新时间（ISO 8601） */
     updatedAt: string
 }
@@ -121,9 +127,9 @@ export interface WechatAccountsResult {
 }
 
 /**
- * 账号设置：名称、类型与默认作者，创建与更新共用。
- * 关键约束：凭据（AppID / AppSecret）不在这组字段里——新建账号时只填设置，
- * 密钥经 wechat/account/credentials 单独保存并触发鉴权。
+ * 账号设置：名称、类型、默认作者与备注，创建与更新共用。
+ * 关键约束：凭据字段不在这组输入里——客户端不采集任何密钥，
+ * 账号别名（AppID）经 wechat/account/credentials 单独保存并触发鉴权。
  */
 export interface WechatAccountProfileInput {
     /** 账号名称，写入前由宿主折叠空白并截断 */
@@ -132,19 +138,22 @@ export interface WechatAccountProfileInput {
     accountType?: string
     /** 默认作者：文章作者字段的初始值，空表示不预填 */
     defaultAuthor?: string
+    /** 备注：随账号信息同步至平台，空表示清除 */
+    remark?: string
 }
 
 /** wechat/account/create 请求：只含账号设置，创建后状态为「未配置密钥」 */
 export type CreateWechatAccountRequest = WechatAccountProfileInput
 
-/** wechat/account/credentials 请求：单独保存凭据，成功后立即鉴权 */
+/**
+ * wechat/account/credentials 请求：单独保存账号别名，成功后立即鉴权。
+ * 关键约束：不含密钥字段——AppSecret 只在云端，客户端不采集也不回传。
+ */
 export interface SaveWechatAccountCredentialsRequest {
     /** 目标账号 id */
     id: string
-    /** 云端账号别名（即 AppID）：未配置时必填；改它等于换账号，云端需按新值重新登记 */
+    /** 云端账号别名（即 AppID）：必填；改它等于换账号，云端需按新值重新登记 */
     appId: string
-    /** 兼容旧流程的可选字段：中转模式下密钥只存在云端，留空或缺省均不影响鉴权 */
-    appSecret?: string
 }
 
 /** wechat/account/credentials 响应 */
@@ -222,6 +231,21 @@ export interface SelectWechatAccountResult {
     selectedId: string | null
 }
 
+/**
+ * wechat/account/sync 请求：把账号信息同步至中转平台。
+ * 同步内容只含别名、显示名、类型、认证状态、默认作者、备注与账号状态；
+ * 密钥、Token、文章正文与本地目录信息一律不上送。
+ */
+export interface WechatAccountSyncRequest {
+    /** 目标账号 id */
+    id: string
+}
+
+/** wechat/account/sync 响应：返回落库后的摘要，前端据此刷新同步徽标与动作范围 */
+export interface WechatAccountSyncResult {
+    account: WechatAccountSummary
+}
+
 /** 收窄账号类型：非法值回落默认类型，避免前端传入任意字符串落库 */
 export function readWechatAccountType(value: unknown): WechatAccountType {
     return value === 'service' ? 'service' : DEFAULT_WECHAT_ACCOUNT_TYPE
@@ -248,22 +272,27 @@ export function isWechatAppId(value: unknown): value is string {
     return typeof value === 'string' && APP_ID_PATTERN.test(value.trim())
 }
 
-/** 收窄 AppSecret：形态不符即拒绝；密码本身不做 trim 之外的改造 */
-export function isWechatAppSecret(value: unknown): value is string {
-    // 空串与 undefined 等价：中转模式下密钥只存在云端，本地留空表示不填写
-    return typeof value === 'string' && (value.trim().length === 0 || APP_SECRET_PATTERN.test(value.trim()))
+/** 收窄备注：折叠空白并截断到上限，空串表示清除备注 */
+export function readWechatAccountRemark(value: unknown): string {
+    if (typeof value !== 'string') {
+        return ''
+    }
+    return value.replace(/\s+/g, ' ').trim().slice(0, WECHAT_ACCOUNT_REMARK_MAX)
 }
 
-/** 收窄账号设置里的可选字段：类型与默认作者都只接受字符串 */
+/** 收窄账号设置里的可选字段：类型、默认作者与备注都只接受字符串 */
 function isWechatAccountProfileInput(payload: object): boolean {
-    const candidate = payload as { name?: unknown; accountType?: unknown; defaultAuthor?: unknown }
+    const candidate = payload as { name?: unknown; accountType?: unknown; defaultAuthor?: unknown; remark?: unknown }
     if (typeof candidate.name !== 'string' || readWechatAccountName(candidate.name).length === 0) {
         return false
     }
     if (candidate.accountType !== undefined && typeof candidate.accountType !== 'string') {
         return false
     }
-    return candidate.defaultAuthor === undefined || typeof candidate.defaultAuthor === 'string'
+    if (candidate.defaultAuthor !== undefined && typeof candidate.defaultAuthor !== 'string') {
+        return false
+    }
+    return candidate.remark === undefined || typeof candidate.remark === 'string'
 }
 
 /** 判断是否为创建账号请求：只校验账号设置，凭据之后单独保存 */
@@ -282,18 +311,15 @@ export function isUpdateWechatAccountRequest(payload: unknown): payload is Updat
     return isWechatAccountProfileInput(payload)
 }
 
-/** 判断是否为保存凭据请求：AppID 必填，AppSecret 缺省表示沿用旧值 */
+/** 判断是否为保存账号别名请求：id 与 AppID 必填 */
 export function isSaveWechatAccountCredentialsRequest(
     payload: unknown,
 ): payload is SaveWechatAccountCredentialsRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const candidate = payload as { id?: unknown; appId?: unknown; appSecret?: unknown }
-    if (!isWechatAccountId(candidate.id) || !isWechatAppId(candidate.appId)) {
-        return false
-    }
-    return candidate.appSecret === undefined || isWechatAppSecret(candidate.appSecret)
+    const candidate = payload as { id?: unknown; appId?: unknown }
+    return isWechatAccountId(candidate.id) && isWechatAppId(candidate.appId)
 }
 
 /** 判断是否为删除账号请求 */
@@ -329,8 +355,119 @@ export function isSelectWechatAccountRequest(payload: unknown): payload is Selec
     return id === null || isWechatAccountId(id)
 }
 
+/** 判断是否为账号同步请求 */
+export function isWechatAccountSyncRequest(payload: unknown): payload is WechatAccountSyncRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    return isWechatAccountId((payload as { id?: unknown }).id)
+}
+
 /**
- * 本地图文状态：与 wechat_issues.status 同值，只描述「本地草稿 ↔ 素材库」这一段。
+ * 中转设备状态：active 表示可正常调用，revoked 表示已吊销且必须重新配对。
+ * 关键约束：云端只回写这两个值，客户端不自行推断第三种状态。
+ */
+export const WECHAT_DEVICE_STATUSES = ['active', 'revoked'] as const
+
+/** 中转设备状态取值 */
+export type WechatDeviceStatus = (typeof WECHAT_DEVICE_STATUSES)[number]
+
+/** 配对码形态：运维签发的一次性 8 位字母数字 */
+const PAIRING_CODE_PATTERN = /^[A-Za-z0-9]{8}$/
+
+/** 设备标识形态：云端签发的 clientId，禁止出现路径分隔符 */
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
+/** 设备名长度上限：仅用于设备列表展示与输入约束 */
+export const WECHAT_DEVICE_NAME_MAX = 40
+
+/** 设备摘要：字段由云端回写，客户端只做收窄，不新增本地推断字段 */
+export interface WechatDeviceSummary {
+    /** 设备在平台侧的唯一标识 */
+    clientId: string
+    /** 绑定设备时填写的设备名 */
+    deviceName: string
+    /** 设备状态 */
+    status: WechatDeviceStatus
+    /** 活跃会话数 */
+    activeSessions: number
+    /** 绑定时间（ISO 8601），云端未回写时为 null */
+    createdAt: string | null
+    /** 最近活跃时间（ISO 8601），云端未回写时为 null */
+    lastSeenAt: string | null
+    /** 是否为当前设备：吊销自己会立即失效，界面须二次确认 */
+    isCurrent: boolean
+}
+
+/** wechat/proxy/devices 响应 */
+export interface WechatDevicesResult {
+    devices: WechatDeviceSummary[]
+    /** 当前设备标识：未绑定时为 null */
+    currentClientId: string | null
+}
+
+/** wechat/proxy/status 响应：只暴露可观测状态，不含任何凭据 */
+export interface WechatProxyStatus {
+    /** 平台基址，未配置时为空串 */
+    baseUrl: string
+    /** 是否已配对（本地存在 clientId 与设备凭据） */
+    paired: boolean
+    /** 运行时是否已建立会话（仅内存，不落盘） */
+    hasSession: boolean
+    /** 当前设备标识，未绑定时为 null */
+    clientId: string | null
+}
+
+/** wechat/proxy/pair 请求：一次性配对码 + 设备名 */
+export interface WechatProxyPairRequest {
+    /** 8 位配对码，提交前统一转大写 */
+    pairingCode: string
+    /** 设备名，写入设备列表用于日后辨识 */
+    deviceName: string
+}
+
+/** wechat/proxy/revoke 请求：吊销指定设备 */
+export interface WechatProxyRevokeRequest {
+    /** 目标设备标识 */
+    clientId: string
+}
+
+/** 收窄配对码：形态不符返回空串，由调用方判定为非法 */
+export function readPairingCode(value: unknown): string {
+    if (typeof value !== 'string') {
+        return ''
+    }
+    const code = value.trim().toUpperCase()
+    return PAIRING_CODE_PATTERN.test(code) ? code : ''
+}
+
+/** 判断是否为设备配对请求：配对码与设备名都必须合法 */
+export function isWechatProxyPairRequest(payload: unknown): payload is WechatProxyPairRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const candidate = payload as { pairingCode?: unknown; deviceName?: unknown }
+    if (readPairingCode(candidate.pairingCode).length === 0) {
+        return false
+    }
+    if (typeof candidate.deviceName !== 'string') {
+        return false
+    }
+    const deviceName = candidate.deviceName.trim()
+    return deviceName.length > 0 && deviceName.length <= WECHAT_DEVICE_NAME_MAX
+}
+
+/** 判断是否为设备吊销请求：设备标识须符合云端签发形态 */
+export function isWechatProxyRevokeRequest(payload: unknown): payload is WechatProxyRevokeRequest {
+    if (typeof payload !== 'object' || payload === null) {
+        return false
+    }
+    const { clientId } = payload as { clientId?: unknown }
+    return typeof clientId === 'string' && DEVICE_ID_PATTERN.test(clientId)
+}
+
+/**
+ * 本地图文状态：与 wechat_news.status 同值，只描述「本地草稿 ↔ 素材库」这一段。
  * 关键约束：群发发生在素材库，本地不追踪群发中 / 已群发状态——它们统一并入 uploaded；
  * 是否群发过以 publishedAt 是否存在判断，界面据此决定徽标与可用操作。
  */
@@ -360,13 +497,13 @@ export const WECHAT_ARTICLE_DIGEST_MAX = 120
 /** 正文字数上限：公众号编辑器限制 2 万字，超出无法保存到草稿 */
 export const WECHAT_ARTICLE_BODY_MAX = 20_000
 
-/** 批次标题长度上限：取标题位的同一口径，仅用于列表展示与输入约束 */
+/** 图文标题长度上限：取标题位的同一口径，仅用于列表展示与输入约束 */
 export const WECHAT_NEWS_TITLE_MAX = WECHAT_ARTICLE_TITLE_MAX
 
-/** 文章列表项：不含正文，供批次卡片渲染 */
+/** 文章列表项：不含正文，供图文卡片渲染 */
 export interface WechatArticleSummary {
     id: string
-    /** 批次内顺序，从 1 开始 */
+    /** 图文内顺序，从 1 开始 */
     sortIndex: number
     title: string
     author?: string
@@ -375,7 +512,7 @@ export interface WechatArticleSummary {
     sourceKind: WechatArticleSourceKind
     /** 源文档相对路径：manual 时缺省，只作追溯，不参与发布 */
     sourcePath?: string
-    /** 批次内正文文件（存储根相对路径）：发布内容以它为准，旧文章首次保存后才有 */
+    /** 图文内正文文件（存储根相对路径）：发布内容以它为准，旧文章首次保存后才有 */
     filePath?: string
     /** 指定的封面图路径：缺省时推送阶段取正文首图 */
     coverPath?: string
@@ -390,7 +527,7 @@ export interface WechatArticleSummary {
 
 /** 文章详情：编辑弹窗需要正文原文 */
 export interface WechatArticleDetail extends WechatArticleSummary {
-    /** Markdown 正文：批次文件内容的镜像，推送时以文件为准，此处只供编辑回填 */
+    /** Markdown 正文：图文文件内容的镜像，推送时以文件为准，此处只供编辑回填 */
     body: string
 }
 
@@ -421,22 +558,22 @@ export interface WechatNewsSummary {
     errorHint?: string
 }
 
-/** wechat/issues 请求 */
+/** wechat/news 请求 */
 export interface WechatNewsRequest {
-    /** 目标账号 id */
-    accountId: string
+    /** 目标账号 id：null 表示不限账号，返回全部图文（图文列表是模块级草稿池） */
+    accountId: string | null
 }
 
 /**
- * wechat/issues/removeBatch 请求：批量删除批次。
- * 关键约束：只允许草稿与推送失败的批次——已推送的必须去平台后台删除，
+ * wechat/news/removeBatch 请求：批量删除图文。
+ * 关键约束：只允许草稿与推送失败的图文——已推送的必须去平台后台删除，
  * 推送中的也可能已在平台侧生成内容，若前端绕过勾选限制，宿主会整体拒绝并说明原因。
  */
 export interface WechatNewsRemoveBatchRequest {
     ids: string[]
 }
 
-/** wechat/issues/removeBatch 响应 */
+/** wechat/news/removeBatch 响应 */
 export interface WechatNewsRemoveBatchResult {
     removed: number
 }
@@ -445,27 +582,27 @@ export interface WechatNewsRemoveBatchResult {
 export const WECHAT_NEWS_REMOVE_BATCH_LIMIT = 50
 
 /**
- * wechat/issues/merge 请求：把多个草稿批次的文章并入目标批次，源批次随后被删除。
- * 关键约束：目标批次必须在 ids 之外且同为草稿——已生成草稿的批次内容已进平台草稿箱，
+ * wechat/news/merge 请求：把多个草稿图文的文章并入目标图文，源图文随后被删除。
+ * 关键约束：目标图文必须在 ids 之外且同为草稿——已生成草稿的图文内容已进平台草稿箱，
  * 再往里加文章会让本地与平台不一致；合计篇数受一次群发的 8 篇上限约束。
  */
 export interface WechatNewsMergeRequest {
-    /** 源批次 id：合并后这些批次会被删除 */
+    /** 源图文 id：合并后这些图文会被删除 */
     ids: string[]
-    /** 目标批次 id：文章追加到它末尾 */
+    /** 目标图文 id：文章追加到它末尾 */
     targetId: string
 }
 
-/** wechat/issues/merge 响应：返回合并后的目标图文与迁移的文章数 */
+/** wechat/news/merge 响应：返回合并后的目标图文与迁移的文章数 */
 export interface WechatNewsMergeResult {
     news: WechatNewsSummary
     movedCount: number
 }
 
-/** 单次合并的源批次上限：与批量删除同口径 */
+/** 单次合并的源图文上限：与批量删除同口径 */
 export const WECHAT_NEWS_MERGE_LIMIT = 20
 
-/** 判断是否为批次合并请求 */
+/** 判断是否为图文合并请求 */
 export function isWechatNewsMergeRequest(payload: unknown): payload is WechatNewsMergeRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
@@ -480,7 +617,7 @@ export function isWechatNewsMergeRequest(payload: unknown): payload is WechatNew
     if (!candidate.ids.every((item) => isWechatNewsId(item))) {
         return false
     }
-    // 目标批次同时出现在源列表里没有意义，直接在契约层拒绝
+    // 目标图文同时出现在源列表里没有意义，直接在契约层拒绝
     return !candidate.ids.includes(candidate.targetId)
 }
 
@@ -496,42 +633,42 @@ export function isWechatNewsRemoveBatchRequest(payload: unknown): payload is Wec
     return ids.every((item) => isWechatNewsId(item))
 }
 
-/** wechat/issue/create 请求 */
+/** wechat/news/create 请求 */
 export interface WechatNewsCreateRequest {
     accountId: string
     /** 图文标题，留空时由宿主取「未命名图文 · 日期」 */
     title?: string
 }
 
-/** wechat/issue/create 响应 */
+/** wechat/news/create 响应 */
 export interface WechatNewsCreateResult {
     news: WechatNewsSummary
 }
 
-/** wechat/issue/detail 请求 */
+/** wechat/news/detail 请求 */
 export interface WechatNewsDetailRequest {
     id: string
 }
 
-/** wechat/issue/detail 响应 */
+/** wechat/news/detail 响应 */
 export interface WechatNewsDetailResult {
     news: WechatNewsSummary
     articles: WechatArticleDetail[]
 }
 
-/** wechat/issue/remove 请求 */
+/** wechat/news/remove 请求 */
 export interface WechatNewsRemoveRequest {
     id: string
 }
 
-/** wechat/issue/remove 响应 */
+/** wechat/news/remove 响应 */
 export interface WechatNewsRemoveResult {
     removed: boolean
 }
 
 /** wechat/article/create 请求：手写一篇新文章 */
 export interface WechatArticleCreateRequest {
-    issueId: string
+    newsId: string
     title: string
     author?: string
     digest?: string
@@ -572,7 +709,7 @@ export const WECHAT_COVER_DATA_URL_MAX = 4 * 1024 * 1024
 /**
  * wechat/article/cover 请求：保存前端裁剪好的封面图。
  * 关键约束：dataUrl 只接受 jpeg / png 的 base64 内联图——宿主不做像素处理，
- * 原图由前端 canvas 按封面比例裁好；落盘位置固定为批次目录 images/ 下。
+ * 原图由前端 canvas 按封面比例裁好；落盘位置固定为图文目录 images/ 下。
  */
 export interface WechatArticleCoverRequest {
     id: string
@@ -603,11 +740,11 @@ export interface WechatArticleUpdateResult {
 }
 
 /**
- * wechat/article/quickCreate 请求：只给批次，其余交给宿主。
+ * wechat/article/quickCreate 请求：只给图文，其余交给宿主。
  * 关键约束：标题由宿主按「未命名文章 N」生成，前端不弹表单，新建后直接打开正文文件。
  */
 export interface WechatArticleQuickCreateRequest {
-    issueId: string
+    newsId: string
 }
 
 /** wechat/article/open 请求：在编辑器里打开该文章的正文文件 */
@@ -637,8 +774,8 @@ export interface WechatArticleMetaRequest {
 }
 
 /**
- * wechat/article/move 请求：在同一批次内上移或下移一篇。
- * 关键约束：批次内顺序号即公众号的推送顺序，移动只交换相邻两篇；
+ * wechat/article/move 请求：在同一图文内上移或下移一篇。
+ * 关键约束：图文内顺序号即公众号的推送顺序，移动只交换相邻两篇；
  * 首项上移与末项下移由宿主拒绝，前端同时置灰，避免无效请求。
  */
 export interface WechatArticleMoveRequest {
@@ -666,7 +803,7 @@ export interface WechatArticleRemoveResult {
  * 关键约束：不接收路径——源文件由宿主弹出选择器并回查索引库，前端无法指定任意文件。
  */
 export interface WechatArticleImportRequest {
-    issueId: string
+    newsId: string
     /** 源模块：note 只列 notes/ 下的文档，press 只列 press/ 下的文档 */
     sourceKind: 'note' | 'press'
 }
@@ -709,15 +846,16 @@ export function isWechatArticleBody(value: unknown): value is string {
     return typeof value === 'string' && value.length <= WECHAT_ARTICLE_BODY_MAX
 }
 
-/** 判断是否为批次列表请求 */
+/** 判断是否为图文列表请求：accountId 允许为 null（不限账号） */
 export function isWechatNewsRequest(payload: unknown): payload is WechatNewsRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    return isWechatAccountId((payload as { accountId?: unknown }).accountId)
+    const { accountId } = payload as { accountId?: unknown }
+    return accountId === null || isWechatAccountId(accountId)
 }
 
-/** 判断是否为新建批次请求：标题可缺省 */
+/** 判断是否为新建图文请求：标题可缺省 */
 export function isWechatNewsCreateRequest(payload: unknown): payload is WechatNewsCreateRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
@@ -729,7 +867,7 @@ export function isWechatNewsCreateRequest(payload: unknown): payload is WechatNe
     return candidate.title === undefined || typeof candidate.title === 'string'
 }
 
-/** 判断是否为批次详情请求 */
+/** 判断是否为图文详情请求 */
 export function isWechatNewsDetailRequest(payload: unknown): payload is WechatNewsDetailRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
@@ -737,12 +875,12 @@ export function isWechatNewsDetailRequest(payload: unknown): payload is WechatNe
     return isWechatNewsId((payload as { id?: unknown }).id)
 }
 
-/** 判断是否为删除批次请求 */
+/** 判断是否为删除图文请求 */
 export function isWechatNewsRemoveRequest(payload: unknown): payload is WechatNewsRemoveRequest {
     return isWechatNewsDetailRequest(payload)
 }
 
-/** 收窄批次 / 文章 id：与账号 id 同一形态（宿主生成的短 id） */
+/** 收窄图文 / 文章 id：与账号 id 同一形态（宿主生成的短 id） */
 export function isWechatNewsId(value: unknown): value is string {
     return isWechatAccountId(value)
 }
@@ -753,13 +891,13 @@ export function isWechatArticleCreateRequest(payload: unknown): payload is Wecha
         return false
     }
     const candidate = payload as {
-        issueId?: unknown
+        newsId?: unknown
         title?: unknown
         body?: unknown
         coverPath?: unknown
         allowComment?: unknown
     }
-    if (!isWechatNewsId(candidate.issueId)) {
+    if (!isWechatNewsId(candidate.newsId)) {
         return false
     }
     if (readWechatArticleTitle(candidate.title).length === 0) {
@@ -798,12 +936,12 @@ export function isWechatArticleUpdateRequest(payload: unknown): payload is Wecha
     return isWechatArticleBody(candidate.body)
 }
 
-/** 判断是否为快速新建文章请求：只需要批次标识 */
+/** 判断是否为快速新建文章请求：只需要图文标识 */
 export function isWechatArticleQuickCreateRequest(payload: unknown): payload is WechatArticleQuickCreateRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    return isWechatNewsId((payload as { issueId?: unknown }).issueId)
+    return isWechatNewsId((payload as { newsId?: unknown }).newsId)
 }
 
 /** 判断是否为打开正文文件请求 */
@@ -861,15 +999,15 @@ export function isWechatArticleRemoveRequest(payload: unknown): payload is Wecha
 }
 
 /**
- * wechat/issue/publishDraft 请求：把批次渲染并提交到草稿箱。
+ * wechat/news/publishDraft 请求：把图文渲染并提交到草稿箱。
  * 关键约束：只生成草稿，不触发群发——群发受主体权限与一天一次频率限制，属独立动作。
  */
 export interface WechatPublishDraftRequest {
-    issueId: string
+    newsId: string
 }
 
 /**
- * wechat/issue/publishDraft 响应。
+ * wechat/news/publishDraft 响应。
  * warnings 为非阻断提示（如外链图片未上传、封面取自正文首图），前端用 warning 级提示展示。
  */
 export interface WechatPublishDraftResult {
@@ -879,7 +1017,7 @@ export interface WechatPublishDraftResult {
 
 /**
  * 推送阶段：上传素材库与群发共用同一套阶段名，界面据此显示「正在做什么」。
- * 关键约束：阶段只是进度提示，不参与状态机——图文状态仍以 wechat_issues.status 为准。
+ * 关键约束：阶段只是进度提示，不参与状态机——图文状态仍以 wechat_news.status 为准。
  */
 export const WECHAT_PUBLISH_STAGES = ['render', 'material', 'draft', 'submit', 'poll'] as const
 
@@ -898,7 +1036,7 @@ export const WECHAT_PUBLISH_STAGE_LABELS: Readonly<Record<WechatPublishStage, st
 /** 推送进度广播载荷：经 state 通道的 wechat 频道下发 */
 export interface WechatPublishProgress {
     kind: 'progress'
-    issueId: string
+    newsId: string
     stage: WechatPublishStage
     /** 面向用户的一句话，如「渲染第 2/3 篇」 */
     message: string
@@ -909,8 +1047,8 @@ export function isWechatPublishProgress(payload: unknown): payload is WechatPubl
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const candidate = payload as { kind?: unknown; issueId?: unknown; stage?: unknown; message?: unknown }
-    if (candidate.kind !== 'progress' || !isWechatNewsId(candidate.issueId)) {
+    const candidate = payload as { kind?: unknown; newsId?: unknown; stage?: unknown; message?: unknown }
+    if (candidate.kind !== 'progress' || !isWechatNewsId(candidate.newsId)) {
         return false
     }
     if (typeof candidate.message !== 'string' || candidate.message.length === 0) {
@@ -924,18 +1062,18 @@ export function isWechatPublishDraftRequest(payload: unknown): payload is Wechat
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    return isWechatNewsId((payload as { issueId?: unknown }).issueId)
+    return isWechatNewsId((payload as { newsId?: unknown }).newsId)
 }
 
 /**
- * wechat/issue/publish 请求：把已生成草稿的批次正式群发。
+ * wechat/news/publish 请求：把已生成草稿的图文正式群发。
  * 关键约束：必须先有 media_id（草稿已就绪），且不满足频率额度时直接拒绝——群发不可撤销。
  */
 export interface WechatPublishRequest {
-    issueId: string
+    newsId: string
 }
 
-/** wechat/issue/publish 响应：articleUrl 与 articleId 需等平台异步发布完成才有值，可能缺省 */
+/** wechat/news/publish 响应：articleUrl 与 articleId 需等平台异步发布完成才有值，可能缺省 */
 export interface WechatPublishResult {
     news: WechatNewsSummary
     articleUrl?: string
@@ -967,7 +1105,7 @@ export function isWechatPublishRequest(payload: unknown): payload is WechatPubli
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    return isWechatNewsId((payload as { issueId?: unknown }).issueId)
+    return isWechatNewsId((payload as { newsId?: unknown }).newsId)
 }
 
 /** 判断是否为额度查询请求 */
@@ -1062,11 +1200,11 @@ export function isWechatMaterialNewsListRequest(payload: unknown): payload is We
 
 /**
  * 素材库图文的动作请求：群发、内置浏览器打开与二维码都按「账号 + 图文」定位。
- * 关键约束：accountId 与 issueId 必须成对下发，宿主据此校验图文归属，避免拿 B 账号的凭据操作 A 账号的图文。
+ * 关键约束：accountId 与 newsId 必须成对下发，宿主据此校验图文归属，避免拿 B 账号的凭据操作 A 账号的图文。
  */
 export interface WechatMaterialNewsActionRequest {
     accountId: string
-    issueId: string
+    newsId: string
 }
 
 /** 判断是否为素材库图文动作请求 */
@@ -1074,8 +1212,8 @@ export function isWechatMaterialNewsActionRequest(payload: unknown): payload is 
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const candidate = payload as { accountId?: unknown; issueId?: unknown }
-    return isWechatAccountId(candidate.accountId) && isWechatNewsId(candidate.issueId)
+    const candidate = payload as { accountId?: unknown; newsId?: unknown }
+    return isWechatAccountId(candidate.accountId) && isWechatNewsId(candidate.newsId)
 }
 
 /**
@@ -1206,7 +1344,7 @@ export function isWechatMaterialOpenRequest(payload: unknown): payload is Wechat
 /**
  * wechat/cover/preview 请求：把本地封面路径换成 Webview 可加载的 URI。
  * 关键约束：Webview 受 CSP 限制无法直接加载 file://，必须由宿主用 asWebviewUri 转换；
- * 只接受存储根内的 jpg/png，一次最多 20 条（够覆盖首屏批次卡片）。
+ * 只接受存储根内的 jpg/png，一次最多 20 条（够覆盖首屏图文卡片）。
  */
 export interface WechatCoverPreviewRequest {
     paths: string[]
@@ -1278,7 +1416,7 @@ export interface WechatCommentSummary {
 /** wechat/comment/list 请求：sortIndex 从 1 开始，宿主转成平台的 0 基 index */
 export interface WechatCommentListRequest {
     accountId: string
-    issueId: string
+    newsId: string
     sortIndex: number
     /** 已加载条数：翻页时作为 begin 传入，首次传 0 或缺省 */
     offset?: number
@@ -1293,7 +1431,7 @@ export interface WechatCommentListResult {
 /** wechat/comment/reply 请求 */
 export interface WechatCommentReplyRequest {
     accountId: string
-    issueId: string
+    newsId: string
     sortIndex: number
     commentId: number
     content: string
@@ -1302,7 +1440,7 @@ export interface WechatCommentReplyRequest {
 /** wechat/comment/mark 请求：elected 为 true 设为精选，false 取消精选 */
 export interface WechatCommentMarkRequest {
     accountId: string
-    issueId: string
+    newsId: string
     sortIndex: number
     commentId: number
     elected: boolean
@@ -1311,19 +1449,19 @@ export interface WechatCommentMarkRequest {
 /** wechat/comment/remove 请求 */
 export interface WechatCommentRemoveRequest {
     accountId: string
-    issueId: string
+    newsId: string
     sortIndex: number
     commentId: number
 }
 
 /**
  * wechat/comment/article 请求：打开留言所属文章的原文。
- * 关键约束：前端只传账号与批次，链接由宿主从库中取出并做域名校验，再在 VS Code 内置浏览器打开——
+ * 关键约束：前端只传账号与图文，链接由宿主从库中取出并做域名校验，再在 VS Code 内置浏览器打开——
  * Webview 不持有「打开任意 URL」的能力，避免被页面拼出不可信地址。
  */
 export interface WechatCommentArticleRequest {
     accountId: string
-    issueId: string
+    newsId: string
 }
 
 /** wechat/comment/article 响应 */
@@ -1338,7 +1476,7 @@ export interface WechatCommentArticleResult {
  */
 export interface WechatCommentSwitchRequest {
     accountId: string
-    issueId: string
+    newsId: string
     sortIndex: number
     enabled: boolean
 }
@@ -1353,13 +1491,13 @@ export interface WechatCommentSwitchResult {
     localSyncFailed: boolean
 }
 
-/** 判断是否为「打开留言所属文章」请求：只要求账号与批次合法 */
+/** 判断是否为「打开留言所属文章」请求：只要求账号与图文合法 */
 export function isWechatCommentArticleRequest(payload: unknown): payload is WechatCommentArticleRequest {
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const candidate = payload as { accountId?: unknown; issueId?: unknown }
-    return isWechatAccountId(candidate.accountId) && isWechatNewsId(candidate.issueId)
+    const candidate = payload as { accountId?: unknown; newsId?: unknown }
+    return isWechatAccountId(candidate.accountId) && isWechatNewsId(candidate.newsId)
 }
 
 /** 每页留言条数：平台拒绝 50 及以上，取 40 在减少接口调用与侧栏渲染量之间取平衡 */
@@ -1368,7 +1506,7 @@ export const WECHAT_COMMENT_PAGE_SIZE = 40
 /** 单条留言的最大长度：回复内容与留言本体同一上限 */
 export const WECHAT_COMMENT_CONTENT_MAX = 300
 
-/** 收窄 sortIndex：批次内文章序号从 1 开始，上限按批次容量 */
+/** 收窄 sortIndex：图文内文章序号从 1 开始，上限按图文容量 */
 function isWechatCommentSortIndex(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= WECHAT_NEWS_ARTICLE_LIMIT
 }
@@ -1379,21 +1517,21 @@ function isWechatCommentId(value: unknown): value is number {
 }
 
 /**
- * 公共校验：留言动作都要求「账号 + 批次 + 文章序号」齐全。
+ * 公共校验：留言动作都要求「账号 + 图文 + 文章序号」齐全。
  * 关键约束：返回收窄后的三元组而不是布尔值，避免各处再写一次断言；非对象直接判 null。
  */
-function readCommentTarget(payload: unknown): { accountId: string; issueId: string; sortIndex: number } | null {
+function readCommentTarget(payload: unknown): { accountId: string; newsId: string; sortIndex: number } | null {
     if (typeof payload !== 'object' || payload === null) {
         return null
     }
-    const candidate = payload as { accountId?: unknown; issueId?: unknown; sortIndex?: unknown }
-    if (!isWechatAccountId(candidate.accountId) || !isWechatNewsId(candidate.issueId)) {
+    const candidate = payload as { accountId?: unknown; newsId?: unknown; sortIndex?: unknown }
+    if (!isWechatAccountId(candidate.accountId) || !isWechatNewsId(candidate.newsId)) {
         return null
     }
     if (!isWechatCommentSortIndex(candidate.sortIndex)) {
         return null
     }
-    return { accountId: candidate.accountId, issueId: candidate.issueId, sortIndex: candidate.sortIndex }
+    return { accountId: candidate.accountId, newsId: candidate.newsId, sortIndex: candidate.sortIndex }
 }
 
 /** 判断是否为留言列表请求 */
@@ -1488,8 +1626,8 @@ export interface WechatMenuContent {
     mediaId?: string
     url?: string
     materialName?: string
-    /** 图文素材：推送批次 id、平台发布后获得的 articleId、标题与篇数 */
-    issueId?: string
+    /** 图文素材：推送图文 id、平台发布后获得的 articleId、标题与篇数 */
+    newsId?: string
     articleId?: string
     title?: string
     articleCount?: number
@@ -2351,7 +2489,7 @@ export function readWechatMenuContent(value: unknown): WechatMenuContent | null 
         mediaId?: unknown
         url?: unknown
         materialName?: unknown
-        issueId?: unknown
+        newsId?: unknown
         articleId?: unknown
         title?: unknown
         articleCount?: unknown
@@ -2378,13 +2516,13 @@ export function readWechatMenuContent(value: unknown): WechatMenuContent | null 
             : { kind: 'image', materialId, mediaId, url, materialName }
     }
     if (candidate.kind === 'news') {
-        const issueId = readMenuText(candidate.issueId)
+        const newsId = readMenuText(candidate.newsId)
         const articleId = readMenuText(candidate.articleId)
         const title = readMenuText(candidate.title)
-        if (issueId === undefined || articleId === undefined || title === undefined) {
+        if (newsId === undefined || articleId === undefined || title === undefined) {
             return null
         }
-        const content: WechatMenuContent = { kind: 'news', issueId, articleId, title }
+        const content: WechatMenuContent = { kind: 'news', newsId, articleId, title }
         const coverUrl = readMenuText(candidate.coverUrl)
         if (coverUrl !== undefined) {
             content.coverUrl = coverUrl
@@ -2546,8 +2684,8 @@ export function isWechatArticleImportRequest(payload: unknown): payload is Wecha
     if (typeof payload !== 'object' || payload === null) {
         return false
     }
-    const candidate = payload as { issueId?: unknown; sourceKind?: unknown }
-    if (!isWechatNewsId(candidate.issueId)) {
+    const candidate = payload as { newsId?: unknown; sourceKind?: unknown }
+    if (!isWechatNewsId(candidate.newsId)) {
         return false
     }
     return candidate.sourceKind === 'note' || candidate.sourceKind === 'press'
