@@ -6,9 +6,9 @@
  * 不能把解析异常透给上层。
  */
 import { describe, expect, it } from 'vitest'
-import { ProxyClientError, ProxySession, SECRET_KEYS, STATE_KEYS } from '@modules/wechat/proxySession'
+import { ProxyClientError, ProxySession, SECRET_KEYS, STATE_KEYS } from '@modules/deviceAuth/proxySession'
 
-const BASE_URL = 'https://example.service.tcloudbase.com/wechat'
+const BASE_URL = 'https://example.service.tcloudbase.com/cloudbase/device'
 const CLIENT_ID = 'dev-a1b2c3'
 const CLIENT_SECRET = 'f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff00'
 const FIXED_NOW = 1_764_374_400_000
@@ -153,7 +153,7 @@ describe('ProxySession 配对', () => {
         expect(result).toEqual({ clientId: CLIENT_ID, accountHints: ['zhai-main'] })
         expect(harness.secrets.get(SECRET_KEYS.clientSecret)).toBe(CLIENT_SECRET)
         expect(harness.states.get(STATE_KEYS.clientId)).toBe(CLIENT_ID)
-        expect(harness.calls[0]?.url).toBe(`${BASE_URL}/v1/auth/pair`)
+        expect(harness.calls[0]?.url).toBe(`${BASE_URL}/auth.pair`)
         expect(harness.calls[0]?.body).toBe(JSON.stringify({ pairingCode: 'a1b2c3d4', deviceName: '我的台式机' }))
     })
 
@@ -173,7 +173,7 @@ describe('ProxySession 登录与续期', () => {
         harness.enqueue(envelope({ data: grantPayload() }))
         await harness.session.login()
         const call = harness.calls[0]
-        expect(call?.url).toBe(`${BASE_URL}/v1/auth/session`)
+        expect(call?.url).toBe(`${BASE_URL}/auth.session`)
         expect(call?.body).toBe('')
         expect(call?.headers['x-wx-client-id']).toBe(CLIENT_ID)
         expect(call?.headers['x-wx-timestamp']).toMatch(/^\d{10}$/)
@@ -198,7 +198,7 @@ describe('ProxySession 登录与续期', () => {
         await harness.session.ensureSession()
         harness.advance(7000 * 1000)
         await expect(harness.session.ensureSession()).resolves.toBe('session-token-2')
-        expect(harness.calls[1]?.url).toBe(`${BASE_URL}/v1/auth/refresh`)
+        expect(harness.calls[1]?.url).toBe(`${BASE_URL}/auth.refresh`)
         expect(harness.calls[1]?.body).toBe(JSON.stringify({ refreshToken: 'refresh-token-1' }))
     })
 
@@ -260,7 +260,7 @@ describe('ProxySession 设备', () => {
         )
         harness.enqueue(envelope({ data: grantPayload() }), envelope({ data: {} }))
         await harness.session.revokeDevice(CLIENT_ID)
-        expect(harness.calls[1]?.url).toBe(`${BASE_URL}/v1/auth/devices/${CLIENT_ID}`)
+        expect(harness.calls[1]?.url).toBe(`${BASE_URL}/auth.devices/${CLIENT_ID}`)
         expect(harness.calls[1]?.headers['authorization']).toBe('Bearer session-token-1')
         expect(harness.secrets.has(SECRET_KEYS.clientSecret)).toBe(false)
         expect(harness.session.currentClientId()).toBe(CLIENT_ID)

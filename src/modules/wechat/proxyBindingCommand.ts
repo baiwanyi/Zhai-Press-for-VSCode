@@ -5,10 +5,11 @@
  * 关键约束：提交配对码之前**必须**先展示隐私说明（6.11），说明逐项列明处理哪三类信息、
  * 用途与保存位置；配对码只显示一次、不写日志、不进错误消息。
  */
+import { spawn } from 'node:child_process'
 import * as os from 'node:os'
 import * as vscode from 'vscode'
+import type { ProxySession } from '@modules/deviceAuth/proxySession'
 import type { WechatDeviceSummary } from '@shared/types/wechat'
-import type { ProxySession } from './proxySession'
 
 /** 隐私说明：与 6.11 的三类信息逐项对应，绑定前必须展示 */
 const PRIVACY_NOTICE = [
@@ -21,8 +22,16 @@ const PRIVACY_NOTICE = [
     '依据最小必要原则，不单独征得同意。',
 ].join('\n')
 
+/** 统一云函数与配对码签发动作：由 cloudbase-cli 登录态调用 Event 入口，不暴露 HTTP */
+const CLOUDBASE_FUNCTION = 'cloudbase'
+const PAIRING_CODE_ACTION = 'pairingCode.issue'
+/** 插件设置中的云开发环境 ID：getConfiguration 的 section 与 key */
+const CLOUDBASE_ENV_SECTION = 'zhai.cloudbase'
+const CLOUDBASE_ENV_KEY = 'envId'
+
 /** 命令 ID */
 export const BIND_DEVICE_COMMAND = 'zhai.wechat.bindDevice'
+export const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.wechat.createPairingCodeAndBind'
 export const REVOKE_DEVICE_COMMAND = 'zhai.wechat.revokeDevice'
 
 /** 收窄异常信息：不透出堆栈 */
@@ -72,26 +81,36 @@ async function describeAccountSync(onPaired?: () => Promise<AccountSyncSummary>)
  * 关键约束：任一环节用户取消即整体中止，不留半成品凭据；
  * 补同步在绑定成功之后执行，同步结果只作提示，不改变「设备已绑定」的结论。
  */
-async function bindDevice(session: ProxySession, onPaired?: () => Promise<AccountSyncSummary>): Promise<void> {
-    const acknowledged = await vscode.window.showInformationMessage(
-        PRIVACY_NOTICE,
-        { modal: true },
-        '我已了解，继续绑定',
-    )
-    if (acknowledged !== '我已了解，继续绑定') {
-        return
+async function bindDevice(
+    session: ProxySession,
+    onPaired?: () => Promise<AccountSyncSummary>,
+    options?: { readonly pairingCode?: string; readonly skipPrivacy?: boolean },
+): Promise<void> {
+    if (options?.skipPrivacy !== true) {
+        const acknowledged = await vscode.window.showInformationMessage(
+            PRIVACY_NOTICE,
+            { modal: true },
+            '我已了解，继续绑定',
+        )
+        if (acknowledged !== '我已了解，继续绑定') {
+            return
+        }
     }
 
-    const pairingCode = await vscode.window.showInputBox({
-        title: '绑定设备（1/2）',
-        prompt: '输入运维签发的 8 位配对码（10 分钟内有效，仅可使用一次）',
-        placeHolder: '例如 A1B2C3D4',
-        ignoreFocusOut: true,
-        validateInput: (value): string | undefined =>
-            /^[A-Za-z0-9]{8}$/.test(value.trim()) ? undefined : '配对码为 8 位字母或数字',
-    })
+    let pairingCode = options?.pairingCode
     if (pairingCode === undefined) {
-        return
+        const input = await vscode.window.showInputBox({
+            title: '绑定设备（1/2）',
+            prompt: '输入运维签发的 8 位配对码（10 分钟内有效，仅可使用一次）',
+            placeHolder: '例如 A1B2C3D4',
+            ignoreFocusOut: true,
+            validateInput: (value): string | undefined =>
+                /^[A-Za-z0-9]{8}$/.test(value.trim()) ? undefined : '配对码为 8 位字母或数字',
+        })
+        if (input === undefined) {
+            return
+        }
+        pairingCode = input
     }
 
     const deviceName = await vscode.window.showInputBox({
@@ -118,6 +137,187 @@ async function bindDevice(session: ProxySession, onPaired?: () => Promise<Accoun
         )
     } catch (error) {
         await vscode.window.showErrorMessage(`绑定失败：${errorMessage(error)}`)
+    }
+}
+
+/** 判断是否为对象 */
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** CLI 子进程输出 */
+interface CliResult {
+    readonly stdout: string
+    readonly stderr: string
+    readonly code: number | null
+}
+
+/** 执行 cloudbase-cli 命令 */
+function runCli(args: readonly string[], timeoutMs = 180_000): Promise<CliResult> {
+    return new Promise<CliResult>((resolve, reject) => {
+        const child = spawn('tcb', [...args], { shell: true })
+        let stdout = ''
+        let stderr = ''
+        const timer = setTimeout(() => {
+            child.kill()
+            reject(new Error('CloudBase CLI 执行超时'))
+        }, timeoutMs)
+
+        child.stdout.on('data', (chunk: Buffer | string): void => {
+            stdout += chunk.toString()
+        })
+        child.stderr.on('data', (chunk: Buffer | string): void => {
+            stderr += chunk.toString()
+        })
+        child.on('error', (): void => {
+            clearTimeout(timer)
+            reject(new Error('无法启动 CloudBase CLI，请先安装 @cloudbase/cli'))
+        })
+        child.on('close', (code: number | null): void => {
+            clearTimeout(timer)
+            resolve({ stdout, stderr, code })
+        })
+    })
+}
+
+/** 解析 CLI JSON 输出 */
+function parseCliJson(stdout: string): unknown {
+    const trimmed = stdout.trim()
+    const start = trimmed.search(/[[{]/u)
+    if (start === -1) return null
+    try {
+        return JSON.parse(trimmed.slice(start)) as unknown
+    } catch {
+        return null
+    }
+}
+
+/** 从 CLI 输出中递归查找签发结果 */
+function findIssued(value: unknown): { code: string; expiresAt: number } | null {
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            const found = findIssued(item)
+            if (found !== null) return found
+        }
+        return null
+    }
+    if (!isRecord(value)) return null
+    const code = value['code']
+    const expiresAt = value['expiresAt']
+    if (typeof code === 'string' && /^[A-Za-z0-9]{8}$/u.test(code) && typeof expiresAt === 'number') {
+        return { code, expiresAt }
+    }
+    for (const nested of Object.values(value)) {
+        const found = findIssued(nested)
+        if (found !== null) return found
+    }
+    return null
+}
+
+/** 检查 CLI 是否已登录；未登录时不在此处启动登录流程 */
+async function isCloudbaseLoggedIn(): Promise<boolean> {
+    try {
+        const status = await runCli(['login', '--json'], 10_000)
+        const payload = parseCliJson(status.stdout)
+        return isRecord(payload) && isRecord(payload['data']) && payload['data']['authenticated'] === true
+    } catch {
+        return false
+    }
+}
+
+/** 确认 CLI 登录态，未登录时用集成终端展示设备码登录 */
+async function ensureCloudbaseLogin(): Promise<void> {
+    if (await isCloudbaseLoggedIn()) return
+
+    const terminal = vscode.window.createTerminal('CloudBase 登录')
+    terminal.show()
+    terminal.sendText('tcb login')
+    const choice = await vscode.window.showInformationMessage(
+        '请在终端中按提示完成腾讯云账号扫码/设备码登录，完成后点击继续。',
+        { modal: true },
+        '已完成登录',
+        '取消',
+    )
+    if (choice !== '已完成登录') return
+    if (!(await isCloudbaseLoggedIn())) {
+        throw new Error('CloudBase CLI 登录未完成，请在终端执行 tcb login 后重试')
+    }
+}
+
+/** 读取插件配置的环境 ID */
+function readEnvId(): string {
+    const envId = vscode.workspace.getConfiguration(CLOUDBASE_ENV_SECTION).get<string>(CLOUDBASE_ENV_KEY, '').trim()
+    if (!/^[A-Za-z0-9_-]{1,64}$/u.test(envId)) {
+        throw new Error('请先在插件设置中填写有效的云开发环境 ID')
+    }
+    return envId
+}
+
+/** 通过 cloudbase-cli 登录态调用 Event 函数签发一次性配对码 */
+async function issuePairingCode(): Promise<{ code: string; expiresAt: number } | null> {
+    await ensureCloudbaseLogin()
+    const envId = readEnvId()
+    const result = await runCli([
+        '-e', envId, 'fn', 'invoke', CLOUDBASE_FUNCTION,
+        '--params', JSON.stringify({ action: PAIRING_CODE_ACTION }),
+        '--json',
+    ], 60_000)
+    const payload = parseCliJson(result.stdout)
+    const issued = findIssued(payload)
+    if (issued !== null) return issued
+
+    if (isRecord(payload)) {
+        const error = payload['error']
+        if (isRecord(error) && typeof error['message'] === 'string') {
+            const message = error['message']
+            if (error['code'] === 'RESOURCE_NOT_FOUND' || message.includes('does not exist')) {
+                throw new Error('当前环境未部署配对码签发函数，请先执行「启用 CloudBase」')
+            }
+            throw new Error(message)
+        }
+        if (payload['ok'] === false) throw new Error('云端签发服务返回异常')
+    }
+    const detail = result.stderr.trim()
+    if (result.code !== 0 && detail.length > 0) {
+        throw new Error('CloudBase CLI 调用签发函数失败，请确认账号有该环境权限')
+    }
+    throw new Error('云端签发服务返回数据异常')
+}
+
+/**
+ * 插件内生成配对码并显示，用户确认后直接进入绑定流程。
+ * 关键约束：配对码只显示一次并写入剪贴板，不写日志、不进错误消息。
+ */
+async function createPairingCodeAndBind(
+    session: ProxySession,
+    onPaired?: () => Promise<AccountSyncSummary>,
+): Promise<void> {
+    const acknowledged = await vscode.window.showInformationMessage(
+        PRIVACY_NOTICE,
+        { modal: true },
+        '我已了解，继续生成配对码',
+    )
+    if (acknowledged !== '我已了解，继续生成配对码') {
+        return
+    }
+
+    try {
+        const issued = await issuePairingCode()
+        if (issued === null) return
+        await vscode.env.clipboard.writeText(issued.code)
+        const expiresAt = new Date(issued.expiresAt).toLocaleTimeString('zh-CN', { hour12: false })
+        const choice = await vscode.window.showInformationMessage(
+            `已生成一次性配对码：${issued.code}\n已复制到剪贴板，有效期至 ${expiresAt}，且只能使用一次。`,
+            { modal: true },
+            '立即绑定',
+            '稍后手动绑定',
+        )
+        if (choice !== '立即绑定') {
+            return
+        }
+        await bindDevice(session, onPaired, { pairingCode: issued.code, skipPrivacy: true })
+    } catch (error) {
+        await vscode.window.showErrorMessage(`生成配对码失败：${errorMessage(error)}`)
     }
 }
 
@@ -197,6 +397,13 @@ export function registerWechatBindingCommands(
                 return
             }
             await bindDevice(session, onPaired)
+        }),
+        vscode.commands.registerCommand(CREATE_PAIRING_CODE_AND_BIND_COMMAND, async (): Promise<void> => {
+            const session = requireSession()
+            if (session === null) {
+                return
+            }
+            await createPairingCodeAndBind(session, onPaired)
         }),
         vscode.commands.registerCommand(REVOKE_DEVICE_COMMAND, async (): Promise<void> => {
             const session = requireSession()

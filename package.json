@@ -142,8 +142,18 @@
                 "category": "宅写作"
             },
             {
+                "command": "zhai.wechat.createPairingCodeAndBind",
+                "title": "生成配对码并绑定本机设备",
+                "category": "宅写作"
+            },
+            {
                 "command": "zhai.wechat.revokeDevice",
                 "title": "吊销公众号中转设备",
+                "category": "宅写作"
+            },
+            {
+                "command": "zhai.cloudbase.enable",
+                "title": "启用 CloudBase",
                 "category": "宅写作"
             }
         ],
@@ -510,7 +520,7 @@
                         "type": "string",
                         "default": "",
                         "scope": "machine-overridable",
-                        "markdownDescription": "腾讯云开发环境 ID（形如 `webianone-xxxx`）。只需填写环境 ID，插件自动拼出中转地址 `https://<环境ID>.service.tcloudbase.com/wechat`；留空时公众号中转不可用。"
+                        "markdownDescription": "腾讯云开发环境 ID（形如 `webianone-xxxx`）。只需填写环境 ID，插件自动拼出统一入口 `https://<环境ID>.service.tcloudbase.com/cloudbase`（设备鉴权 `/cloudbase/device`、云开发信息 `/cloudbase/info`）与公众号业务地址 `https://<环境ID>.service.tcloudbase.com/wechat`；留空时公众号中转不可用。"
                     }
                 }
             }
