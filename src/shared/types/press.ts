@@ -829,12 +829,6 @@ export interface GrowthAnalyzeResult {
     points: GrowthPointSuggestion[]
 }
 
-/**
- * 画面风格相关定义已下沉到 ./imageStyle：出图参数与媒体模块不再需要通过 press 契约取用，
- * 此处保留转发仅为兼容既有 @shared/types/press 引用，新增代码请直接从 ./imageStyle 取。
- */
-export { DEFAULT_PORTRAIT_STYLE, isPortraitStyle, PORTRAIT_STYLES, type PortraitStyle } from './imageStyle'
-
 /** 人物标识白名单：8 位随机数字，同时作为设定图文件名里的角色段，天然不含路径分隔符 */
 const PRESS_CHARACTER_ID_PATTERN = /^\d{8}$/
 

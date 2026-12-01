@@ -18,12 +18,13 @@ import {
 import { ScrollArea } from '@components/ui/scroll-area'
 import { Spinner } from '@components/ui/spinner'
 import type { NamingCandidate } from '@shared/types/naming'
+import { copyToClipboard } from '@shared/utils/clipboard'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
 import { NamingResultCard } from './NamingResultCard'
 import type { JSX } from 'react'
 import { EMPTY_DESCRIPTION, EMPTY_TITLE } from '../constants'
-import { copyName, joinNames } from '../utils'
+import { joinNames } from '../utils'
 
 interface NamingResultDialogProps {
     open: boolean
@@ -42,7 +43,7 @@ export function NamingResultDialog({
     onOpenChange,
 }: NamingResultDialogProps): JSX.Element {
     const handleCopyAll = async (): Promise<void> => {
-        const isSuccess = await copyName(joinNames(items))
+        const isSuccess = await copyToClipboard(joinNames(items))
         if (isSuccess) {
             toast.success(`已复制 ${items.length} 个名字`)
             return

@@ -1,13 +1,13 @@
 /**
  * 结果卡片：整张卡片即复制按钮，名字居中显示，复制结果统一由 sonner 提示。
- * 复用约定：卡片复用 ui/button 的 outline 变体，复制走 ../utils 的 copyName（写剪贴板）。
+ * 复用约定：卡片复用 ui/button 的 outline 变体，复制走 @shared/utils/clipboard 的 copyToClipboard（写剪贴板）。
  * 关键约束：卡片不提供多余提示属性（title 等），复制成功 / 失败均通过 toast 反馈，不在卡片内变化图标。
  */
 import { toast } from 'sonner'
 import type { NamingCandidate } from '@shared/types/naming'
+import { copyToClipboard } from '@shared/utils/clipboard'
 import { Button } from '@webview/components/Button'
 import type { JSX } from 'react'
-import { copyName } from '../utils'
 
 interface NamingResultCardProps {
     candidate: NamingCandidate
@@ -15,7 +15,7 @@ interface NamingResultCardProps {
 
 export function NamingResultCard({ candidate }: NamingResultCardProps): JSX.Element {
     const handleCopy = async (): Promise<void> => {
-        const isSuccess = await copyName(candidate.name)
+        const isSuccess = await copyToClipboard(candidate.name)
         if (isSuccess) {
             toast.success(`已复制「${candidate.name}」`)
             return

@@ -2,7 +2,7 @@
  * 提示词弹窗：展示某条请求实际提交给模型的内容，以及该请求的模型、模块、tokens 与耗时。
  * 复用约定：弹层复用 ui/dialog（含无障碍标题与描述），错误用 Alert 呈现，加载用 spinner，
  * 提示词分区复用 ui/card（CardHeader/CardTitle/CardAction + CardContent）；
- * 提示词正文整包来自宿主，本组件不做任何拼接或富文本渲染；复制走 ../utils 的 copyPrompt，结果用 sonner 提示。
+ * 提示词正文整包来自宿主，本组件不做任何拼接或富文本渲染；复制走 @shared/utils/clipboard 的 copyToClipboard，结果用 sonner 提示。
  * 关键约束：以返回结果的 requestId 与当前请求比对判断是否就绪，切换请求时不会闪出上一条内容；
  * 未留存提示词（历史数据或已过期清理）显示空态文案而不是报错；正文只按纯文本展示，不解析 Markdown。
  */
@@ -19,11 +19,13 @@ import {
 } from '@components/ui/dialog'
 import { Spinner } from '@components/ui/spinner'
 import type { AiUsageItem, AiUsagePromptResult } from '@shared/types/aiUsage'
+import { copyToClipboard } from '@shared/utils/clipboard'
 import { toErrorDetail } from '@shared/utils/error'
+import { formatCredits, formatDateTime, formatDuration, formatTokens } from '@shared/utils/format'
 import { Alert } from '@webview/components/Alert'
 import { Button } from '@webview/components/Button'
 import type { JSX } from 'react'
-import { copyPrompt, formatCredits, formatDuration, formatTokens, formatUsageTime, readModuleLabel } from '../utils'
+import { readModuleLabel } from '../utils'
 
 interface UsagePromptDialogProps {
     item: AiUsageItem
@@ -41,7 +43,7 @@ export function UsagePromptDialog({ item, prompt, error, onClose }: UsagePromptD
         if (content.length === 0) {
             return
         }
-        const isSuccess = await copyPrompt(content)
+        const isSuccess = await copyToClipboard(content)
         if (isSuccess) {
             toast.success('提示词已复制')
             return
@@ -62,7 +64,7 @@ export function UsagePromptDialog({ item, prompt, error, onClose }: UsagePromptD
                 <DialogHeader>
                     <DialogTitle className="text-lg">请求 {item.requestId}</DialogTitle>
                     <DialogDescription>
-                        {formatUsageTime(item.createdAt)} · {readModuleLabel(item.module)} ·{' '}
+                        {formatDateTime(item.createdAt)} · {readModuleLabel(item.module)} ·{' '}
                         {item.model.length > 0 ? item.model : 'Auto'}
                     </DialogDescription>
                 </DialogHeader>

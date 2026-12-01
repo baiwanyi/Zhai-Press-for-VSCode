@@ -3,12 +3,13 @@
  * 复用约定：仅声明类型，不依赖宿主服务；字段语义与 press 模块的 Markdown 约定一一对应
  * （作品设定 → README.md / 世界观.md / 金手指.md，人物卡 → 角色设定.md，
  * 势力 / 地点 / 物品 → 同名文档，卷纲与章纲 → 大纲.md）；
- * 角色设定图直接复用 shared/types/press 的契约，避免前后端各写一份导致字段分叉。
+ * 角色设定图直接复用 @shared/types/imageStyle 的契约，避免前后端各写一份导致字段分叉。
  * 关键约束：章纲是「计划」，章节文件的摘要才是「事实」，两者不得合并为同一字段，
  * 否则大纲修订后无法区分「打算写」与「已经写」；状态取值须与 constants 中的元数据表保持同步；
  * 条目的名称即文档里的二级标题，同一分类内不得重名，否则回写会互相覆盖。
  */
-import type { CharacterPortrait, PortraitStyle, PressLoreKind } from '@shared/types/press'
+import type { PortraitStyle } from '@shared/types/imageStyle'
+import type { CharacterPortrait, PressLoreKind } from '@shared/types/press'
 
 /** 章末钩子类型：悬念、反转、情绪高点、无 */
 export type HookKind = 'suspense' | 'twist' | 'emotion' | 'none'

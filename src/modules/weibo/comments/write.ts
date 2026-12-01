@@ -28,8 +28,6 @@ export interface CreateCommentOptions {
     /** 同时转发：对应网页「评论并转发」，is_repost=1，一次请求同时生成转发 */
     repost?: boolean
     timeoutMs?: number
-    /** 指纹随机源：保留字段兼容旧调用方，指纹已改为按 Cookie 稳定派生，不再使用 */
-    random?: () => number
 }
 
 /** 评论删除参数 */

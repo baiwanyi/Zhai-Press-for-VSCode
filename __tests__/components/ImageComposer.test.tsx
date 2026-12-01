@@ -10,7 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageGenerateResult } from '@shared/types/imageGenerate'
-import type { PortraitStyle } from '@shared/types/press'
+import type { PortraitStyle } from '@shared/types/imageStyle'
 import type { PromptTag, PromptTagListResult } from '@shared/types/promptLibrary'
 import { TooltipProvider } from '@webview/components/Tooltip'
 import { ImageComposer } from '@webview/workflow/media/imagegen/ImageComposer'

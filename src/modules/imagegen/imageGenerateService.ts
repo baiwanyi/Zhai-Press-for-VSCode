@@ -36,9 +36,10 @@ import type {
 } from '@shared/types/imageGenerate'
 import { IMAGE_RATIO_SIZE } from '@shared/types/imageRatio'
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings } from '@shared/types/imageSettings'
+import { PORTRAIT_STYLES, type PortraitStyle } from '@shared/types/imageStyle'
 import type { MediaParameters } from '@shared/types/mediaParameters'
 import { MEDIA_DIR } from '@shared/types/mediaPath'
-import { PORTRAIT_STYLES, type PortraitStyle, type PressLoreKind } from '@shared/types/press'
+import type { PressLoreKind } from '@shared/types/press'
 import { IMAGE_QUOTA_KEYS } from './constants'
 import { readOptionalProjectDirPath } from './portraitService'
 import {

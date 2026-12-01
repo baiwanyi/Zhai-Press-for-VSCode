@@ -15,9 +15,11 @@
  * 章纲的 summary 表示计划、actualSummary 与 wordCount 表示已写事实，三者不互相推导；
  * 未识别的名称不进入 characterIds，避免正文引用到不存在的人物卡。
  */
+import { DEFAULT_PORTRAIT_STYLE, PORTRAIT_STYLES } from '@shared/types/imageStyle'
+import type { PortraitStyle } from '@shared/types/imageStyle'
 import { isMediaId } from '@shared/types/mediaPath'
-import { DEFAULT_PORTRAIT_STYLE, PORTRAIT_STYLES, isPressCharacterId, isPressLoreId } from '@shared/types/press'
-import type { PortraitStyle, PressSettingSectionFiles, PressWorkspaceFiles } from '@shared/types/press'
+import { isPressCharacterId, isPressLoreId } from '@shared/types/press'
+import type { PressSettingSectionFiles, PressWorkspaceFiles } from '@shared/types/press'
 import { ACT_KIND_META, ACT_KIND_ORDER } from './constants'
 import { PERIOD_OPTIONS, PLACE_OPTIONS } from './setting/settingOptions'
 import type {

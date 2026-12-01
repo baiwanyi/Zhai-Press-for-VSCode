@@ -4,7 +4,7 @@
  * 关键约束：缺失只作提示而非错误；统计以目标字数为分母；补全只填空字段；
  * 生成上下文只传文案与本卷线索，线索按「卷序 + 章序」引用，卷章重排后需重新校正。
  */
-import { DEFAULT_PORTRAIT_STYLE } from '@shared/types/press'
+import { DEFAULT_PORTRAIT_STYLE } from '@shared/types/imageStyle'
 import type {
     OutlineActContext,
     OutlineClueContext,
