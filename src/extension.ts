@@ -15,6 +15,7 @@ import { assembleWechatLayer } from './activation/wechatLayer'
 import { AiChatViewProvider } from './modules/ai/aiChatProvider'
 import { addQuoteToChat } from './modules/ai/commands'
 import { WorkflowRouter } from './modules/ai/workflowRouter'
+import { registerEnableCloudbaseCommand } from './modules/cloudbase/enableCommand'
 import { registerCommands } from './modules/common/commands'
 import { resolveCacheRoot, resolvePromptRoot, resolveStorageRoot } from './modules/common/config'
 import { DashboardViewProvider } from './modules/common/dashboardProvider'
@@ -164,6 +165,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     context.subscriptions.push(toastService)
 
     registerCommands(context, indexService, toastService)
+    registerEnableCloudbaseCommand(context, toastService)
     indexService.registerWatcher(context.subscriptions)
 
     const pinStore = new PinStore(context.globalState)

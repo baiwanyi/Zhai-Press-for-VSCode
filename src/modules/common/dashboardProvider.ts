@@ -17,6 +17,7 @@
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import type { WorkflowRouter } from '@modules/ai/workflowRouter'
+import { getCloudbaseInfo, getCloudbaseStatus } from '@modules/cloudbase/cloudbaseInfoClient'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { getActiveDocument, onDidChangeActiveDocument } from '@modules/editor/activeDocument'
 import type { MediaRoutes } from '@modules/media/mediaRoutes'
@@ -380,6 +381,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
 
     private async invoke(view: vscode.WebviewView, method: string, payload: unknown): Promise<unknown> {
         switch (method) {
+            case 'cloudbase/info': {
+                return getCloudbaseInfo()
+            }
+            case 'cloudbase/status': {
+                return getCloudbaseStatus()
+            }
             case 'dashboard/stats': {
                 return this.buildStats()
             }
@@ -505,8 +512,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                 if (!WEBVIEW_ALLOWED_COMMANDS.has(command)) {
                     throw new Error(`未授权的宿主命令：${command}`)
                 }
-                void vscode.commands.executeCommand(command)
-                return Promise.resolve({ executed: true })
+                await vscode.commands.executeCommand(command)
+                return { executed: true }
             }
             case 'host/openExternal': {
                 return this.openExternalPage(payload)
@@ -861,10 +868,10 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
      * 安全约束：不接受任意 URL，避免 Webview 借本协议打开不可信地址；新增页面须在此登记常量。
      */
     private async openExternalPage(payload: unknown): Promise<{ opened: boolean }> {
-        if (payload !== 'wechatMp') {
-            throw new Error('host/openExternal 参数不正确：仅支持固定页面标识')
+        if (payload === 'wechatMp') {
+            return { opened: await openInSimpleBrowser(WECHAT_MP_URL) }
         }
-        return { opened: await openInSimpleBrowser(WECHAT_MP_URL) }
+        throw new Error('host/openExternal 参数不正确：仅支持固定页面标识')
     }
 
     /**

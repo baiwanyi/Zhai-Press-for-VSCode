@@ -5,6 +5,7 @@
  * 关键约束：本客户端不持有 AppSecret、不换取 access_token，凭据只在云端；
  * 任何密钥都不得进入日志或错误消息，面向用户的提示不得出现英文原文。
  */
+import { ProxyClientError } from '@modules/deviceAuth/proxySession'
 import type { WechatAccountStatus } from '@shared/types/wechat'
 import {
     DRAFT_ADD_ENDPOINT,
@@ -13,7 +14,6 @@ import {
     FREEPUBLISH_SUBMIT_ENDPOINT,
     MATERIAL_ENDPOINT,
 } from './endpoints'
-import { ProxyClientError } from './proxySession'
 import type { InvokeRequest } from './proxyInvoke'
 
 /** 中转传输装配：由激活层在扩展启动时注入一次，client 不感知会话与签名细节 */

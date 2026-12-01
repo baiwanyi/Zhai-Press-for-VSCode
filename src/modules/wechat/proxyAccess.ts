@@ -5,9 +5,9 @@
  * 关键约束：未配置平台基址时设备类方法必须抛可执行中文提示，不返回空列表——
  * 否则界面会把「没配置」显示成「没有设备」，用户找不到补救入口。
  */
+import { ProxyClientError } from '@modules/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/deviceAuth/proxySession'
 import type { WechatDevicesResult, WechatProxyPairRequest, WechatProxyStatus } from '@shared/types/wechat'
-import { ProxyClientError } from './proxySession'
-import type { ProxySession } from './proxySession'
 
 /** 平台接入能力：装配层注入，路由只按协议调用，不感知会话与签名细节 */
 export interface WechatProxyAccess {

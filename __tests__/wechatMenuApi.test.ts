@@ -5,9 +5,9 @@
  * 沿用旧断言以外的行为不变——只是网络层由 fetch 换成了中转传输。
  */
 import { afterEach, describe, expect, it } from 'vitest'
+import { ProxyClientError } from '../src/modules/deviceAuth/proxySession'
 import { configureWechatProxy } from '../src/modules/wechat/client'
 import { fetchWechatMenu } from '../src/modules/wechat/openapi'
-import { ProxyClientError } from '../src/modules/wechat/proxySession'
 
 /** 注入一个返回固定 data 的中转传输 */
 function stubTransport(data: Record<string, unknown> | null): void {

@@ -5,10 +5,10 @@
  * 关键约束：非幂等动作必须带幂等键，键由业务内容或**持久化的操作 ID** 稳定派生——无业务主键的
  * 操作（发布、群发）必须传入 `operationKey`，否则直接拒绝，绝不用随机值兜底。
  */
+import { ProxyClientError } from '@modules/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/deviceAuth/proxySession'
 import { deriveIdempotencyKey, resolveOperationId } from './proxyIdempotency'
-import { ProxyClientError } from './proxySession'
 import type { OperationIdStore } from './proxyIdempotency'
-import type { ProxySession } from './proxySession'
 
 /** 非幂等动作：缺失幂等键会被云端 400 拒绝，这里提前拦截并给出可执行提示 */
 const NON_IDEMPOTENT_ACTIONS: readonly string[] = [

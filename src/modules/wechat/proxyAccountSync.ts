@@ -5,9 +5,9 @@
  * 关键约束：同步内容**不含** AppSecret、access_token、refreshToken、sessionToken、
  * 文章正文与本地目录；字段由本层显式构造，不接受前端透传的任意键。
  */
+import { ProxyClientError } from '@modules/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/deviceAuth/proxySession'
 import type { WechatAccountStatus, WechatAccountType } from '@shared/types/wechat'
-import { ProxyClientError } from './proxySession'
-import type { ProxySession } from './proxySession'
 
 /** 同步字段：与账号同步契约的七项内容一一对应 */
 export interface WechatAccountSyncPayload {
