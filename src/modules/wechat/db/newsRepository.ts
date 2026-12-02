@@ -388,6 +388,61 @@ export function updateWechatArticleFilePath(db: Database.Database, id: string, f
 }
 
 /**
+ * 还原一篇文章的全部业务列：回收站恢复专用，按 id 就地覆盖或补插。
+ * 关键约束：删除文章只清空该位内容、记录与序号仍在，恢复必须把标题、正文、来源、封面与统计一并写回；
+ * 记录可能因图文被彻底删除而不复存在，此时按快照补插，序号沿用原值，不重排推送顺序。
+ */
+export function restoreWechatArticle(db: Database.Database, row: WechatArticleRow): void {
+    db.prepare(
+        `INSERT INTO wechat_articles
+            (id, news_id, sort_index, title, author, digest, body, body_hash, word_count,
+             cover_path, cover_media_id, source_kind, source_path, file_path,
+             is_original, allow_comment, read_num, like_num)
+         VALUES
+            (@id, @newsId, @sortIndex, @title, @author, @digest, @body, @bodyHash, @wordCount,
+             @coverPath, @coverMediaId, @sourceKind, @sourcePath, @filePath,
+             @isOriginal, @allowComment, @readNum, @likeNum)
+         ON CONFLICT(id) DO UPDATE SET
+            news_id = excluded.news_id,
+            sort_index = excluded.sort_index,
+            title = excluded.title,
+            author = excluded.author,
+            digest = excluded.digest,
+            body = excluded.body,
+            body_hash = excluded.body_hash,
+            word_count = excluded.word_count,
+            cover_path = excluded.cover_path,
+            cover_media_id = excluded.cover_media_id,
+            source_kind = excluded.source_kind,
+            source_path = excluded.source_path,
+            file_path = excluded.file_path,
+            is_original = excluded.is_original,
+            allow_comment = excluded.allow_comment,
+            read_num = excluded.read_num,
+            like_num = excluded.like_num`,
+    ).run({
+        id: row.id,
+        newsId: row.news_id,
+        sortIndex: row.sort_index,
+        title: row.title,
+        author: row.author,
+        digest: row.digest,
+        body: row.body,
+        bodyHash: row.body_hash,
+        wordCount: row.word_count,
+        coverPath: row.cover_path,
+        coverMediaId: row.cover_media_id,
+        sourceKind: row.source_kind,
+        sourcePath: row.source_path,
+        filePath: row.file_path,
+        isOriginal: row.is_original,
+        allowComment: row.allow_comment,
+        readNum: row.read_num,
+        likeNum: row.like_num,
+    })
+}
+
+/**
  * 回写评论开关：按图文与 1 基文章序号定位，只动 allow_comment。
  * 平台没有查询评论开关状态的接口，本地字段是界面显示的唯一来源，open/close 成功后必须同步。
  */

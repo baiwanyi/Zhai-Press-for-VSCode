@@ -29,6 +29,7 @@ import { SecretsService } from './modules/common/secrets'
 import { StatusBarService } from './modules/common/statusBar'
 import { createStorageDatabaseProvider } from './modules/common/storageDbProvider'
 import { ToastService } from './modules/common/toastService'
+import { TrashStore } from './modules/common/trash/trashStore'
 import { trackActiveDocument } from './modules/editor/activeDocument'
 import { AnnotationRoutes } from './modules/editor/annotationRoutes'
 import { registerAnnotationWatchers } from './modules/editor/annotationWatcher'
@@ -50,14 +51,20 @@ import { PressCoverStore } from './modules/media/pressCoverStore'
 import { NotebookStore } from './modules/note/notebookStore'
 import { NoteRenameService } from './modules/note/noteRenameService'
 import { registerNoteRenameWatcher } from './modules/note/noteRenameWatcher'
+import { NOTE_TRASH_KIND, createNoteTrashRestorer } from './modules/note/noteTrash'
 import { PinStore } from './modules/note/pinStore'
-import { TrashStore } from './modules/note/trashStore'
 import { PressChapterRenameService } from './modules/press/chapterRenameService'
 import { registerPressChapterRenameWatcher } from './modules/press/chapterRenameWatcher'
 import { openPressDatabase } from './modules/press/db/connection'
 import { ImportSemanticService } from './modules/press/importSemanticService'
 import { PressAiService } from './modules/press/pressAiService'
 import { PressRoutes } from './modules/press/pressRoutes'
+import {
+    PRESS_TRASH_KINDS,
+    createPressChapterTrashRestorer,
+    createPressProjectTrashRestorer,
+    createPressVolumeTrashRestorer,
+} from './modules/press/pressTrash'
 import { PressSnapshotService } from './modules/press/snapshot/snapshotService'
 import { registerPressSnapshotWatcher } from './modules/press/snapshot/snapshotWatcher'
 import { registerProofreadCommands } from './modules/proofread/commands'
@@ -169,9 +176,14 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     indexService.registerWatcher(context.subscriptions)
 
     const pinStore = new PinStore(context.globalState)
-    // 笔记本偏好与回收站：与置顶同走 globalState 持久化；回收站靠索引服务恢复后重新收录
+    // 笔记本偏好与统一回收站：笔记、公众号文章、作品三类内容共用一份回收站，
+    // 各类型的恢复策略在对应层装配完成后注册（公众号层与作品层晚于本行）
     const notebookStore = new NotebookStore(context.globalState)
-    const trashStore = new TrashStore(indexService)
+    const trashStore = new TrashStore()
+    trashStore.registerRestorer(NOTE_TRASH_KIND, createNoteTrashRestorer(indexService))
+    trashStore.registerRestorer(PRESS_TRASH_KINDS.project, createPressProjectTrashRestorer(indexService))
+    trashStore.registerRestorer(PRESS_TRASH_KINDS.volume, createPressVolumeTrashRestorer(indexService))
+    trashStore.registerRestorer(PRESS_TRASH_KINDS.chapter, createPressChapterTrashRestorer(indexService))
     // 工作流路由：汇聚活跃编辑器场景、选定模块与当前作品，供工作流面板按模块类型换页；
     // 仪表盘打开/删除作品时会同步作品选定，故先于仪表盘创建
     const workflowRouter = new WorkflowRouter(db, indexService)
@@ -398,10 +410,17 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
         context,
         cacheRoot,
         indexDb: db,
+        trash: trashStore,
         snapshot: snapshotService,
         onAccountRemoved: (appId) => ai.chat.adoptScope(`wechat/${appId}`),
     })
     dashboardProvider.attachWechatRoutes(wechatLayer.routes)
+    // 自动清理：三类恢复策略都已注册，启动时按保留天数清一次超期条目（读取列表时还会再清一次）
+    void trashStore
+        .purgeExpired()
+        .catch((cause: unknown) =>
+            logger.warn(`回收站启动清理失败：${cause instanceof Error ? cause.message : String(cause)}`),
+        )
     // 封面弹窗要从生图结果、已下载的在线图片与上传清单里挑图：三套路由同样后置注入仪表盘
     dashboardProvider.attachMediaRoutes(mediaRoutes)
     dashboardProvider.attachStockRoutes(stockRoutes)

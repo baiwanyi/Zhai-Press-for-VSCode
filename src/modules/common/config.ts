@@ -75,6 +75,8 @@ export interface ZhaiConfig {
     weiboBlockedUsers: string[]
     /** 信息流屏蔽关键字：正文命中任一关键字的微博不再显示，空数组表示不过滤 */
     weiboBlockedKeywords: string[]
+    /** 回收站自动清理天数：超过该天数的条目在读取列表时彻底删除，0 表示不自动清理 */
+    trashRetentionDays: number
 }
 
 const SECTION = 'zhai'
@@ -180,6 +182,7 @@ export function getZhaiConfig(): ZhaiConfig {
         weiboCityCode: cfg.get<string>('weibo.cityCode', ''),
         weiboBlockedUsers: cfg.get<string[]>('weibo.blockedUsers', []),
         weiboBlockedKeywords: cfg.get<string[]>('weibo.blockedKeywords', []),
+        trashRetentionDays: readBoundedInt(cfg.get<number>('trash.retentionDays', 30), 30, 0, 3650),
     }
 }
 

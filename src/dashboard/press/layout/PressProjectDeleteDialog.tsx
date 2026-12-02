@@ -34,7 +34,7 @@ export function PressProjectDeleteDialog({
         <AlertDialog
             open={open}
             title={`删除《${projectName}》？`}
-            description={`整部作品（含设定、人物、大纲与 ${volumeCount} 卷 ${chapterCount} 章）将被移入回收站，可从系统回收站恢复。删除后侧栏写作页会回到作品列表。`}
+            description={`整部作品（含设定、人物、大纲与 ${volumeCount} 卷 ${chapterCount} 章）将被移入回收站，可在回收站恢复。删除后侧栏写作页会回到作品列表。`}
             confirmLabel="删除作品"
             isDestructive
             isSubmitting={isSubmitting}

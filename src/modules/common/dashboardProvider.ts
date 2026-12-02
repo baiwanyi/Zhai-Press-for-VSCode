@@ -20,6 +20,7 @@ import type { WorkflowRouter } from '@modules/ai/workflowRouter'
 import { getCloudbaseHealth, getCloudbaseInfo, getCloudbaseStatus } from '@modules/cloudbase/cloudbaseInfoClient'
 import type { CloudbaseRoutes } from '@modules/cloudbase/cloudbaseRoutes'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
+import type { TrashStore } from '@modules/common/trash/trashStore'
 import { getActiveDocument, onDidChangeActiveDocument } from '@modules/editor/activeDocument'
 import type { MediaRoutes } from '@modules/media/mediaRoutes'
 import type { PressCoverStore } from '@modules/media/pressCoverStore'
@@ -37,8 +38,8 @@ import {
     isNoteExisting,
     openNoteByPath,
 } from '@modules/note/noteService'
+import { moveNoteToTrash } from '@modules/note/noteTrash'
 import type { PinStore } from '@modules/note/pinStore'
-import type { TrashStore } from '@modules/note/trashStore'
 import { mergeChapterSummaries } from '@modules/press/chapterSummaryMerge'
 import { analyzeProject } from '@modules/press/importAnalysis'
 import { ImportError, PressImportService } from '@modules/press/importService'
@@ -142,7 +143,7 @@ import {
     readPressAudience,
 } from '@shared/types/press'
 import type { TrashClearResult, TrashListResult, TrashPurgeResult, TrashRestoreResult } from '@shared/types/trash'
-import { isTrashPurgeRequest, isTrashRestoreRequest } from '@shared/types/trash'
+import { isTrashClearRequest, isTrashPurgeRequest, isTrashRestoreRequest } from '@shared/types/trash'
 import type { WechatCoverPreviewResult, WechatStateEvent } from '@shared/types/wechat'
 import { isWechatNewsDocPath, isWechatCoverPreviewRequest } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
@@ -459,7 +460,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                 return this.purgeTrash(payload)
             }
             case 'trash/clear': {
-                return this.clearTrash()
+                return this.clearTrash(payload)
             }
             case 'press/active': {
                 return Promise.resolve(this.buildActivePressProject())
@@ -694,7 +695,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                 }
                 assertNoteSaved(uri, target)
                 const notebookId = toNotebookId(target)
-                await this.trashStore.moveToTrash({
+                await moveNoteToTrash(this.trashStore, {
                     indexPath: target,
                     notebookId,
                     notebookName: notebookId.split('/')[1] ?? notebookId,
@@ -775,7 +776,9 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                 indexer: this.indexService,
                 pins: this.pins,
                 prefStore: this.notebookStore,
-                trash: this.trashStore,
+                trash: {
+                    moveNoteToTrash: (entry) => moveNoteToTrash(this.trashStore, entry),
+                },
             },
             payload.id,
         )
@@ -843,12 +846,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         return { items: mergePinnedFiles(listFilesByPaths(this.db, pinnedPaths), rows, limit) }
     }
 
-    /** 读取回收站列表：条目已按删除时间倒序，损坏记录由仓储跳过 */
+    /** 读取回收站列表：三类条目统一返回，已按删除时间倒序并顺带清理超期记录 */
     private async listTrash(): Promise<TrashListResult> {
-        return { items: await this.trashStore.list() }
+        return this.trashStore.list()
     }
 
-    /** 恢复回收站条目：落点由仓储按原笔记本决定，恢复后立即重新索引 */
+    /** 恢复回收站条目：落点由各类型恢复策略决定，恢复后立即重建索引 */
     private async restoreTrash(payload: unknown): Promise<TrashRestoreResult> {
         if (!isTrashRestoreRequest(payload)) {
             throw new Error('trash/restore 参数非法：ids 须为回收站条目 id 数组')
@@ -868,9 +871,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         return this.trashStore.purge(payload.ids)
     }
 
-    /** 清空回收站：逐条彻底删除，失败条数随结果回传 */
-    private async clearTrash(): Promise<TrashClearResult> {
-        return this.trashStore.clear()
+    /** 清空回收站：可按内容类型清空，缺省清空全部；失败条数随结果回传 */
+    private async clearTrash(payload: unknown): Promise<TrashClearResult> {
+        if (!isTrashClearRequest(payload)) {
+            throw new Error('trash/clear 参数非法：kind 须为受支持的内容类型')
+        }
+        return this.trashStore.clear(payload.kind)
     }
 
     /**
@@ -1157,7 +1163,10 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         if (!hasProjectFiles(this.db, payload.dirPath)) {
             throw new Error(`作品不在索引中，无法删除卷：${payload.dirPath}`)
         }
-        await deleteVolume(this.indexService, { dirPath: payload.dirPath, volumeDir: payload.volumeDir })
+        await deleteVolume(this.indexService, this.trashStore, {
+            dirPath: payload.dirPath,
+            volumeDir: payload.volumeDir,
+        })
         this.notifyPressWorkspaceChanged(payload.dirPath)
         logger.info(`卷删除完成：${payload.dirPath}/${payload.volumeDir}`)
         return { deleted: true }
@@ -1175,7 +1184,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         if (!hasProjectFile(this.db, payload.path)) {
             throw new Error(`章节不在索引中，无法删除：${payload.path}`)
         }
-        await deleteChapter(this.indexService, { dirPath: payload.dirPath, path: payload.path })
+        await deleteChapter(this.indexService, this.trashStore, { dirPath: payload.dirPath, path: payload.path })
         this.notifyPressWorkspaceChanged(payload.dirPath)
         logger.info(`章节删除完成：${payload.path}`)
         return { deleted: true }
@@ -1345,9 +1354,9 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
-     * 删除作品：整部作品移入回收站（不可用时降级永久删除）并清理索引，确认交互由前端承担。
+     * 删除作品：整部作品移入统一回收站并清理索引，确认交互由前端承担。
      * 关键约束：先按索引库回查目录下是否登记过文档，不采信前端路径；删除成功后清空工作台的当前作品，
-     * 避免侧栏写作页停留在已删除的作品上；降级结果须随回包给出，前端据此提示是否还能从回收站恢复。
+     * 避免侧栏写作页停留在已删除的作品上；回收站条目可在回收站页整部恢复。
      */
     private async deletePressProject(payload: unknown): Promise<DeletePressProjectResult> {
         if (!isDeletePressProjectRequest(payload)) {
@@ -1356,12 +1365,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         if (!hasProjectFiles(this.db, payload.dirPath)) {
             throw new Error(`作品不在索引中，无法删除：${payload.dirPath}`)
         }
-        const outcome = await deleteProject(this.indexService, { dirPath: payload.dirPath })
+        await deleteProject(this.indexService, this.trashStore, { dirPath: payload.dirPath })
         // 作品目录已删：把该作品（含旧版按章建立的）会话归入通用对话，避免留下打不开的孤儿会话
         const adoptedConversations = this.aiScopeJanitor?.adoptScope(payload.dirPath) ?? 0
         this.workflowRouter.clearProject()
         logger.info(`作品删除完成：${payload.dirPath}`)
-        return { deleted: true, permanent: outcome === 'permanent', adoptedConversations }
+        return { deleted: true, adoptedConversations }
     }
 
     /**

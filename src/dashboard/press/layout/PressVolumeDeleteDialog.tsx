@@ -30,7 +30,7 @@ export function PressVolumeDeleteDialog({
         <AlertDialog
             open={open}
             title={`删除${volumeName}？`}
-            description={`该卷及其下 ${chapterCount} 章将被移入回收站，可从系统回收站恢复。`}
+            description={`该卷及其下 ${chapterCount} 章将被移入回收站，可在回收站恢复。`}
             confirmLabel="删除"
             isDestructive
             isSubmitting={isSubmitting}

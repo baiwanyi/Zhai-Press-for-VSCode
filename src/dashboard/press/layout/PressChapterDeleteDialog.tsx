@@ -27,7 +27,7 @@ export function PressChapterDeleteDialog({
         <AlertDialog
             open={open}
             title={`删除「${chapterTitle}」？`}
-            description="该章节文档将被移入回收站，可从系统回收站恢复。"
+            description="该章节文档将被移入回收站，可在回收站恢复。"
             confirmLabel="删除"
             isDestructive
             isSubmitting={isSubmitting}

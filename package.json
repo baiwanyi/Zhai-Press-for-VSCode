@@ -269,6 +269,13 @@
                         "minimum": 1,
                         "maximum": 500,
                         "description": "全局搜索单模块的返回上限"
+                    },
+                    "zhai.trash.retentionDays": {
+                        "type": "number",
+                        "default": 30,
+                        "minimum": 0,
+                        "maximum": 3650,
+                        "description": "回收站自动清理天数：超过该天数的条目在读取列表或启动时彻底删除，0 表示不自动清理"
                     }
                 }
             },

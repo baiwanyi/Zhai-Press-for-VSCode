@@ -1,17 +1,16 @@
 /**
  * projectService / projectFactory 单元测试：覆盖作品名校验、骨架落盘与索引触发、重名拒绝与打开路径校验，
- * 卷的重命名（保留序号前缀、同步索引）与删除（移入回收站、按前缀清理索引），
- * 整部作品的删除（回收站优先、回收站不可用时降级永久删除并回传结果），
- * 章节的删除（清理单文件索引、拦下脏文档）与跨卷移动（重排序号、冲突递增、递归到未分卷），
+ * 卷的重命名（保留序号前缀、同步索引）与删除（移入统一回收站、按前缀清理索引），
+ * 整部作品的删除（整目录移入统一回收站并按前缀清理索引），
+ * 章节的删除（移入统一回收站、清理单文件索引、拦下脏文档）与跨卷移动（重排序号、冲突递增、递归到未分卷），
  * 以及章节文档模板（一级标题承载标题、正文区只写正文）与标题回读。
- * 虚拟磁盘、目录与可打开文档由 vscode 测试桩承接，回收站可用性由桩注入，不触达真实文件系统；
+ * 虚拟磁盘、目录与可打开文档由 vscode 测试桩承接，删除后的落点用回收站目录存在性断言，不触达真实文件系统；
  * 路径断言统一用 node:path 规范化，与实现一样规避分隔符差异。
  */
 import * as path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
     hasDirectory,
-    readDeletedPaths,
     readFileContent,
     readOpenedDocumentPaths,
     registerDirtyTextDocument,
@@ -20,10 +19,10 @@ import {
     setConfigValue,
     setDirectory,
     setFileContent,
-    setTrashAvailable,
 } from './stubs/vscode'
 import type { ProjectIndexer } from '../src/modules/press/projectService'
 import { parseFileMeta } from '../src/modules/common/db/fileMeta'
+import { TrashStore } from '../src/modules/common/trash/trashStore'
 import {
     buildChapterDocument,
     buildChapterSkeleton,
@@ -515,139 +514,134 @@ describe('renameVolume', () => {
 
 describe('deleteVolume', () => {
     it('删除整卷目录并清理该卷的索引记录', async () => {
+        const trash = new TrashStore()
         const { indexer, removed } = createIndexer()
         const volumePath = path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1')
         setDirectory(volumePath)
         setFileContent(path.join(volumePath, '01-初遇.md'), '# 初遇')
 
-        await deleteVolume(indexer, { dirPath: 'press/剑来', volumeDir: '01-卷1' })
+        await deleteVolume(indexer, trash, { dirPath: 'press/剑来', volumeDir: '01-卷1' })
 
         expect(hasDirectory(volumePath)).toBe(false)
         expect(readFileContent(path.join(volumePath, '01-初遇.md'))).toBeUndefined()
-        expect(readDeletedPaths()).toEqual([volumePath])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(true)
         expect(removed).toEqual(['press/剑来/Chapters/01-卷1/'])
     })
 
-    it('卷不存在时拒绝，不产生删除调用', async () => {
+    it('卷不存在时拒绝，不产生回收站记录', async () => {
+        const trash = new TrashStore()
         const { indexer, removed } = createIndexer()
 
-        await expect(deleteVolume(indexer, { dirPath: 'press/剑来', volumeDir: '02-卷2' })).rejects.toThrow(
+        await expect(deleteVolume(indexer, trash, { dirPath: 'press/剑来', volumeDir: '02-卷2' })).rejects.toThrow(
             '卷不存在：02-卷2',
         )
-        expect(readDeletedPaths()).toEqual([])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
         expect(removed).toEqual([])
     })
 
     it('卷目录非法时拒绝，不触达文件系统', async () => {
+        const trash = new TrashStore()
         const { indexer } = createIndexer()
 
-        await expect(deleteVolume(indexer, { dirPath: 'press/剑来', volumeDir: '../evil' })).rejects.toThrow(
+        await expect(deleteVolume(indexer, trash, { dirPath: 'press/剑来', volumeDir: '../evil' })).rejects.toThrow(
             '卷目录非法',
         )
-        expect(readDeletedPaths()).toEqual([])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
     })
 })
 
 describe('deleteProject', () => {
     it('删除整部作品：目录与章节一并移入回收站，并按前缀清理索引', async () => {
+        const trash = new TrashStore()
         const { indexer, removed } = createIndexer()
         const projectPath = path.join(STORAGE_ROOT, 'press', '娱乐春秋')
         setDirectory(projectPath)
         setFileContent(path.join(projectPath, 'README.md'), '# 娱乐春秋')
         setFileContent(path.join(projectPath, 'Chapters', '01-卷1', '01-初遇.md'), '# 初遇')
 
-        const outcome = await deleteProject(indexer, { dirPath: 'press/娱乐春秋' })
+        await deleteProject(indexer, trash, { dirPath: 'press/娱乐春秋' })
 
-        expect(outcome).toBe('trash')
-        expect(readDeletedPaths()).toEqual([projectPath])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(true)
+        expect(hasDirectory(projectPath)).toBe(false)
         expect(readFileContent(path.join(projectPath, 'README.md'))).toBeUndefined()
         expect(readFileContent(path.join(projectPath, 'Chapters', '01-卷1', '01-初遇.md'))).toBeUndefined()
         expect(removed).toEqual(['press/娱乐春秋/'])
     })
 
-    it('回收站不可用时降级永久删除，仍清理索引并回传 permanent', async () => {
-        const { indexer, removed } = createIndexer()
-        const projectPath = path.join(STORAGE_ROOT, 'press', '娱乐春秋')
-        setDirectory(projectPath)
-        setFileContent(path.join(projectPath, 'README.md'), '# 娱乐春秋')
-        setTrashAvailable(false)
-
-        const outcome = await deleteProject(indexer, { dirPath: 'press/娱乐春秋' })
-
-        expect(outcome).toBe('permanent')
-        expect(readDeletedPaths()).toEqual([projectPath])
-        expect(readFileContent(path.join(projectPath, 'README.md'))).toBeUndefined()
-        expect(removed).toEqual(['press/娱乐春秋/'])
-    })
-
-    it('作品不存在时报错，不产生删除调用', async () => {
+    it('作品不存在时报错，不产生回收站记录', async () => {
+        const trash = new TrashStore()
         const { indexer, removed } = createIndexer()
 
-        await expect(deleteProject(indexer, { dirPath: 'press/娱乐春秋' })).rejects.toThrow('作品不存在')
-        expect(readDeletedPaths()).toEqual([])
+        await expect(deleteProject(indexer, trash, { dirPath: 'press/娱乐春秋' })).rejects.toThrow('作品不存在')
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
         expect(removed).toEqual([])
     })
 })
 
 describe('deleteChapter', () => {
     it('删除分卷章节：文档移入回收站并按完整路径清理索引', async () => {
+        const trash = new TrashStore()
         const { indexer, removedFiles } = createIndexer()
         const chapterPath = path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1', '01-初遇.md')
         setFileContent(chapterPath, '# 初遇')
 
-        await deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' })
+        await deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' })
 
-        expect(readDeletedPaths()).toEqual([chapterPath])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(true)
         expect(removedFiles).toEqual(['press/剑来/Chapters/01-卷1/01-初遇.md'])
         expect(readFileContent(chapterPath)).toBeUndefined()
     })
 
     it('未分卷散章同样可删', async () => {
+        const trash = new TrashStore()
         const { indexer, removedFiles } = createIndexer()
         const chapterPath = path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-初见.md')
         setFileContent(chapterPath, '# 初见')
 
-        await deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-初见.md' })
+        await deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-初见.md' })
 
-        expect(readDeletedPaths()).toEqual([chapterPath])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(true)
         expect(removedFiles).toEqual(['press/剑来/Chapters/01-初见.md'])
     })
 
-    it('章节不存在时报错，不产生删除调用', async () => {
+    it('章节不存在时报错，不产生回收站记录', async () => {
+        const trash = new TrashStore()
         const { indexer, removedFiles } = createIndexer()
 
         await expect(
-            deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' }),
+            deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' }),
         ).rejects.toThrow('章节不存在')
-        expect(readDeletedPaths()).toEqual([])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
         expect(removedFiles).toEqual([])
     })
 
     it('拒绝非 Chapters 层级、跨作品与越界路径', async () => {
+        const trash = new TrashStore()
         const { indexer } = createIndexer()
 
-        await expect(deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/剑来/README.md' })).rejects.toThrow(
-            '章节路径非法',
-        )
         await expect(
-            deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/雪中/Chapters/01-卷1/01-初遇.md' }),
+            deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/剑来/README.md' }),
         ).rejects.toThrow('章节路径非法')
         await expect(
-            deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/../x/Chapters/a.md' }),
+            deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/雪中/Chapters/01-卷1/01-初遇.md' }),
         ).rejects.toThrow('章节路径非法')
-        expect(readDeletedPaths()).toEqual([])
+        await expect(
+            deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/../x/Chapters/a.md' }),
+        ).rejects.toThrow('章节路径非法')
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
     })
 
     it('文档有未保存修改时拒绝删除，磁盘文件保留', async () => {
+        const trash = new TrashStore()
         const { indexer, removedFiles } = createIndexer()
         const chapterPath = path.join(STORAGE_ROOT, 'press', '剑来', 'Chapters', '01-卷1', '01-初遇.md')
         setFileContent(chapterPath, '# 初遇')
         registerDirtyTextDocument(chapterPath, ['# 初遇（未保存）'])
 
         await expect(
-            deleteChapter(indexer, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' }),
+            deleteChapter(indexer, trash, { dirPath: 'press/剑来', path: 'press/剑来/Chapters/01-卷1/01-初遇.md' }),
         ).rejects.toThrow('章节有未保存的修改')
-        expect(readDeletedPaths()).toEqual([])
+        expect(hasDirectory(path.join(STORAGE_ROOT, '.trash'))).toBe(false)
         expect(removedFiles).toEqual([])
         expect(readFileContent(chapterPath)).toBe('# 初遇')
     })

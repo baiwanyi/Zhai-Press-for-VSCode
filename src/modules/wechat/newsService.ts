@@ -19,6 +19,7 @@ import { countWords, contentHash, parseTitle } from '@modules/common/db/fileMeta
 import { findIndexedFile } from '@modules/common/db/indexRepository'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, deleteResource, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
+import type { TrashStore } from '@modules/common/trash/trashStore'
 import { openStorageDocument } from '@modules/editor/openDocument'
 import {
     readWechatArticleAuthor,
@@ -106,11 +107,14 @@ import type { WechatAccountRow } from './db/accountRepository'
 import type { WechatArticleRow, WechatNewsRow } from './db/newsRepository'
 import type Database from 'better-sqlite3'
 
-/** 服务依赖：公众号库与索引库（导入源文档的校验与标题来源） */
+
+/** 服务依赖：公众号库、索引库与统一回收站 */
 export interface WechatNewsServiceDeps {
     db: Database.Database
     /** 索引库：只用于按路径回查文档是否被收录 */
     indexDb: Database.Database
+    /** 统一回收站：删除文章时把正文与元信息快照移入，恢复由该仓储按类型分派 */
+    trash: TrashStore
 }
 
 /** 导入时允许的源模块：与一级目录名一致 */
@@ -760,9 +764,10 @@ export class WechatNewsService {
     }
 
     /**
-     * 清空文章位：把该位恢复为未命名模板，文章位数量与序号都不变。
-     * 关键约束：先删旧正文文件再写模板文件；只清内容不删记录，
-     * 否则文章位序号会与文件名脱节，显示顺序随之错乱。
+     * 清空文章位：把正文与元信息快照移入统一回收站，再把该位恢复为未命名模板。
+     * 关键约束：文章位数量与序号都不变，只清内容不删记录，否则序号会与文件名脱节；
+     * 已是空模板的文章位不产生回收站记录，避免反复删除同一空位堆出无意义条目；
+     * 先入回收站再删文件：搬移失败会整条回滚，正文不会出现「既不在位也不在回收站」的状态。
      */
     public async removeArticle(id: string): Promise<WechatArticleRemoveResult> {
         const existing = this.requireArticle(id)
@@ -771,6 +776,38 @@ export class WechatNewsService {
         const root = resolveStorageRoot()
         const title = buildWechatDefaultArticleTitle(existing.sort_index)
         const filePath = `${dirPath}/${buildWechatDocFileName(existing.sort_index, title)}`
+        const isEmptySlot = isWechatEmptyArticleSlot(
+            existing.title,
+            existing.body,
+            existing.sort_index,
+            existing.cover_path !== null,
+        )
+        if (!isEmptySlot) {
+            const sourcePath = existing.file_path
+            await this.deps.trash.add({
+                kind: 'wechatArticle',
+                title: existing.title,
+                location: sourcePath ?? dirPath,
+                payload: {
+                    article: existing,
+                    dirPath,
+                    fileName: sourcePath === null ? '' : (sourcePath.split('/').pop() ?? ''),
+                },
+                moveIn: async (dataUri) => {
+                    if (sourcePath === null || sourcePath.length === 0) {
+                        return
+                    }
+                    const source = buildStorageUri(root, toSafeSegments(sourcePath, '文章'))
+                    if (!(await isPathExisting(source))) {
+                        return
+                    }
+                    await vscode.workspace.fs.createDirectory(dataUri)
+                    await vscode.workspace.fs.rename(source, vscode.Uri.joinPath(dataUri, path.basename(sourcePath)), {
+                        overwrite: false,
+                    })
+                },
+            })
+        }
         if (existing.file_path !== null && existing.file_path.length > 0) {
             await removeWechatArticleDoc(root, existing.file_path)
         }

@@ -262,7 +262,7 @@ export function useWechatNews(accountId: string): WechatNewsState {
                     await request(WECHAT_METHODS.articleRemove, payload)
                     return true
                 },
-                success: () => '已删除文章及其图文文档',
+                success: () => '已清空文章，可在回收站恢复',
             })
             return isRemoved === true
         },

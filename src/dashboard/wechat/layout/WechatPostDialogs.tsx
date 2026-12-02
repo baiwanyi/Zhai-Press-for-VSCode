@@ -78,7 +78,7 @@ export function WechatPostDialogs({
                 description={
                     articleRemove.target === null
                         ? ''
-                        : `将删除「${articleRemove.target.title}」及图文目录内的 Markdown 文档（优先移入系统回收站，回收站不可用时永久删除），删除后其余文章自动顺延序号。`
+                        : `将清空「${articleRemove.target.title}」及其正文文件，文章位保留为空模板。删除的内容可在回收站恢复。`
                 }
                 confirmLabel="删除"
                 isDestructive

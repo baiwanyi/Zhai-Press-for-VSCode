@@ -284,10 +284,9 @@ export interface DeletePressProjectRequest {
     dirPath: string
 }
 
-/** press/deleteProject 响应：permanent 为 true 表示回收站不可用、已永久删除，前端提示不得再提「可恢复」 */
+/** press/deleteProject 响应：作品已移入统一回收站，可在回收站恢复 */
 export interface DeletePressProjectResult {
     deleted: boolean
-    permanent: boolean
     /** 由该作品归入通用对话的历史会话条数：前端在删除提示里追加一句，0 表示没有可归入的会话 */
     adoptedConversations: number
 }

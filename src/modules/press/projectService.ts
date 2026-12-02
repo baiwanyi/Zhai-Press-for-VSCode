@@ -5,23 +5,18 @@
  * 关键约束：落盘前校验作品名、卷名、目标目录与文件名存在性，已存在即报错、绝不覆盖；写入后立即索引，
  * 使列表不等 watcher 防抖即可见；实现路径统一为「press/{作品名}」两段，章节须位于其 Chapters/ 之下，
  * 存在性由调用方按索引库回查；目录被移动或删除后主动按前缀清理索引，不依赖 watcher 的删除回调；
- * 删除统一走 common/storagePath 的 deleteResource（回收站优先，不可用时降级永久删除），本层不再直连 fs；
+ * 删除统一走应用内统一回收站（common/trash），恢复落点与冲突顺延由 pressTrash 承担，本层不再直连 fs 删除；
  * 旧作品的章节目录仍是 `Chapter`，任何写盘入口都先迁移，读取与校验则同时接受新旧两种目录名。
  */
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR, readProjectSegments } from '@modules/common/projectPath'
-import type { DeleteOutcome } from '@modules/common/storagePath'
-import {
-    buildStorageUri,
-    deleteResource,
-    isPathExisting,
-    toSafeSegments,
-    toStorageRelativePath,
-} from '@modules/common/storagePath'
+import { buildStorageUri, isPathExisting, toSafeSegments, toStorageRelativePath } from '@modules/common/storagePath'
+import type { TrashStore } from '@modules/common/trash/trashStore'
 import { openStorageDocument } from '@modules/editor/openDocument'
 import type { PressAudience, PressDocKey } from '@shared/types/press'
+import { PRESS_TRASH_KINDS } from './pressTrash'
 import {
     CHAPTER_DIR_NAMES,
     DEFAULT_VOLUME_DIR,
@@ -552,11 +547,15 @@ export async function renameVolume(
 }
 
 /**
- * 删除一卷：整卷目录移入回收站（环境不支持时降级为永久删除，见 deleteResource），并同步清理该卷的索引记录。
+ * 删除一卷：整卷目录移入统一回收站，并同步清理该卷的索引记录。
  * 关键约束：递归删除目录时 watcher 不保证逐文件回调，必须按前缀主动清理，否则列表会残留已删章节；
  * 卷目录须为单段且位于 Chapters/ 之下，避免借卷名越出作品目录。
  */
-export async function deleteVolume(indexer: ProjectIndexer, request: DeleteVolumeRequest): Promise<void> {
+export async function deleteVolume(
+    indexer: ProjectIndexer,
+    trash: TrashStore,
+    request: DeleteVolumeRequest,
+): Promise<void> {
     const segments = readProjectSegments(request.dirPath)
     const volumeDir = readVolumeDir(request.volumeDir)
     const root = resolveStorageRoot()
@@ -565,7 +564,15 @@ export async function deleteVolume(indexer: ProjectIndexer, request: DeleteVolum
     if (!(await isPathExisting(target))) {
         throw new Error(`卷不存在：${volumeDir}`)
     }
-    await deleteResource(target, true)
+    await trash.add({
+        kind: PRESS_TRASH_KINDS.volume,
+        title: toDisplayName(volumeDir),
+        location: [...chapterRoot, volumeDir].join('/'),
+        payload: { dirPath: request.dirPath, volumeDir },
+        moveIn: async (dataUri) => {
+            await vscode.workspace.fs.rename(target, dataUri, { overwrite: false })
+        },
+    })
     indexer.removeFilesUnder(`${[...chapterRoot, volumeDir].join('/')}/`)
     logger.info(`已删除卷：${[...chapterRoot, volumeDir].join('/')}`)
 }
@@ -582,13 +589,16 @@ function assertNoDirtyDocument(projectUri: vscode.Uri): void {
 }
 
 /**
- * 删除整部作品：作品目录（README、设定、角色设定、大纲与全部章节）递归移入回收站，
- * 回收站不可用时降级为永久删除（见 deleteResource），随后按前缀清理该作品的索引记录。
+ * 删除整部作品：作品目录（README、设定、角色设定、大纲与全部章节）递归移入统一回收站，
+ * 随后按前缀清理该作品的索引记录。
  * 关键约束：目录须为 press/{作品名} 两段，避免借作品名删到模块根或别的作品；
- * 先拒绝有未保存修改的文档；递归删除不保证逐文件回调，必须主动清理索引，否则作品列表会残留；
- * 返回值须透传给前端，降级成功时不得再提示「可在回收站恢复」。
+ * 先拒绝有未保存修改的文档；递归删除不保证逐文件回调，必须主动清理索引，否则作品列表会残留。
  */
-export async function deleteProject(indexer: ProjectIndexer, request: DeleteProjectRequest): Promise<DeleteOutcome> {
+export async function deleteProject(
+    indexer: ProjectIndexer,
+    trash: TrashStore,
+    request: DeleteProjectRequest,
+): Promise<void> {
     const segments = readProjectSegments(request.dirPath)
     const root = resolveStorageRoot()
     const target = buildStorageUri(root, segments)
@@ -596,18 +606,29 @@ export async function deleteProject(indexer: ProjectIndexer, request: DeleteProj
         throw new Error(`作品不存在：${request.dirPath}`)
     }
     assertNoDirtyDocument(target)
-    const outcome = await deleteResource(target, true)
+    await trash.add({
+        kind: PRESS_TRASH_KINDS.project,
+        title: segments[1] ?? request.dirPath,
+        location: segments.join('/'),
+        payload: { dirPath: request.dirPath },
+        moveIn: async (dataUri) => {
+            await vscode.workspace.fs.rename(target, dataUri, { overwrite: false })
+        },
+    })
     indexer.removeFilesUnder(`${segments.join('/')}/`)
-    logger.info(`已删除作品：${segments.join('/')}（${outcome === 'trash' ? '回收站' : '永久删除'}）`)
-    return outcome
+    logger.info(`已删除作品：${segments.join('/')}（已移入回收站）`)
 }
 
 /**
- * 删除单章：文档移入回收站（环境不支持时降级为永久删除，见 deleteResource），并同步清理该章的索引记录。
+ * 删除单章：文档移入统一回收站，并同步清理该章的索引记录。
  * 关键约束：路径须落在该作品的 Chapters/ 之下（未分卷与分卷两种深度都接受），存在性由调用方回查索引库；
  * 有未保存修改的文档一律拒绝，避免删盘后编辑器内容「复活」文件。
  */
-export async function deleteChapter(indexer: ProjectIndexer, request: DeleteChapterRequest): Promise<void> {
+export async function deleteChapter(
+    indexer: ProjectIndexer,
+    trash: TrashStore,
+    request: DeleteChapterRequest,
+): Promise<void> {
     const segments = readChapterSegments(request.dirPath, request.path)
     const root = resolveStorageRoot()
     const target = buildStorageUri(root, segments)
@@ -615,7 +636,17 @@ export async function deleteChapter(indexer: ProjectIndexer, request: DeleteChap
         throw new Error(`章节不存在：${request.path}`)
     }
     assertDocumentSaved(target)
-    await deleteResource(target, false)
+    const fileName = segments[segments.length - 1] ?? ''
+    await trash.add({
+        kind: PRESS_TRASH_KINDS.chapter,
+        title: toDisplayName(fileName),
+        location: segments.join('/'),
+        payload: { path: request.path },
+        moveIn: async (dataUri) => {
+            await vscode.workspace.fs.createDirectory(dataUri)
+            await vscode.workspace.fs.rename(target, vscode.Uri.joinPath(dataUri, fileName), { overwrite: false })
+        },
+    })
     indexer.removeFile(segments.join('/'))
     logger.info(`已删除章节：${segments.join('/')}`)
 }

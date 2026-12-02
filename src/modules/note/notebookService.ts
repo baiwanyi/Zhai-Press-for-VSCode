@@ -21,7 +21,7 @@ import {
 import type { DeleteNotebookResult, NotebookPrefs, NotebookSort, NotebookSummary } from '@shared/types/notebook'
 import { NOTE_DIR, UNCLASSIFIED_DIR } from './noteFactory'
 import { assertNoteSaved } from './noteService'
-import type { TrashEntryInput } from './trashStore'
+import type { NoteTrashEntryInput } from './noteTrash'
 
 /** 笔记本名长度上限：与笔记文件名同口径，中文按 3 字节估算仍在 255 字节内 */
 const MAX_NOTEBOOK_NAME_LENGTH = 60
@@ -68,9 +68,9 @@ export interface NotebookPrefStore {
     setDefault: (id: string | null) => Promise<void>
 }
 
-/** 笔记本所需的回收站能力：删除笔记本时笔记先入回收站 */
+/** 笔记本所需的回收站能力：删除笔记本时笔记先入统一回收站 */
 export interface NotebookTrash {
-    moveToTrash: (entry: TrashEntryInput) => Promise<string>
+    moveNoteToTrash: (entry: NoteTrashEntryInput) => Promise<string>
 }
 
 /** 目录项：扫盘结果里只关心目录名 */
@@ -271,7 +271,7 @@ export async function deleteNotebook(
         try {
             assertNoteSaved(file, indexPath)
             const title = await readTitle(file)
-            await deps.trash.moveToTrash({ indexPath, notebookId, notebookName: dirName, title })
+            await deps.trash.moveNoteToTrash({ indexPath, notebookId, notebookName: dirName, title })
             deps.indexer.removeFile(indexPath)
             trashedNotes += 1
         } catch (cause) {
