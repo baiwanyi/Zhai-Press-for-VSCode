@@ -75,7 +75,6 @@ export interface ZhaiConfig {
     weiboBlockedUsers: string[]
     /** 信息流屏蔽关键字：正文命中任一关键字的微博不再显示，空数组表示不过滤 */
     weiboBlockedKeywords: string[]
-    telemetryEnabled: boolean
 }
 
 const SECTION = 'zhai'
@@ -181,7 +180,6 @@ export function getZhaiConfig(): ZhaiConfig {
         weiboCityCode: cfg.get<string>('weibo.cityCode', ''),
         weiboBlockedUsers: cfg.get<string[]>('weibo.blockedUsers', []),
         weiboBlockedKeywords: cfg.get<string[]>('weibo.blockedKeywords', []),
-        telemetryEnabled: cfg.get<boolean>('telemetry.enabled', false),
     }
 }
 

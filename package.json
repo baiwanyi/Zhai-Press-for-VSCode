@@ -468,17 +468,6 @@
                 }
             },
             {
-                "title": "宅写作：隐私与遥测",
-                "order": 8,
-                "properties": {
-                    "zhai.telemetry.enabled": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "遥测开关（预留，默认关闭）：当前版本不采集也不上报任何遥测数据"
-                    }
-                }
-            },
-            {
                 "title": "宅写作：微博",
                 "order": 9,
                 "properties": {
