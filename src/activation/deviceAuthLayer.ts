@@ -1,10 +1,10 @@
 /**
  * 设备鉴权装配层：统一创建并持有设备会话实例，供公众号与云开发信息面板共用。
- * 复用约定：会话实现来自 @modules/deviceAuth，本层只读取云开发环境配置并注入宿主 SecretStorage/globalState。
+ * 复用约定：会话实现来自 @modules/cloudbase/deviceAuth，本层只读取云开发环境配置并注入宿主 SecretStorage/globalState。
  * 关键约束：环境 ID 变化时旧会话必须清空，避免设置清空后仍沿用旧网关地址；本层不感知公众号业务动作。
  */
 import * as vscode from 'vscode'
-import { ProxySession } from '@modules/deviceAuth/proxySession'
+import { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
 
 /** 当前生效的设备会话，未配置云开发环境时为 null */
 let activeSession: ProxySession | null = null

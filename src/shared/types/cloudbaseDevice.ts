@@ -20,6 +20,17 @@ const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 /** 设备名长度上限：仅用于设备列表展示与输入约束 */
 export const DEVICE_NAME_MAX = 40
 
+/** 绑定前隐私说明：系统命令与页面内弹窗共用同一份文案，避免两端口径漂移 */
+export const PRIVACY_NOTICE = [
+    '绑定云开发设备后，插件会经云开发云函数访问你的公众号，并处理以下三类信息：',
+    '1. 粉丝 openid——随请求体透传，不落库、不写日志；',
+    '2. 来源 IP——哈希后仅用于安全防护，不保留明文；',
+    '3. 设备名——由你填写，仅用于设备列表展示与吊销。',
+    '',
+    '公众号 AppSecret 只保存在云端，本机不再留存。安全防护所必需的来源 IP 处理',
+    '依据最小必要原则，不单独征得同意。',
+].join('\n')
+
 /** 设备摘要：字段由云端回写，客户端只做收窄，不新增本地推断字段 */
 export interface DeviceSummary {
     /** 设备在平台侧的唯一标识 */
@@ -43,6 +54,14 @@ export interface DevicesResult {
     devices: DeviceSummary[]
     /** 当前设备标识：未绑定时为 null */
     currentClientId: string | null
+}
+
+/** cloudbase/device/issuePairingCode 响应：一次性配对码与到期时间 */
+export interface PairingCodeIssued {
+    /** 8 位一次性配对码 */
+    code: string
+    /** 到期时间戳（毫秒） */
+    expiresAt: number
 }
 
 /** cloudbase/device/status 响应：只暴露可观测状态，不含任何凭据 */

@@ -5,7 +5,7 @@
  */
 import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { signProxyRequest, toSignatureHeaders } from '@modules/deviceAuth/proxySigner'
+import { signProxyRequest, toSignatureHeaders } from '@modules/cloudbase/deviceAuth/proxySigner'
 
 const CLIENT_ID = 'dev-a1b2c3'
 const CLIENT_SECRET = 'f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff00'

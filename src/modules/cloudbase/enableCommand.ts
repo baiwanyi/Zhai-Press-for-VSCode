@@ -63,8 +63,8 @@ function isAlreadyExists(text: string): boolean {
     return /already\s+exist|already\s+created|已存在|资源已存在|ALREADY_EXIST|RESOURCE_EXIST|DuplicateKey|DUPLICATE/u.test(text)
 }
 
-/** 执行子进程，输出只写日志，不回显敏感内容 */
-function runCommand(command: string, args: readonly string[], cwd: string, timeoutMs = 10 * 60_000): Promise<CliResult> {
+/** 执行子进程，输出按需写日志；创建密钥等敏感命令的输出不落日志 */
+function runCommand(command: string, args: readonly string[], cwd: string, timeoutMs = 10 * 60_000, logOutput = true): Promise<CliResult> {
     return new Promise<CliResult>((resolve, reject) => {
         const child = spawn(command, [...args], { cwd, shell: process.platform === 'win32' })
         let stdout = ''
@@ -77,12 +77,12 @@ function runCommand(command: string, args: readonly string[], cwd: string, timeo
         child.stdout.on('data', (chunk: Buffer | string): void => {
             const text = chunk.toString()
             stdout += text
-            logger.info(text.trimEnd())
+            if (logOutput) logger.info(text.trimEnd())
         })
         child.stderr.on('data', (chunk: Buffer | string): void => {
             const text = chunk.toString()
             stderr += text
-            logger.info(text.trimEnd())
+            if (logOutput) logger.info(text.trimEnd())
         })
         child.on('error', (): void => {
             clearTimeout(timer)
@@ -172,6 +172,14 @@ function readEnvFile(envPath: string): Map<string, string> {
     return values
 }
 
+/** 读取本机 .env 中的服务端 API Key：用作配对码签发的调用凭据 */
+export function readPairingCredential(context: vscode.ExtensionContext): string | null {
+    const envPath = path.join(context.extensionUri.fsPath, 'cloudbase', '.env')
+    const value = readEnvFile(envPath).get('CLOUDBASE_APIKEY')
+    if (value === undefined || value.trim().length === 0) return null
+    return value.trim()
+}
+
 /** 写回 .env：只改指定键，不覆盖其它配置 */
 function writeEnvFile(envPath: string, values: Map<string, string>): void {
     const lines = existsSync(envPath)
@@ -204,7 +212,7 @@ async function ensureApiKey(envId: string, cwd: string, values: Map<string, stri
     if (existing.length > 0) return
     notify('正在创建环境服务端 API Key')
     const keyName = `zhai-platform-server-${Date.now()}`
-    const result = await runCommand('tcb', ['-e', envId, 'env', 'apikey', 'create', keyName, '--json'], cwd)
+    const result = await runCommand('tcb', ['-e', envId, 'env', 'apikey', 'create', keyName, '--json'], cwd, undefined, false)
     if (result.code !== 0) {
         const output = `${result.stdout}\n${result.stderr}`
         if (isAlreadyExists(output)) throw new Error('服务端 API Key 已存在但无法读取完整值，请清理本机 .env 的 CLOUDBASE_APIKEY 后重试')

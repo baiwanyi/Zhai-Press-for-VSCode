@@ -5,15 +5,17 @@
  * 关键约束：未配置平台基址时设备类方法必须抛可执行中文提示，不返回空列表——
  * 否则界面会把「没配置」显示成「没有设备」，用户找不到补救入口。
  */
-import { ProxyClientError } from '@modules/deviceAuth/proxySession'
-import type { ProxySession } from '@modules/deviceAuth/proxySession'
-import type { DevicesResult, DevicePairRequest, DeviceBindingStatus } from '@shared/types/cloudbaseDevice'
+import { ProxyClientError } from '@modules/cloudbase/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
+import type { DevicesResult, DevicePairRequest, DeviceBindingStatus, PairingCodeIssued } from '@shared/types/cloudbaseDevice'
 
 /** 云开发设备绑定能力：装配层注入，路由只按协议调用，不感知会话与签名细节 */
 export interface DeviceBindingAccess {
     readonly status: () => Promise<DeviceBindingStatus>
     readonly devices: () => Promise<DevicesResult>
     readonly pair: (request: DevicePairRequest) => Promise<void>
+    /** 签发一次性配对码：只返回码与有效期，不替用户绑定 */
+    readonly issuePairingCode: () => Promise<PairingCodeIssued>
     readonly revoke: (clientId: string) => Promise<void>
     readonly logout: () => Promise<void>
 }
@@ -32,8 +34,12 @@ function requireSession(session: ProxySession | null): ProxySession {
 /**
  * 构造云开发设备绑定能力。
  * @param getSession 取当前会话；未配置平台基址时返回 null
+ * @param issuePairingCode 签发一次性配对码；由装配层注入，依赖扩展上下文与 CLI 登录态
  */
-export function createDeviceBindingAccess(getSession: () => ProxySession | null): DeviceBindingAccess {
+export function createDeviceBindingAccess(
+    getSession: () => ProxySession | null,
+    issuePairingCode: () => Promise<PairingCodeIssued>,
+): DeviceBindingAccess {
     return {
         status: async (): Promise<DeviceBindingStatus> => {
             const session = getSession()
@@ -56,6 +62,7 @@ export function createDeviceBindingAccess(getSession: () => ProxySession | null)
             const session = requireSession(getSession())
             await session.pair(request.pairingCode, request.deviceName)
         },
+        issuePairingCode: async (): Promise<PairingCodeIssued> => issuePairingCode(),
         revoke: async (clientId: string): Promise<void> => {
             const session = requireSession(getSession())
             await session.revokeDevice(clientId)

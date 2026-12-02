@@ -10,6 +10,11 @@ export interface CloudbaseStatusPayload {
     readonly paired: boolean
 }
 
+/** 云开发服务器连通性：由宿主请求 /health 判定，只暴露布尔结果 */
+export interface CloudbaseHealthPayload {
+    readonly isReachable: boolean
+}
+
 /** 模块资源点消耗 */
 export interface CloudbaseModuleCredits {
     readonly module: string

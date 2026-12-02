@@ -6,7 +6,7 @@
  * 不能把解析异常透给上层。
  */
 import { describe, expect, it } from 'vitest'
-import { ProxyClientError, ProxySession, SECRET_KEYS, STATE_KEYS } from '@modules/deviceAuth/proxySession'
+import { ProxyClientError, ProxySession, SECRET_KEYS, STATE_KEYS } from '@modules/cloudbase/deviceAuth/proxySession'
 
 const BASE_URL = 'https://example.service.tcloudbase.com/cloudbase/device'
 const CLIENT_ID = 'dev-a1b2c3'

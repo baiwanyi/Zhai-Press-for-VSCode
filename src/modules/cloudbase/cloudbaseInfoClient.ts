@@ -5,11 +5,13 @@
  */
 import { spawn } from 'node:child_process'
 import * as vscode from 'vscode'
-import type { CloudbaseInfoPayload, CloudbaseStatusPayload } from '@shared/types/cloudbase'
+import type { CloudbaseHealthPayload, CloudbaseInfoPayload, CloudbaseStatusPayload } from '@shared/types/cloudbase'
 import { getDeviceAuthSession } from '../../activation/deviceAuthLayer'
 
 /** 请求超时：与设备会话请求保持一致 */
 const REQUEST_TIMEOUT_MS = 65_000
+/** 连通性检查超时：health 端点无鉴权，快速判定即可 */
+const HEALTH_TIMEOUT_MS = 10_000
 /** CLI 临时凭据读取超时 */
 const SECRETS_TIMEOUT_MS = 20_000
 
@@ -121,6 +123,27 @@ async function readTemporaryCredentials(): Promise<TemporaryCredentials> {
     return { secretId, secretKey, token }
 }
 
+/** 检查云开发服务器连通性：请求无需鉴权的 /health，结构不符或异常都视为不可达 */
+export async function getCloudbaseHealth(): Promise<CloudbaseHealthPayload> {
+    const session = getDeviceAuthSession()
+    if (session === null) {
+        return { isReachable: false }
+    }
+    try {
+        const response = await fetch(`${session.platformOrigin()}/health`, {
+            method: 'GET',
+            signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+        })
+        if (!response.ok) return { isReachable: false }
+        const raw: unknown = await response.json()
+        return {
+            isReachable: isRecord(raw) && raw['ok'] === true,
+        }
+    } catch {
+        return { isReachable: false }
+    }
+}
+
 /** 读取云开发接入状态 */
 export async function getCloudbaseStatus(): Promise<CloudbaseStatusPayload> {
     const session = getDeviceAuthSession()
@@ -130,15 +153,16 @@ export async function getCloudbaseStatus(): Promise<CloudbaseStatusPayload> {
     return { envConfigured: true, paired: await session.isPaired() }
 }
 
-/** 读取云开发信息 */
-export async function getCloudbaseInfo(): Promise<CloudbaseInfoPayload> {
+/** 读取云开发信息：force 为 true 时绕过云端 15 分钟缓存，强制实时查询 */
+export async function getCloudbaseInfo(force = false): Promise<CloudbaseInfoPayload> {
     const session = getDeviceAuthSession()
     if (session === null) {
         throw new Error('尚未配置云开发环境，请先在设置中填写环境 ID')
     }
     const token = await session.ensureSession()
     const temporary = await readTemporaryCredentials()
-    const response = await fetch(`${session.platformOrigin()}/cloudbase/info`, {
+    const url = `${session.platformOrigin()}/cloudbase/info${force ? '?force=1' : ''}`
+    const response = await fetch(url, {
         method: 'GET',
         headers: {
             Authorization: `Bearer ${token}`,
@@ -148,6 +172,11 @@ export async function getCloudbaseInfo(): Promise<CloudbaseInfoPayload> {
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-    const raw: unknown = await response.json()
+    let raw: unknown
+    try {
+        raw = await response.json()
+    } catch {
+        throw new Error('云开发信息读取失败')
+    }
     return readPayload(raw)
 }

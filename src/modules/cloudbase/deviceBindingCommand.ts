@@ -8,21 +8,11 @@
 import { spawn } from 'node:child_process'
 import * as os from 'node:os'
 import * as vscode from 'vscode'
-import type { ProxySession } from '@modules/deviceAuth/proxySession'
-import type { DeviceSummary } from '@shared/types/cloudbaseDevice'
-import { provisionCloudbase } from './enableCommand'
+import type { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
+import type { DeviceSummary, PairingCodeIssued } from '@shared/types/cloudbaseDevice'
+import { PRIVACY_NOTICE } from '@shared/types/cloudbaseDevice'
+import { provisionCloudbase, readPairingCredential } from './enableCommand'
 import { notifyDeviceBindingChanged } from '../../activation/deviceAuthLayer'
-
-/** 隐私说明：与 6.11 的三类信息逐项对应，绑定前必须展示 */
-const PRIVACY_NOTICE = [
-    '绑定云开发设备后，插件会经云开发云函数访问你的公众号，并处理以下三类信息：',
-    '1. 粉丝 openid——随请求体透传，不落库、不写日志；',
-    '2. 来源 IP——哈希后仅用于安全防护，不保留明文；',
-    '3. 设备名——由你填写，仅用于设备列表展示与吊销。',
-    '',
-    '公众号 AppSecret 只保存在云端，本机不再留存。安全防护所必需的来源 IP 处理',
-    '依据最小必要原则，不单独征得同意。',
-].join('\n')
 
 /** 统一云函数与配对码签发动作：由 cloudbase-cli 登录态调用 Event 入口，不暴露 HTTP */
 const CLOUDBASE_FUNCTION = 'cloudbase'
@@ -33,7 +23,6 @@ const CLOUDBASE_ENV_KEY = 'envId'
 
 /** 命令 ID */
 export const BIND_DEVICE_COMMAND = 'zhai.cloudbase.bindDevice'
-export const CREATE_PAIRING_CODE_AND_BIND_COMMAND = 'zhai.cloudbase.createPairingCodeAndBind'
 export const REVOKE_DEVICE_COMMAND = 'zhai.cloudbase.revokeDevice'
 
 /** 收窄异常信息：不透出堆栈 */
@@ -291,10 +280,13 @@ function readEnvId(): string {
 }
 
 /** 调用 CLI 签发配对码，返回原始输出 */
-async function invokePairingCode(envId: string): Promise<CliResult> {
+async function invokePairingCode(envId: string, credential: string | null): Promise<CliResult> {
     return runCli([
         '-e', envId, 'fn', 'invoke', CLOUDBASE_FUNCTION,
-        '--params', escapeJsonParam(JSON.stringify({ action: PAIRING_CODE_ACTION })),
+        '--params', escapeJsonParam(JSON.stringify({
+            action: PAIRING_CODE_ACTION,
+            ...(credential === null ? {} : { credential }),
+        })),
         '--json',
     ], 60_000)
 }
@@ -312,14 +304,15 @@ async function autoProvisionCloudbase(context: vscode.ExtensionContext): Promise
 }
 
 /** 通过 cloudbase-cli 登录态调用 Event 函数签发一次性配对码；函数缺失时自动部署后重试一次 */
-async function issuePairingCode(context: vscode.ExtensionContext): Promise<{ code: string; expiresAt: number } | null> {
+export async function issuePairingCode(context: vscode.ExtensionContext): Promise<PairingCodeIssued> {
     await ensureCloudbaseLogin()
     const envId = readEnvId()
-    let result = await invokePairingCode(envId)
+    const credential = readPairingCredential(context)
+    let result = await invokePairingCode(envId, credential)
     let payload = parseCliJson(result.stdout)
     if (isFunctionMissing(payload, `${result.stdout}\n${result.stderr}`)) {
         await autoProvisionCloudbase(context)
-        result = await invokePairingCode(envId)
+        result = await invokePairingCode(envId, readPairingCredential(context))
         payload = parseCliJson(result.stdout)
     }
     const issued = findIssued(payload)
@@ -332,44 +325,6 @@ async function issuePairingCode(context: vscode.ExtensionContext): Promise<{ cod
         throw new Error('CloudBase CLI 调用签发函数失败，请确认账号有该环境权限')
     }
     throw new Error('云端签发服务返回数据异常')
-}
-
-/**
- * 插件内生成配对码并显示，用户确认后直接进入绑定流程。
- * 关键约束：配对码只显示一次并写入剪贴板，不写日志、不进错误消息。
- */
-async function createPairingCodeAndBind(
-    session: ProxySession,
-    context: vscode.ExtensionContext,
-    onPaired?: () => Promise<AccountSyncSummary>,
-): Promise<void> {
-    const acknowledged = await vscode.window.showInformationMessage(
-        PRIVACY_NOTICE,
-        { modal: true },
-        '我已了解，继续生成配对码',
-    )
-    if (acknowledged !== '我已了解，继续生成配对码') {
-        return
-    }
-
-    try {
-        const issued = await issuePairingCode(context)
-        if (issued === null) return
-        await vscode.env.clipboard.writeText(issued.code)
-        const expiresAt = new Date(issued.expiresAt).toLocaleTimeString('zh-CN', { hour12: false })
-        const choice = await vscode.window.showInformationMessage(
-            `已生成一次性配对码：${issued.code}\n已复制到剪贴板，有效期至 ${expiresAt}，且只能使用一次。`,
-            { modal: true },
-            '立即绑定',
-            '稍后手动绑定',
-        )
-        if (choice !== '立即绑定') {
-            return
-        }
-        await bindDevice(session, onPaired, { pairingCode: issued.code, skipPrivacy: true })
-    } catch (error) {
-        await vscode.window.showErrorMessage(`生成配对码失败：${errorMessage(error)}`)
-    }
 }
 
 /**
@@ -449,13 +404,6 @@ export function registerCloudbaseDeviceBindingCommands(
                 return
             }
             await bindDevice(session, onPaired)
-        }),
-        vscode.commands.registerCommand(CREATE_PAIRING_CODE_AND_BIND_COMMAND, async (): Promise<void> => {
-            const session = requireSession()
-            if (session === null) {
-                return
-            }
-            await createPairingCodeAndBind(session, context, onPaired)
         }),
         vscode.commands.registerCommand(REVOKE_DEVICE_COMMAND, async (): Promise<void> => {
             const session = requireSession()

@@ -38,6 +38,8 @@ export class CloudbaseRoutes {
                     deviceName: payload.deviceName.trim(),
                 })
             }
+            case CLOUDBASE_DEVICE_METHODS.issuePairingCode:
+                return this.deps.deviceBinding.issuePairingCode()
             case CLOUDBASE_DEVICE_METHODS.revoke: {
                 if (!isDeviceRevokeRequest(payload)) {
                     throw new Error(`${CLOUDBASE_DEVICE_METHODS.revoke} 参数非法：clientId 须为云端签发的设备标识`)

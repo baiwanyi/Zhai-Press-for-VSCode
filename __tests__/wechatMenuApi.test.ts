@@ -5,7 +5,7 @@
  * 沿用旧断言以外的行为不变——只是网络层由 fetch 换成了中转传输。
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { ProxyClientError } from '../src/modules/deviceAuth/proxySession'
+import { ProxyClientError } from '../src/modules/cloudbase/deviceAuth/proxySession'
 import { configureWechatProxy } from '../src/modules/wechat/client'
 import { fetchWechatMenu } from '../src/modules/wechat/openapi'
 
