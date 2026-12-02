@@ -9,11 +9,6 @@
 /** 公众号后台基址：仅用于打开固定管理页 */
 export const WECHAT_MP_ORIGIN = 'https://mp.weixin.qq.com'
 
-/** 基础网络通信动作：健康检测与官方 IP 列表 */
-export const BASE_CALLBACK_CHECK_ENDPOINT = 'base.callbackcheck'
-export const BASE_API_DOMAIN_IP_ENDPOINT = 'base.getapidomainip'
-export const BASE_CALLBACK_IP_ENDPOINT = 'base.getcallbackip'
-
 /** 菜单动作 */
 export const MENU_GET_ENDPOINT = 'menu.get'
 export const MENU_CREATE_ENDPOINT = 'menu.create'

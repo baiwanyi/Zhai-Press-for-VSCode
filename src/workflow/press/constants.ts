@@ -371,15 +371,6 @@ export const GOLDEN_FINGER_TYPE_GROUPS: readonly GoldenFingerTypeGroup[] = [
     { label: '无金手指', options: ['无'] },
 ]
 
-/** 写作流程步骤：设定与人物两页顶部共用 */
-export const FLOW_STEPS: readonly { id: number; label: string }[] = [
-    { id: 1, label: '新建作品' },
-    { id: 2, label: '作品设定' },
-    { id: 3, label: '人物设定' },
-    { id: 4, label: '大纲' },
-    { id: 5, label: '章节写作' },
-]
-
 /** 新建卷、新建章时的默认单章目标字数，与网文常规更新量一致 */
 export const DEFAULT_CHAPTER_WORD_GOAL = 2500
 
