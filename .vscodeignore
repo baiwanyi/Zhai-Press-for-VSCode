@@ -4,7 +4,6 @@ src/**
 __tests__/**
 docs/**
 .codebuddy/**
-.vscode/**
 vitest.config.mts
 
 # 静态资源源码：shadcn 组件与模型图标均经 Vite 打包进 dist/webview，随包只需 icon.svg 与 icon.png
@@ -31,7 +30,6 @@ pnpm-workspace.yaml
 
 # 版本控制与编辑器配置
 .gitignore
-.editorconfig
 .prettierrc*
 .prettierignore
 

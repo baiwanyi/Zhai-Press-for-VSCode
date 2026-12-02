@@ -14,7 +14,7 @@
     "rtl": false,
     "aliases": {
         "components": "@components",
-        "utils": "@components/lib/utils",
+        "utils": "cn",
         "ui": "@components/ui",
         "lib": "@components/lib",
         "hooks": "@components/hooks"

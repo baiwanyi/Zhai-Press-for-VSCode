@@ -49,12 +49,12 @@ export default defineConfig({
             output: {
                 codeSplitting: {
                     groups: [
-                        // 三入口共享的运行时：单独成块后浏览器只解析一次
+                        // 多入口共享的运行时：单独成块后浏览器只解析一次
                         { name: 'react', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, priority: 30 },
                         // 浮层定位：radix 与 tiptap 共用，必须先于两者命中，否则会被 includeDependenciesRecursively
                         // 卷进 tiptap 组，导致只有 editor 用的 tiptap 块被其它入口连带预加载
                         { name: 'floating-ui', test: /node_modules[\\/]@floating-ui[\\/]/, priority: 25 },
-                        // 编辑器内核只被 editor 入口引用，独立成块后另外两个入口不会带上；
+                        // 编辑器内核只被 editor 入口引用，独立成块后其它入口不会带上；
                         // prosemirror 与 @tiptap 分两块，单块体积才落到提示线以下
                         { name: 'prosemirror', test: /node_modules[\\/]prosemirror-/, priority: 21 },
                         { name: 'tiptap', test: /node_modules[\\/]@tiptap[\\/]/, priority: 20 },
