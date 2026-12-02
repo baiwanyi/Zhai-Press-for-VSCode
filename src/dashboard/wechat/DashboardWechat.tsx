@@ -15,6 +15,7 @@ import { Send } from 'lucide-react'
 import { useCallback, useEffect, useMemo } from 'react'
 import { Spinner } from '@components/ui/spinner'
 import type { WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
+import { readArticleCoverUri } from '@shared/utils/wechat'
 import { Empty } from '@webview/blocks/Empty'
 import { LoadMoreButton } from '@webview/blocks/LoadMoreButton'
 import { LoadMoreSentinel } from '@webview/blocks/LoadMoreSentinel'
@@ -31,6 +32,7 @@ import { WechatNewsList } from './layout/WechatNewsList'
 import { WechatPostDialogs } from './layout/WechatPostDialogs'
 import { WechatPostHeader } from './layout/WechatPostHeader'
 import { readDefaultArticleAuthor } from './utils'
+import type { WechatNewsCardActions } from './layout/WechatNewsCard'
 import type { JSX } from 'react'
 
 interface DashboardWechatProps {
@@ -130,10 +132,22 @@ export function DashboardWechat({ onAddAccount }: DashboardWechatProps): JSX.Ele
 
     /** 封面地址：只认当前渲染图文的取图结果，缺失项返回 undefined 由弹窗回落占位 */
     const coverUriOf = useCallback(
-        (article: WechatArticleSummary): string | undefined =>
-            article.coverPath === undefined ? undefined : query.covers[article.coverPath],
+        (article: WechatArticleSummary): string | undefined => readArticleCoverUri(query.covers, article.coverPath),
         [query.covers],
     )
+
+    /** 卡片动作统一装配后下发：列表与卡片只做透传，不再逐条声明回调 */
+    const newsCardActions: WechatNewsCardActions = {
+        addArticle: handleAddArticle,
+        importArticle: (news, sourceKind) => void handleImportArticle(news, sourceKind),
+        openArticle: handleOpenArticle,
+        openArticleSetting: content.meta.open,
+        pickCover: content.cover.open,
+        moveArticle: (article, direction) => void moveArticle(article.id, direction),
+        removeArticle: (_news, article) => content.articleRemove.request(article),
+        removeNews: content.newsRemove.request,
+        uploadNews: (news) => void publishDraft(news.id),
+    }
 
     if (newsStatus === 'loading') {
         return <Empty title="正在读取本地公众号文档列表" isLoading />
@@ -196,15 +210,7 @@ export function DashboardWechat({ onAddAccount }: DashboardWechatProps): JSX.Ele
                         onClearFilter={() => query.setFilter('all')}
                         onAdd={handleCreateNews}
                         onRetry={() => void reloadNews()}
-                        onAddArticle={handleAddArticle}
-                        onImport={(news, sourceKind) => void handleImportArticle(news, sourceKind)}
-                        onOpenArticle={handleOpenArticle}
-                        onOpenArticleSetting={content.meta.open}
-                        onPickCover={content.cover.open}
-                        onMoveArticle={(article, direction) => void moveArticle(article.id, direction)}
-                        onRemoveArticle={(news, article) => content.articleRemove.request(article)}
-                        onRemoveNews={content.newsRemove.request}
-                        onUploadNews={(news) => void publishDraft(news.id)}
+                        actions={newsCardActions}
                     />
                     {query.hasMore ? <LoadMoreSentinel sentinelRef={newsSentinelRef} isLoading={false} /> : null}
                     {/* 哨兵负责滚动续载，按钮留作手动兜底 */}

@@ -9,10 +9,10 @@
 import { Send } from 'lucide-react'
 import { ItemGroup } from '@components/ui/item'
 import { Skeleton } from '@components/ui/skeleton'
-import type { WechatArticleSummary, WechatNewsSummary } from '@shared/types/wechat'
+import type { WechatNewsSummary } from '@shared/types/wechat'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
-import { WechatNewsCard } from './WechatNewsCard'
+import { WechatNewsCard, type WechatNewsCardActions } from './WechatNewsCard'
 import type { WechatListStatus } from '../utils'
 import type { JSX } from 'react'
 
@@ -31,20 +31,8 @@ interface WechatNewsListProps {
     onClearFilter: () => void
     onAdd: () => void
     onRetry: () => void
-    onAddArticle: (news: WechatNewsSummary) => void
-    onImport: (news: WechatNewsSummary, sourceKind: 'note' | 'press') => void
-    /** 打开正文文件：正文在图文目录的 md 里维护，列表不承载编辑 */
-    onOpenArticle: (article: WechatArticleSummary) => void
-    /** 文章设置：作者、摘要与留言开关 */
-    onOpenArticleSetting: (article: WechatArticleSummary) => void
-    /** 点击封面图：打开选图与裁剪弹窗 */
-    onPickCover: (article: WechatArticleSummary) => void
-    /** 上移 / 下移一篇：顺序号即素材库图文里的排列顺序 */
-    onMoveArticle: (article: WechatArticleSummary, direction: 'up' | 'down') => void
-    onRemoveArticle: (news: WechatNewsSummary, article: WechatArticleSummary) => void
-    onRemoveNews: (news: WechatNewsSummary) => void
-    /** 上传到永久素材：本地草稿渲染成图文写入公众号素材库（草稿箱） */
-    onUploadNews: (news: WechatNewsSummary) => void
+    /** 卡片内九个动作由页面统一注入，列表只做透传 */
+    actions: WechatNewsCardActions
 }
 
 export function WechatNewsList({
@@ -57,15 +45,7 @@ export function WechatNewsList({
     onClearFilter,
     onAdd,
     onRetry,
-    onAddArticle,
-    onImport,
-    onOpenArticle,
-    onOpenArticleSetting,
-    onPickCover,
-    onMoveArticle,
-    onRemoveArticle,
-    onRemoveNews,
-    onUploadNews,
+    actions,
 }: WechatNewsListProps): JSX.Element {
     if (status === 'loading') {
         return <NewsSkeleton />
@@ -107,21 +87,7 @@ export function WechatNewsList({
     return (
         <ItemGroup className="gap-3">
             {news.map((news) => (
-                <WechatNewsCard
-                    key={news.id}
-                    news={news}
-                    covers={covers}
-                    isBusy={isBusy}
-                    onAddArticle={onAddArticle}
-                    onImport={onImport}
-                    onOpenArticle={onOpenArticle}
-                    onOpenArticleSetting={onOpenArticleSetting}
-                    onPickCover={onPickCover}
-                    onMoveArticle={onMoveArticle}
-                    onRemoveArticle={onRemoveArticle}
-                    onRemoveNews={onRemoveNews}
-                    onUploadNews={onUploadNews}
-                />
+                <WechatNewsCard key={news.id} news={news} covers={covers} isBusy={isBusy} actions={actions} />
             ))}
         </ItemGroup>
     )
