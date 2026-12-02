@@ -92,4 +92,4 @@
 | [modules/weibo.md](./modules/weibo.md) | 微博浏览器 |
 | [modules/wechat.md](./modules/wechat.md) | 微信公众号 |
 | [modules/dashboard.md](./modules/dashboard.md) | 仪表盘 |
-| [cloudbase/README.md](../cloudbase/README.md) | 云端中转平台总览 |
+| [cloudbase/README.md](../cloudbase/README.md) | 云端云开发服务器总览 |

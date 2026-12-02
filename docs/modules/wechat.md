@@ -9,7 +9,7 @@
 >
 > | 边界 | 口径 |
 > |---|---|
-> | 网络 | 所有公众号业务请求经中转平台 `/v1/invoke` 发出，客户端不直连 `api.weixin.qq.com` |
+> | 网络 | 所有公众号业务请求经云开发服务器 `/v1/invoke` 发出，客户端不直连 `api.weixin.qq.com` |
 > | 凭证 | 客户端不采集、不读取、不保存 AppSecret；密钥只在平台 `wx_accounts`，本地仅清理历史残留键 |
 > | 账号别名 | 账号别名（AppID）在仪表盘「公众号信息卡」内填写并提交，宿主鉴权后自动同步至平台 |
 > | 同步状态 | `wechat_accounts.sync_status`：`unsynced / syncing / synced / failed`，失败账号不可作为可用账号调用 |
@@ -20,7 +20,7 @@
 > | 运营页 | 菜单 / 素材 / 留言 / 用户 / 统计按当前账号取数，未选账号显示空态 |
 > | 专属菜单 | 账号管理 + 自定义菜单、素材管理、留言管理、用户管理、数据统计，不含额外运营菜单 |
 >
-> 详细约定见 `docs/plan/微信公众号 API 中转平台项目侧改造方案.md` 0.6 节。
+> 详细约定见 `docs/plan/微信公众号 API 云开发服务器项目侧改造方案.md` 0.6 节。
 
 > ⚠️ **前置说明**：公众号接口能力与**主体类型**强相关。未认证订阅号通常只能使用**草稿箱**接口，群发（发布）能力需认证。同时接口要求**调用方 IP 在白名单内**，家庭宽带动态 IP 会导致 Token 获取失败。**开发前必须完成权限与 IP 方案验证**，结论回填至第 9 节。
 
@@ -421,12 +421,11 @@ CREATE TABLE IF NOT EXISTS wechat_stats_cache (
 
 ### 7.1 VS Code 命令
 
-当前只注册三个云开发设备绑定命令（见 `package.json` 的 `contributes.commands`，实现在 `src/modules/wechat/proxyBindingCommand.ts`）；这些命令是全局设备绑定，不只服务公众号中转：
+当前只注册两个云开发设备绑定命令（见 `package.json` 的 `contributes.commands`，实现在 `src/modules/cloudbase/deviceBindingCommand.ts`）；这些命令是全局设备绑定，不只服务公众号中转。页面内的「生成配对码并绑定」走 `cloudbase/device/issuePairingCode` 与 `pair` 协议，不经命令面板：
 
 | Command ID | 标题 | 说明 |
 |------------|------|------|
 | `zhai.cloudbase.bindDevice` | 云开发设备绑定 | 走云开发设备绑定流程 |
-| `zhai.cloudbase.createPairingCodeAndBind` | 生成配对码并绑定云开发设备 | 生成一次性配对码并把本机设备绑定到云开发环境 |
 | `zhai.cloudbase.revokeDevice` | 吊销云开发设备 | 吊销已绑定设备，断开其云开发访问能力 |
 
 其余入口不是 VS Code 命令：账号与图文的增删改在仪表盘页内路由（`#/wechat`、`#/wechat/{accountId}`，见第 10~12 节），菜单 / 素材 / 统计 / 留言 / 用户 / 推送在工作流 wechat 专属分区（见第 13 节）。

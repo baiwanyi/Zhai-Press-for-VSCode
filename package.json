@@ -142,11 +142,6 @@
                 "category": "宅写作"
             },
             {
-                "command": "zhai.cloudbase.createPairingCodeAndBind",
-                "title": "生成配对码并绑定云开发设备",
-                "category": "宅写作"
-            },
-            {
                 "command": "zhai.cloudbase.revokeDevice",
                 "title": "吊销云开发设备",
                 "category": "宅写作"

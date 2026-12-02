@@ -27,7 +27,7 @@
 | [docs/modules/weibo.md](docs/modules/weibo.md) | 微博浏览器：网页端同源 ajax 的时间线 / 热门 / 热搜浏览与互动 |
 | [docs/modules/wechat.md](docs/modules/wechat.md) | 微信公众号：经云端中转的素材、草稿、菜单、粉丝、统计与发布 |
 | [docs/modules/dashboard.md](docs/modules/dashboard.md) | 仪表盘：视图组合与统计卡片 |
-| [cloudbase/README.md](cloudbase/README.md) | 微信公众号 API 中转平台：云函数、网关与安全设计 |
+| [cloudbase/README.md](cloudbase/README.md) | 微信公众号 API 云开发服务器：云函数、网关与安全设计 |
 
 ## 功能需求
 

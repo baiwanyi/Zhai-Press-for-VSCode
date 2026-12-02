@@ -59,7 +59,7 @@ zhai-vscode/
 │   ├── weibo/              # 微博 Webview 页面
 │   ├── workflow/           # 工作流页面（press / media / wechat / aichat 等）
 │   └── globals.css         # 全局样式
-├── cloudbase/              # 微信公众号 API 中转平台（独立包）
+├── cloudbase/              # 微信公众号 API 云开发服务器（独立包）
 ├── docs/                   # 本文档目录
 ├── resources/              # 静态资源
 ├── scripts/                # 构建与打包脚本
@@ -98,7 +98,7 @@ zhai-vscode/
 - **Markdown 做主存储**：正文、章节、设定、大纲等用户内容以 `.md` 落盘，可直接用 VSCode 编辑并纳入 Git。
 - **SQLite 做缓存索引**：各模块按职责维护独立缓存库（AI 会话、Press、公众号、索引等），可删库重建，不进 Git。
 - **缓存目录**：`globalStorage` 同级的 `zhai.vscode/`，由 `src/modules/common/config.ts` 统一解析。
-- **公众号密钥**：客户端不采集、不保存 AppSecret，由云端中转平台持有；本地仅保留历史密钥清理逻辑。
+- **公众号密钥**：客户端不采集、不保存 AppSecret，由云端云开发服务器持有；本地仅保留历史密钥清理逻辑。
 
 ### 3.2 交互承载
 
@@ -124,7 +124,6 @@ zhai-vscode/
 | `zhai.editor.openRich` | 以富文本方式打开文档 |
 | `zhai.editor.openText` | 以文本方式打开文档 |
 | `zhai.cloudbase.bindDevice` | 云开发设备绑定 |
-| `zhai.cloudbase.createPairingCodeAndBind` | 创建配对码并绑定 |
 | `zhai.cloudbase.revokeDevice` | 解除设备绑定 |
 | `zhai.cloudbase.enable` | 启用云开发能力 |
 
