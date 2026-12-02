@@ -146,9 +146,6 @@ export function useWeiboFeed({
 
     const load = useCallback(
         async (mode: LoadMode, requestKey: string, sinceId: string | null, maxId: string | null): Promise<void> => {
-            if (listId === null) {
-                return
-            }
             const seq = seqRef.current + 1
             seqRef.current = seq
             dispatch({ type: mode === 'refresh' ? 'refresh-start' : 'more-start' })
