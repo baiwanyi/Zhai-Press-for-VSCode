@@ -6,10 +6,9 @@
  * 全文到货后变长再自动收起来；折叠只裁可视高度，DOM 照常渲染，表情与链接不因此丢失。
  */
 import { cn } from 'cn'
-import { ChevronsDown, ChevronsUp } from 'lucide-react'
 import { useCallback, useId, useState } from 'react'
 import type { WeiboTimelineSegment } from '@shared/types/weibo'
-import { Button } from '@webview/components/Button'
+import { CollapseToggleButton } from '@webview/components/CollapseToggleButton'
 import { WeiboRichText } from './WeiboRichText'
 import type { JSX, Ref } from 'react'
 
@@ -78,26 +77,16 @@ export function WeiboCollapsibleBody({
                 ) : null}
             </div>
             {isCollapsible ? (
-                <Button
+                <CollapseToggleButton
                     variant="ghost"
                     size="sm"
                     className="self-start text-muted-foreground"
-                    aria-expanded={isExpanded}
-                    aria-controls={bodyId}
+                    isExpanded={isExpanded}
+                    expandedLabel="收起"
+                    collapsedLabel="展开全文"
+                    controlsId={bodyId}
                     onClick={toggleExpanded}
-                >
-                    {isExpanded ? (
-                        <>
-                            收起
-                            <ChevronsUp className="size-3.5" aria-hidden="true" />
-                        </>
-                    ) : (
-                        <>
-                            展开全文
-                            <ChevronsDown className="size-3.5" aria-hidden="true" />
-                        </>
-                    )}
-                </Button>
+                />
             ) : null}
         </div>
     )
