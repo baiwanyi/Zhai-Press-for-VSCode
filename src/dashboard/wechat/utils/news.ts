@@ -7,6 +7,7 @@
  */
 import type { WechatNewsStatus, WechatNewsSummary } from '@shared/types/wechat'
 import { formatRelativeTime } from '@shared/utils/format'
+import { isNewsPublished } from '@shared/utils/wechat'
 import type { NewsFilter, NewsSort } from '../constants'
 
 /** 数据加载状态：ready 表示已拿到快照，error 表示最近一次拉取失败 */
@@ -43,7 +44,7 @@ export function readNewsTitle(news: Pick<WechatNewsSummary, 'articles'>): string
  */
 export function formatNewsMeta(news: WechatNewsSummary): string {
     const parts = [`${String(news.articleCount)} 篇`]
-    if (news.publishedAt !== undefined && news.publishedAt.length > 0) {
+    if (isNewsPublished(news)) {
         parts.push(`群发于 ${formatRelativeTime(news.publishedAt)}`)
     } else if (news.scheduledAt !== undefined && news.scheduledAt.length > 0) {
         parts.push(`定时群发 ${formatRelativeTime(news.scheduledAt)}`)

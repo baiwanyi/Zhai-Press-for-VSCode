@@ -12,6 +12,7 @@ import { ExternalLink, QrCode, Send } from 'lucide-react'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@components/ui/item'
 import { Skeleton } from '@components/ui/skeleton'
 import type { WechatNewsSummary } from '@shared/types/wechat'
+import { isNewsPublished } from '@shared/utils/wechat'
 import { Badge } from '@webview/blocks/Badge'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
@@ -87,7 +88,7 @@ export function MaterialNewsList({
             {news.map((item) => {
                 const badge = readMaterialNewsBadge(item)
                 const title = readNewsTitle(item)
-                const isPublished = item.publishedAt !== undefined && item.publishedAt.length > 0
+                const isPublished = isNewsPublished(item)
                 const isPublishing = publishingId === item.id
                 return (
                     <Item key={item.id} variant="outline">

@@ -4,6 +4,7 @@
  * 关键约束：只做纯推导，不发请求也不改状态；状态徽标沿用数据源状态，不在本层过滤。
  */
 import type { WechatNewsSummary } from '@shared/types/wechat'
+import { readArticleCoverUri } from '@shared/utils/wechat'
 import { readNewsTitle } from '@webview/dashboard/wechat/utils'
 
 export interface NewsPickerItem {
@@ -23,7 +24,7 @@ export function toNewsItem(
     const [firstArticle] = news.articles
     const coverPath = firstArticle?.coverPath
     return {
-        coverUrl: coverPath === undefined ? undefined : covers[coverPath],
+        coverUrl: readArticleCoverUri(covers, coverPath),
         title: readNewsTitle(news),
         isPublished: news.articleId !== undefined,
         articleCount: news.articleCount,

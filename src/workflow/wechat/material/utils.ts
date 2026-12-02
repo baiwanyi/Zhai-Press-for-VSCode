@@ -6,6 +6,7 @@
  * 是否群发只看 publishedAt——本地状态机不描述群发；体积异常时最小按 1KB 展示，避免出现「0KB」。
  */
 import type { WechatNewsSummary } from '@shared/types/wechat'
+import { isNewsPublished } from '@shared/utils/wechat'
 
 /** 素材分段：图片与图文是两类完全不同的素材，操作入口也各自独立 */
 export type MaterialTab = 'image' | 'news'
@@ -34,7 +35,7 @@ export interface MaterialNewsBadge {
  * 关键约束：与本地状态机同源——状态只描述「本地草稿 ↔ 素材库」，是否群发只看 publishedAt。
  */
 export function readMaterialNewsBadge(news: WechatNewsSummary): MaterialNewsBadge {
-    if (news.publishedAt !== undefined && news.publishedAt.length > 0) {
+    if (isNewsPublished(news)) {
         return { label: '已群发', variant: 'default' }
     }
     return { label: '已上传素材库', variant: 'secondary' }

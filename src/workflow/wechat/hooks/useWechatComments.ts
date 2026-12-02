@@ -26,8 +26,8 @@ import { WECHAT_COMMENT_PAGE_SIZE } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { isNewsPublished } from '@shared/utils/wechat'
 import { toastError, toastSuccess } from '@webview/components/Toast'
-
 
 /** 写后重拉的最大页数：多拉一页的收益递减，超过这个量宁可保留截断也不让一次点击连发多请求 */
 const REFRESH_MAX_PAGES = 3
@@ -43,7 +43,7 @@ function mergeComments(current: WechatCommentSummary[], incoming: WechatCommentS
 
 /** 只有已群发且有文章的图文才有留言可查：useMemo 与 loadNews 共用，避免两处口径漂移 */
 function selectViewableNews(news: WechatNewsSummary[]): WechatNewsSummary[] {
-    return news.filter((news) => news.publishedAt !== undefined && news.articles.length > 0)
+    return news.filter((news) => isNewsPublished(news) && news.articles.length > 0)
 }
 
 export interface WechatCommentsState {
