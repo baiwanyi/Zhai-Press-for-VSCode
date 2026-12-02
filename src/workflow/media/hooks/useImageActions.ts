@@ -7,10 +7,10 @@
  * 插入成功与「本来就没有活动光标」都要收起详情面板，收尾由页面经 onDetailClose 决定；
  * 对外只暴露同参同步回调，Promise 在内部收口，网格与详情面板可直接复用同一组函数。
  */
-import { toast } from 'sonner'
 import type { MediaCopyResult, MediaInsertResult, MediaItem, MediaSetCoverResult } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 interface UseImageActionsParams {
     /** 当前作品目录：设为作品封面时的目标作用域 */
@@ -33,7 +33,7 @@ export function useImageActions({ dirPath, reload, onDetailClose }: UseImageActi
         try {
             await request<MediaSetCoverResult>('media/setCover', { id: image.id, pressPath: dirPath })
             await reload()
-            toast.success('已设为作品封面')
+            toastSuccess('已设为作品封面')
         } catch (cause) {
             toastError(cause)
         }
@@ -44,10 +44,10 @@ export function useImageActions({ dirPath, reload, onDetailClose }: UseImageActi
         try {
             const result = await request<MediaCopyResult>('media/copy', { id: image.id })
             if (result.copied) {
-                toast.success('图片已复制到剪贴板')
+                toastSuccess('图片已复制到剪贴板')
                 return
             }
-            toast.error(
+            toastError(
                 result.reason === 'unsupported' ? '当前系统不支持复制图片，可改用文件管理器保存' : '复制失败，请重试',
             )
         } catch (cause) {
@@ -61,7 +61,7 @@ export function useImageActions({ dirPath, reload, onDetailClose }: UseImageActi
             const result = await request<MediaInsertResult>('media/insert', { id: image.id })
             if (result.inserted) {
                 onDetailClose()
-                toast.success(
+                toastSuccess(
                     result.duplicated === true ? '已插入（该文档此前已引用过这张图）' : '已插入到当前文档光标处',
                 )
                 return
@@ -72,10 +72,10 @@ export function useImageActions({ dirPath, reload, onDetailClose }: UseImageActi
                 return
             }
             if (reason === 'not-markdown') {
-                toast.error('仅在 Markdown 文件中支持插入')
+                toastError('仅在 Markdown 文件中支持插入')
                 return
             }
-            toast.error(reason === 'unsaved' ? '请先保存当前文档再插入' : '插入失败，请重试')
+            toastError(reason === 'unsaved' ? '请先保存当前文档再插入' : '插入失败，请重试')
         } catch (cause) {
             toastError(cause)
         }

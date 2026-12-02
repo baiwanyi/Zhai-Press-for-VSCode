@@ -7,12 +7,11 @@
  * 上传走 upload/pick 并静默刷新上传来源，卸载后不再 setState，避免迟到回包写进已关闭面板。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { MediaListResult } from '@shared/types/media'
 import type { StockDownloadedResult } from '@shared/types/stock'
 import type { UploadListResult, UploadResult } from '@shared/types/upload'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 /** 图片来源：生图结果、已下载在线图库、已上传图片 */
@@ -163,13 +162,13 @@ export function useImagePickerSources(
     /** 统一回执处理：成功提示并刷新上传列表，失败逐条提示 */
     const reportResult = useCallback((result: UploadResult): void => {
         if (result.uploaded.length > 0) {
-            toast.success(`已上传 ${String(result.uploaded.length)} 张图片`)
+            toastSuccess(`已上传 ${String(result.uploaded.length)} 张图片`)
         }
         for (const item of result.skipped.slice(0, MAX_REPORTED_SKIPS)) {
-            toast.error(`${item.name}：${item.reason}`)
+            toastError(`${item.name}：${item.reason}`)
         }
         if (result.skipped.length > MAX_REPORTED_SKIPS) {
-            toast.error(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
+            toastError(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
         }
     }, [])
 

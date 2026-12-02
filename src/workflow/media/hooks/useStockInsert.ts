@@ -6,10 +6,10 @@
  * 下载失败保留重试入口，文件已落盘的场景由宿主在回执里说明。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import type { StockInsertResult, StockPhotoSizeKey } from '@shared/types/stock'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 interface UseStockInsertOptions {
     /** 插入成功：带上图片标识，页面据此更新「已下载」列表或标记卡片 */
@@ -38,7 +38,7 @@ export function useStockInsert(options?: UseStockInsertOptions): UseStockInsertR
                 const payload = size === undefined ? { id } : { id, size }
                 const result = await request<StockInsertResult>('stock/insert', payload)
                 if (result.inserted) {
-                    toast.success(
+                    toastSuccess(
                         result.duplicated === true
                             ? '已插入（该文档此前已引用过这张图）'
                             : result.source === 'local'
@@ -50,24 +50,24 @@ export function useStockInsert(options?: UseStockInsertOptions): UseStockInsertR
                 }
                 switch (result.reason) {
                     case 'no-editor':
-                        toast.error('请先把光标放到一个 Markdown 文档中')
+                        toastError('请先把光标放到一个 Markdown 文档中')
                         break
                     case 'not-markdown':
-                        toast.error('仅在 Markdown 文件中支持插入')
+                        toastError('仅在 Markdown 文件中支持插入')
                         break
                     case 'unsaved':
-                        toast.error('请先保存当前文档再插入')
+                        toastError('请先保存当前文档再插入')
                         break
                     case 'download':
                         setFailedId(id)
-                        toast.error('图片下载失败，可点卡片上的「重试」')
+                        toastError('图片下载失败，可点卡片上的「重试」')
                         break
                     case 'write':
                         setFailedId(id)
-                        toast.error('写入文档失败，请重试')
+                        toastError('写入文档失败，请重试')
                         break
                     default:
-                        toast.error('插入失败，请重试')
+                        toastError('插入失败，请重试')
                         break
                 }
             } catch (cause) {

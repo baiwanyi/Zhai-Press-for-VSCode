@@ -237,7 +237,7 @@ export interface SelectWechatAccountResult {
 }
 
 /**
- * wechat/account/sync 请求：把账号信息同步至中转平台。
+ * wechat/account/sync 请求：把账号信息同步至云开发服务器。
  * 同步内容只含别名、显示名、类型、认证状态、默认作者、备注与账号状态；
  * 密钥、Token、文章正文与本地目录信息一律不上送。
  */

@@ -5,7 +5,6 @@
  * 关键约束：docPath 变化时丢弃在途响应，防止上一份文档的版本串到当前文档上。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     DocSnapshotCaptureResult,
     DocSnapshotDeleteResult,
@@ -14,7 +13,8 @@ import type {
     DocSnapshotRestoreResult,
 } from '@shared/types/snapshot'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 单文件快照页所需的全部状态与动作 */
 export interface DocSnapshotsState {
@@ -65,7 +65,7 @@ export function useDocSnapshots(docPath: string): DocSnapshotsState {
             try {
                 await request<DocSnapshotCaptureResult>('press/snapshot/doc/capture', { docPath, label })
                 setReloadToken((value) => value + 1)
-                toast.success('已保存一版文档快照')
+                toastSuccess('已保存一版文档快照')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -84,7 +84,7 @@ export function useDocSnapshots(docPath: string): DocSnapshotsState {
                     snapshotId,
                 })
                 setReloadToken((value) => value + 1)
-                toast.success(result.restored ? '已恢复到所选版本' : '当前正文与所选版本一致，无需恢复')
+                toastSuccess(result.restored ? '已恢复到所选版本' : '当前正文与所选版本一致，无需恢复')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -100,7 +100,7 @@ export function useDocSnapshots(docPath: string): DocSnapshotsState {
             try {
                 await request<DocSnapshotDeleteResult>('press/snapshot/doc/delete', { docPath, snapshotId })
                 setReloadToken((value) => value + 1)
-                toast.success('已删除该版本')
+                toastSuccess('已删除该版本')
             } catch (cause) {
                 toastError(cause)
             } finally {

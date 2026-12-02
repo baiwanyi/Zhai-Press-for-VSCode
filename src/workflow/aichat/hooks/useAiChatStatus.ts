@@ -6,8 +6,7 @@
  * 供下游 hook 作为 effect 依赖使用（否则会反复触发会话重载）。
  */
 import { useCallback, useMemo } from 'react'
-import { toast } from 'sonner'
-
+import { toastError } from '@webview/components/Toast'
 /** 反馈出口：只保留错误上报，展示交给 sonner */
 export interface AiChatStatus {
     /** 上报错误：非空即弹错误提示，null 表示无错误（不弹窗） */
@@ -19,7 +18,7 @@ export function useAiChatStatus(): AiChatStatus {
         if (error === null || error.length === 0) {
             return
         }
-        toast.error(error)
+        toastError(error)
     }, [])
 
     return useMemo(() => ({ setError }), [setError])

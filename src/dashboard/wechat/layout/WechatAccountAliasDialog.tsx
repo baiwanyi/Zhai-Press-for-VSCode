@@ -1,8 +1,8 @@
 /**
  * 账号别名弹窗：只维护云端账号别名（AppID），账号资料在独立的账号设置弹窗里。
  * 复用约定：骨架取 Dialog，单行字段取 @components/ui/input，状态取 useTrimmedInput；
- * 提交后由宿主立即鉴权并同步至中转平台，结果通过列表状态与 toast 回显。
- * 关键约束：客户端不采集任何密钥——AppSecret 由中转平台云端持有，本弹窗没有密钥字段；
+ * 提交后由宿主立即鉴权并同步至云开发服务器，结果通过列表状态与 toast 回显。
+ * 关键约束：客户端不采集任何密钥——AppSecret 由云开发服务器云端持有，本弹窗没有密钥字段；
  * 别名必填（未配置别名时无法新建图文）；同步状态只展示宿主落库结果，不在前端推断。
  */
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@components/ui/field'
@@ -43,7 +43,7 @@ export function WechatAccountAliasDialog({
         <Dialog size="full"
             open={open}
             title="账号别名"
-            description="填写公众号后台「设置与开发 → 基本配置」里的 AppID；AppSecret 由中转平台云端保存，本机不采集。"
+            description="填写公众号后台「设置与开发 → 基本配置」里的 AppID；AppSecret 由云开发服务器云端保存，本机不采集。"
             confirmLabel="保存并同步"
             isLoading={isSubmitting}
             isDisabled={isDisabled}
@@ -75,7 +75,7 @@ export function WechatAccountAliasDialog({
                         disabled
                     />
                     <FieldDescription>
-                        {account.syncHint ?? '保存后自动同步至中转平台；同步失败的账号不可作为可用账号调用。'}
+                        {account.syncHint ?? '保存后自动同步至云开发服务器；同步失败的账号不可作为可用账号调用。'}
                     </FieldDescription>
                 </Field>
             </FieldGroup>

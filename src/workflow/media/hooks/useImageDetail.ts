@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MediaDetailResult } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 详情状态：detail 为 null 表示读取中或读取失败；isLoading 用于区分「等待回包」 */
 export interface MediaDetailState {

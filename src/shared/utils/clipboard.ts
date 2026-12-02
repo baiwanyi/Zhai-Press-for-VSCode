@@ -5,8 +5,7 @@
  * 关键约束：失败返回 false 而不抛错，避免复制失败被当成业务异常中断流程；
  * copyWithToast 依赖 sonner，仅限 webview 侧使用，宿主模块只可引 copyToClipboard。
  */
-import { toast } from 'sonner'
-
+import { toastError, toastSuccess } from '@webview/components/Toast'
 /** 写系统剪贴板：失败返回 false 交调用方提示；取名复制与提示词复制共用 */
 export async function copyToClipboard(content: string): Promise<boolean> {
     try {
@@ -21,9 +20,9 @@ export async function copyToClipboard(content: string): Promise<boolean> {
 export async function copyWithToast(content: string, successMessage: string): Promise<boolean> {
     const isCopied = await copyToClipboard(content)
     if (isCopied) {
-        toast.success(successMessage)
+        toastSuccess(successMessage)
         return true
     }
-    toast.error('复制失败，请检查剪贴板权限')
+    toastError('复制失败，请检查剪贴板权限')
     return false
 }

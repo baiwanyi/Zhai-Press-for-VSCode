@@ -217,7 +217,7 @@ export function DashboardWechatPost({
         return (
             <Empty
                 title="还没有公众号账号"
-                description="添加账号并填写账号别名后会同步至中转平台，随后就能在这里新建图文。"
+                description="添加账号并填写账号别名后会同步至云开发服务器，随后就能在这里新建图文。"
                 icon={Send}
             >
                 <Button variant="primary" onClick={onAddAccount}>

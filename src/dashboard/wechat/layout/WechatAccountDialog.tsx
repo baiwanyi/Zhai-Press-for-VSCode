@@ -68,7 +68,7 @@ export function WechatAccountDialog({
             title={isEditing ? '账号设置' : '添加公众号'}
             description={
                 isEditing
-                    ? '只改账号资料；AppID 在「账号别名」里单独维护，保存后自动同步至中转平台。'
+                    ? '只改账号资料；AppID 在「账号别名」里单独维护，保存后自动同步至云开发服务器。'
                     : '先填账号资料即可创建，创建后再到「账号别名」填写 AppID 完成鉴权与同步。'
             }
             confirmLabel={isEditing ? '保存' : '创建账号'}
@@ -131,7 +131,7 @@ export function WechatAccountDialog({
                         onChange={(event) => remark.setValue(event.target.value)}
                     />
                     <FieldDescription>
-                        {`最多 ${String(WECHAT_ACCOUNT_REMARK_MAX)} 字；随账号信息同步至中转平台，仅用于辨识。`}
+                        {`最多 ${String(WECHAT_ACCOUNT_REMARK_MAX)} 字；随账号信息同步至云开发服务器，仅用于辨识。`}
                     </FieldDescription>
                 </Field>
             </FieldGroup>

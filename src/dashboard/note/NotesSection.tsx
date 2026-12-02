@@ -185,7 +185,7 @@ export function NotesSection({
             <CardHeader className="relative min-h-8 items-center px-0">
                 <CardTitle className="flex min-w-0 items-center gap-1">
                     <NotebookPen className="size-4 shrink-0" />
-                    <span className="truncate">{title}</span>
+                    <span className="truncate text-sm font-medium">{title}</span>
                 </CardTitle>
                 <CardAction className="row-span-1">
                     <NotesHeaderActions

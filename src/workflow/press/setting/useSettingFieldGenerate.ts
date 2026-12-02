@@ -7,10 +7,9 @@
  * 由调用方写入草稿；失败原因统一经 sonner 提示，不回传错误状态给组件渲染。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { SettingFieldGenerateRequest, SettingFieldGenerateResult, SettingFieldKey } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import type { ProjectSetting } from '../types'
 import { toSettingSnapshot } from '../utils'
 
@@ -43,7 +42,7 @@ export function useSettingFieldGenerate(): SettingFieldGenerateState {
                 AI_REQUEST_TIMEOUT_MS,
             )
             if (result.content.length === 0) {
-                toast.error('AI 未返回可用内容，请重试或手动填写')
+                toastError('AI 未返回可用内容，请重试或手动填写')
                 return null
             }
             return result.content

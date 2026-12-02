@@ -8,7 +8,6 @@
  * 打开与二维码的失败只提示、不改列表状态——它们是查询类动作，不该把列表打成错误页。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { isWechatPublishProgress } from '@shared/types/wechat'
 import type {
     WechatMaterialNewsActionRequest,
@@ -23,8 +22,8 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import { useWechatStateEvent } from '@webview/dashboard/wechat/hooks/useWechatStateEvent'
 import type { WechatListStatus } from '@webview/dashboard/wechat/utils'
 
@@ -89,9 +88,9 @@ export function useWechatMaterialNews(accountId: string): WechatMaterialNewsStat
                 const result = await request<WechatPublishResult>(WECHAT_METHODS.materialNewsPublish, payload, 180_000)
                 await reload()
                 if (result.news.publishedAt !== undefined) {
-                    toast.success('群发已完成，可打开文章或在手机扫码查看')
+                    toastSuccess('群发已完成，可打开文章或在手机扫码查看')
                 } else {
-                    toast.info('已提交群发，平台仍在处理，稍后可在公众号后台确认')
+                    toastInfo('已提交群发，平台仍在处理，稍后可在公众号后台确认')
                 }
                 return true
             } catch (cause) {
@@ -117,7 +116,7 @@ export function useWechatMaterialNews(accountId: string): WechatMaterialNewsStat
                     30_000,
                 )
                 if (result.target === 'backend') {
-                    toast.info('这篇图文还没群发，已在公众号后台打开，可到草稿箱查看')
+                    toastInfo('这篇图文还没群发，已在公众号后台打开，可到草稿箱查看')
                 }
                 return result
             } catch (cause) {

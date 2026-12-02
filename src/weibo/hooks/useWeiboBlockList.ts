@@ -7,13 +7,13 @@
  * 整份保存的成功提示交给调用方（设置弹窗统一给一条），「屏蔽该博主」自己给更具体的反馈。
  */
 import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { toast } from 'sonner'
 import type { WeiboBlockListState, WeiboBlockRules } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
 import { addWeiboBlockedUser } from '@shared/utils/weiboBlock'
+import { toastError, toastSuccess, toastMessage } from '@webview/components/Toast'
+
 
 interface BlockListState extends WeiboBlockListState {
     isLoading: boolean
@@ -116,12 +116,12 @@ export function useWeiboBlockList(): WeiboBlockListController {
             // 已在名单里：addWeiboBlockedUser 未变化时原样返回入参，按引用比较才能命中这条短路。
             // 此前比的是 next === stateRef.current，两者永远不是同一对象，该分支从未生效过。
             if (next === rules) {
-                toast(`该博主已在屏蔽名单里：${name}`)
+                toastMessage(`该博主已在屏蔽名单里：${name}`)
                 return true
             }
             const isSaved = await persist(next)
             if (isSaved) {
-                toast.success(`已屏蔽 ${name}：该博主的内容不再出现在信息流里`)
+                toastSuccess(`已屏蔽 ${name}：该博主的内容不再出现在信息流里`)
             }
             return isSaved
         },

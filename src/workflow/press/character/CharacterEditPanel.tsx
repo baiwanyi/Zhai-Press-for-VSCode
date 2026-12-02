@@ -14,7 +14,6 @@
  * 单行输入统一 32px 高、上下各 6px 内边距；结果与失败原因统一经 sonner 提示，页面内不渲染内联错误文本。
  */
 import { cn } from 'cn'
-import { toast } from 'sonner'
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from '@components/ui/field'
 import { Input } from '@components/ui/input'
 import { ScrollArea } from '@components/ui/scroll-area'
@@ -22,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@components/ui/tabs'
 import { Textarea } from '@components/ui/textarea'
 import { AiTextareaField } from '@webview/blocks/AiTextareaField'
 import { SegmentedRail } from '@webview/components/SegmentedRail'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { PromptSettingSnapshot } from '@webview/workflow/media/utils/prompt/sections'
 import { APPEARANCE_TAG_GROUPS, APPEARANCE_TAG_MAX_COUNT } from './characterAppearanceTags'
 import { CharacterPortraitSection } from './CharacterPortraitSection'
@@ -89,7 +89,7 @@ export function CharacterEditPanel({
         const content = await generate(character, aiContext)
         if (content !== null) {
             onChange({ appearance: content })
-            toast.success('外貌描写已生成，保存人物卡后生效')
+            toastSuccess('外貌描写已生成，保存人物卡后生效')
         }
     }
 
@@ -99,7 +99,7 @@ export function CharacterEditPanel({
      */
     const handleGeneratePortrait = async (): Promise<void> => {
         if (character.name.trim().length === 0) {
-            toast.error('请先填写姓名，AI 需要它作为生成的核心事实')
+            toastError('请先填写姓名，AI 需要它作为生成的核心事实')
             return
         }
         const image = await generatePortrait(character, setting)

@@ -12,9 +12,9 @@
  */
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { preventContextMenu } from '@shared/utils/dom'
 import { AppToaster } from '@webview/components/AppToaster'
+import { toastError } from '@webview/components/Toast'
 import { BlockHandle } from './blocks/BlockHandle'
 import { TableTools } from './blocks/TableTools'
 import { EDITOR_CONTENT_CLASS, EDITOR_PAGE_CLASS, EDITOR_ROOT_CLASS, EDITOR_SCROLL_CLASS } from './core/domContracts'
@@ -201,7 +201,7 @@ export function EditorScreen(): JSX.Element {
                     }
                     const isAdded = await addNote(note, target.range)
                     if (!isAdded) {
-                        toast.error(MESSAGE_NOTE_FAILED)
+                        toastError(MESSAGE_NOTE_FAILED)
                         return false
                     }
                     // 成功才收起，并清掉段末弹层的残留状态，避免同块后续新增批注时自动弹出

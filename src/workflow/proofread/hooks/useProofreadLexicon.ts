@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ProofreadLexicon, ProofreadLexiconEntry, ProofreadLexiconState } from '@shared/types/proofread'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 打开词库文件的等待上限：需要创建目录与文件，比普通请求放宽 */
 const OPEN_TIMEOUT_MS = 15_000

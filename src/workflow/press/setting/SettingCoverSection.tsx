@@ -9,17 +9,16 @@
  */
 import { Images, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@components/ui/popover'
 import type { MediaDeleteResult, MediaSetCoverResult } from '@shared/types/media'
 import type { CoverListResult, PressCover } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { CoverFigure } from '@webview/blocks/CoverFigure'
 import { DeleteConfirmButton } from '@webview/blocks/DeleteConfirmButton'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
 import { Image } from '@webview/components/Image'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useSettingCover } from './useSettingCover'
 import type { ProjectSetting } from '../types'
 import type { JSX } from 'react'
@@ -80,7 +79,7 @@ export function SettingCoverSection({
                 await request<MediaSetCoverResult>('media/setCover', { id: item.id, pressPath: dirPath })
                 reload()
                 await refreshGallery()
-                toast.success('已设为作品封面')
+                toastSuccess('已设为作品封面')
             } catch (cause) {
                 toastError(cause)
             }
@@ -93,12 +92,12 @@ export function SettingCoverSection({
         try {
             const result = await request<MediaDeleteResult>('media/delete', { id: target.id })
             if (!result.removed) {
-                toast.error('图片删除失败，请稍后重试')
+                toastError('图片删除失败，请稍后重试')
                 return
             }
             reload()
             await refreshGallery()
-            toast.success('图片已删除')
+            toastSuccess('图片已删除')
         } catch (cause) {
             toastError(cause)
         }

@@ -19,7 +19,7 @@ import { useWeiboPostActions } from '@webview/weibo/hooks/useWeiboPostActions'
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }))
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
-vi.mock('@shared/utils/error', () => ({ toastError: vi.fn() }))
+vi.mock('@webview/components/Toast', () => ({ toastError: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 /** 空媒体：本文件只关心文本与截断标记，不涉及配图搬运 */

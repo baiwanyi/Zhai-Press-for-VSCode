@@ -19,8 +19,8 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from '@components/ui/alert-dialog'
-import { toastError } from '@shared/utils/error'
 import { ButtonLoadingContent } from '@webview/blocks/ButtonLoadingContent'
+import { toastError } from '@webview/components/Toast'
 import type { ComponentProps, JSX, ReactNode } from 'react'
 
 /** 按钮变体口径：直接取底座接受的类型（shadcn 原生档位，不含项目 Button 的 primary） */

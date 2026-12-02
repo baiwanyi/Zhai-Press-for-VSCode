@@ -8,7 +8,6 @@
  * 已加载列表与总数镜像到 ref 以稳定回调链。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     WechatCommentArticleRequest,
     WechatCommentArticleResult,
@@ -26,8 +25,9 @@ import type {
 import { WECHAT_COMMENT_PAGE_SIZE } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 写后重拉的最大页数：多拉一页的收益递减，超过这个量宁可保留截断也不让一次点击连发多请求 */
 const REFRESH_MAX_PAGES = 3
@@ -322,7 +322,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                 await action()
                 isSucceeded = true
                 const isRefreshed = await refreshLoaded()
-                toast.success(isRefreshed ? successText : `${successText}，但列表刷新失败，请手动刷新`)
+                toastSuccess(isRefreshed ? successText : `${successText}，但列表刷新失败，请手动刷新`)
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -421,7 +421,7 @@ export function useWechatComments(accountId: string): WechatCommentsState {
                     ),
                 )
                 const actionText = result.enabled ? '已打开评论' : '已关闭评论'
-                toast.success(result.localSyncFailed ? `${actionText}，但本地同步失败，请刷新页面` : actionText)
+                toastSuccess(result.localSyncFailed ? `${actionText}，但本地同步失败，请刷新页面` : actionText)
                 return true
             } catch (cause) {
                 toastError(cause)

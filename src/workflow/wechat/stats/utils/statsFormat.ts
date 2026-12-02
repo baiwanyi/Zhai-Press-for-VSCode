@@ -1,17 +1,14 @@
 /**
  * 统计页展示口径：千分位、耗时与链接白名单。
- * 耗时复用 formatDuration，链接复用 parseOpenableUrl；非有限数回落 0。
+ * 千分位复用 formatCount、耗时复用 formatDuration，链接复用 parseOpenableUrl；非有限数回落 0。
  */
 import type { WechatStatsMetric } from '@shared/types/wechat'
-import { formatDuration } from '@shared/utils/format'
+import { formatCount, formatDuration } from '@shared/utils/format'
 import { parseOpenableUrl } from '@shared/utils/url'
-
-/** 千分位格式化：计数与分布值共用 */
-const NUMBER_FORMAT = new Intl.NumberFormat('zh-CN')
 
 /** 纯数字展示：非有限数回落为 0，避免 NaN 出现在界面 */
 export function formatStatsNumber(value: number): string {
-    return NUMBER_FORMAT.format(Number.isFinite(value) ? value : 0)
+    return formatCount(Number.isFinite(value) ? value : 0)
 }
 
 /** 按指标格式展示：耗时走共享口径（如 1.2s），计数走千分位 */

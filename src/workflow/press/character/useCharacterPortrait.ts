@@ -14,7 +14,7 @@ import type {
     PortraitListResult,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 export interface CharacterPortraitState {
     /** 扫描角色目录读回已落盘的图片，按生成时间升序；目录不存在返回空数组 */

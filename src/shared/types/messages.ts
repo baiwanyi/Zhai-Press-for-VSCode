@@ -216,6 +216,7 @@ export type HostMethodName =
     | 'annotation/reveal'
     | 'annotation/update'
     | 'annotation/stats'
+    | 'cloudbase/health'
     | 'cloudbase/info'
     | 'cloudbase/status'
     | 'dashboard/stats'

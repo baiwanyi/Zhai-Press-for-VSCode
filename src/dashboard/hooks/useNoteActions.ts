@@ -6,7 +6,6 @@
  * 某批请求整体异常时已提示并返回 null，由调用方保留待处理项供原地重试。
  */
 import { useCallback } from 'react'
-import { toast } from 'sonner'
 import type {
     CreateNoteRequest,
     CreatedNote,
@@ -14,6 +13,7 @@ import type {
     OpenNoteRequest,
     PinNotesRequest,
 } from '@shared/types/note'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { PendingScope } from './usePendingAction'
 import { callHostRequest } from '../core/actionRunner'
 import { formatNoteDeleteFailure } from '../note/utils'
@@ -48,7 +48,7 @@ export function useNoteActions(options: NoteActionsOptions): NoteActionsState {
                     return null
                 }
                 await onCompleted()
-                toast.success(`已创建笔记：${created.title}`)
+                toastSuccess(`已创建笔记：${created.title}`)
                 return created
             } finally {
                 tracker.end('create')
@@ -106,10 +106,10 @@ export function useNoteActions(options: NoteActionsOptions): NoteActionsState {
                 }
                 await onCompleted()
                 if (result.trashedPaths.length > 0) {
-                    toast.success(`已移入回收站 ${String(result.trashedPaths.length)} 篇笔记`)
+                    toastSuccess(`已移入回收站 ${String(result.trashedPaths.length)} 篇笔记`)
                 }
                 if (result.failures.length > 0) {
-                    toast.error(formatNoteDeleteFailure(result.failures))
+                    toastError(formatNoteDeleteFailure(result.failures))
                 }
                 return result
             } finally {

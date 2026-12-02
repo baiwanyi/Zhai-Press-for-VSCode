@@ -12,7 +12,7 @@ import type {
     VolumeOutlineDraft,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import type { SettingFieldSectionKey } from '../setting/sections'
 import type {
     CharacterCard,

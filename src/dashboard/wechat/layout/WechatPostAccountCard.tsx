@@ -1,5 +1,5 @@
 /**
- * 公众号信息卡：图文列表顶部的当前账号概览，可在此填写账号别名并提交到中转平台、切换其它公众号。
+ * 公众号信息卡：图文列表顶部的当前账号概览，可在此填写账号别名并提交到云开发服务器、切换其它公众号。
  * 复用约定：骨架取 @components/ui/card，账号别名输入取 useTrimmedInput，切换下拉取 @components/ui/select，
  * 其余账号动作走 @components/ui/dropdown-menu；状态文案与徽标口径取 ../utils 与 shared/types/wechat。
  * 关键约束：别名提交由宿主完成鉴权与同步，本组件不接触任何密钥；
@@ -31,7 +31,7 @@ interface WechatPostAccountCardProps {
     isAccountBusy: boolean
     /** 切换公众号：由路由外壳重挂载目标账号页 */
     onSelectAccount: (accountId: string) => void
-    /** 保存账号别名：宿主写入后立即鉴权并同步至中转平台 */
+    /** 保存账号别名：宿主写入后立即鉴权并同步至云开发服务器 */
     onSaveAlias: (input: { appId: string }) => Promise<boolean>
     /** 手动重试同步：同步失败或未同步时可用 */
     onSync: () => void
@@ -156,7 +156,7 @@ export function WechatPostAccountCard({
                 <p className="text-xs text-muted-foreground">
                     {isSyncBroken && account.syncHint !== undefined
                         ? account.syncHint
-                        : `平台同步：${WECHAT_ACCOUNT_SYNC_LABELS[account.syncStatus]} · 密钥由中转平台云端保存，本机不采集`}
+                        : `平台同步：${WECHAT_ACCOUNT_SYNC_LABELS[account.syncStatus]} · 密钥由云开发服务器云端保存，本机不采集`}
                 </p>
             </CardContent>
         </Card>

@@ -14,7 +14,7 @@ import { useImageDetail } from '@webview/workflow/media/hooks/useImageDetail'
 const { requestMock, toastErrorMock } = vi.hoisted(() => ({ requestMock: vi.fn(), toastErrorMock: vi.fn() }))
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
-vi.mock('@shared/utils/error', () => ({ toastError: toastErrorMock }))
+vi.mock('@webview/components/Toast', () => ({ toastError: toastErrorMock }))
 
 const ID_A = '20260101010101ABCD12'
 const ID_B = '20270101010101ABCD34'

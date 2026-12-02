@@ -16,7 +16,7 @@ import type {
     MediaMonthCount,
 } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 空图库：首次加载前与仓库为空时共用 */
 const EMPTY_LIBRARY: MediaListResult = { items: [], months: [], total: 0 }

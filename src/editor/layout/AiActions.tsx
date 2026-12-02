@@ -6,8 +6,8 @@
  * 动作执行后统一 onDismiss 收起浮层，否则弹窗与工具条会叠在一起。
  */
 import { MessageSquarePlus, Sparkles } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@webview/components/Button'
+import { toastError } from '@webview/components/Toast'
 import type { SelectionBlockRange } from '../blocks/blockQueries'
 import type { JSX } from 'react'
 
@@ -43,7 +43,7 @@ export function AiActions({ text, blockRange, onQuery, onAddToChat, onDismiss }:
                 onClick={(): void => {
                     // 块序号随选区一起冻结，这里不再读 editor；定位不到说明快照尚未就绪，直接提示
                     if (blockRange === null) {
-                        toast.error('未能在文档中定位选中的行')
+                        toastError('未能在文档中定位选中的行')
                         return
                     }
                     onAddToChat(text, blockRange)

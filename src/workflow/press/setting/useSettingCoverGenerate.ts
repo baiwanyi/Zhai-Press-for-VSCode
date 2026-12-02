@@ -7,12 +7,11 @@
  * 同一时刻只允许一个请求；设封面失败不回滚已生成的图片，只提示可去图库手动选择。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { ImageGenerateResult } from '@shared/types/imageGenerate'
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings, type ImageSettingsResult } from '@shared/types/imageSettings'
 import type { MediaItem, MediaSetCoverResult } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import type { ProjectSetting } from '../types'
 
 /** 出图前端超时：与生图页同值，略大于宿主 10 分钟上限，避免前端先于宿主判超时 */
@@ -107,10 +106,10 @@ export function useSettingCoverGenerate(dirPath: string): SettingCoverGenerateSt
                 } catch (cause) {
                     // 图片已落盘：设封面失败不回滚，交给图库手动选择
                     toastError(cause)
-                    toast.info('封面已生成，可在图库中手动设为首选')
+                    toastInfo('封面已生成，可在图库中手动设为首选')
                     return result.image
                 }
-                toast.success('作品封面已生成并设为封面')
+                toastSuccess('作品封面已生成并设为封面')
                 return result.image
             } catch (cause) {
                 // 超时或失败后宿主可能仍在出图：主动取消释放单任务锁，避免下一次点击被拒

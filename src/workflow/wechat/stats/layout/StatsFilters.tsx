@@ -3,12 +3,12 @@
  * 校验失败弹 toast 且不改区间；清除回到预设 7 天。自定义日期用 DateRangePicker。
  */
 import { useMemo } from 'react'
-import { toast } from 'sonner'
 import type { WechatStatsRange, WechatStatsView, WechatStatsViewMeta } from '@shared/types/wechat'
-import { readYesterdayKey } from '@shared/utils/date'
+import { readYesterdayKey } from '@shared/utils/format'
 import { DateRangePicker } from '@webview/components/DateRangePicker'
 import { OptionSelect } from '@webview/components/OptionSelect'
 import { SegmentedRail } from '@webview/components/SegmentedRail'
+import { toastError } from '@webview/components/Toast'
 import type { StatsViewOption } from '../utils/statsViewOptions'
 import type { JSX } from 'react'
 import { readCustomRangeError } from '../utils/statsRange'
@@ -60,7 +60,7 @@ export function StatsFilters({
     const onCustomChange = (beginDate: string, endDate: string): void => {
         const error = readCustomRangeError(beginDate, endDate, meta, yesterday)
         if (error !== null) {
-            toast.error(error)
+            toastError(error)
             return
         }
         onRangeChange({ kind: 'custom', beginDate, endDate })

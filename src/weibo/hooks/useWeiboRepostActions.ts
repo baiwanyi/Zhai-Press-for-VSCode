@@ -6,7 +6,6 @@
  * 附言上限随模式切换（纯转发 500 字 / 同时评论 140 字），切换不截断已有文字，按钮与提交各挡一次。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { WEIBO_COMMENT_MAX_LENGTH, WEIBO_REPOST_MAX_LENGTH } from '@shared/types/weibo'
 import type {
     WeiboChatContextResult,
@@ -16,7 +15,7 @@ import type {
 } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 import { readWeiboAuthorName } from '@webview/weibo/utils/weiboAuthor'
 import type { KeyboardEvent } from 'react'
@@ -104,7 +103,7 @@ export function useWeiboRepostActions({
             )
             setDraft('')
             onCommitted(1)
-            toast.success(shouldComment ? WEIBO_UI_TEXT.toast.repostedWithComment : WEIBO_UI_TEXT.toast.reposted)
+            toastSuccess(shouldComment ? WEIBO_UI_TEXT.toast.repostedWithComment : WEIBO_UI_TEXT.toast.reposted)
             await reload()
         } catch (cause) {
             if (isMountedRef.current) {
@@ -126,7 +125,7 @@ export function useWeiboRepostActions({
         setIsDestroying(true)
         try {
             await request<WeiboDestroyStatusResult>(WEIBO_METHODS.destroyStatus, { id: target.id }, REQUEST_TIMEOUT_MS)
-            toast.success(WEIBO_UI_TEXT.toast.repostDeleted)
+            toastSuccess(WEIBO_UI_TEXT.toast.repostDeleted)
             setPendingDelete(null)
             onCommitted(-1)
             // 先本地摘掉再重拉：上游列表接口有缓存延迟，重拉可能仍返回刚删掉的条目
@@ -172,10 +171,10 @@ export function useWeiboRepostActions({
                         return
                     }
                     if (result.added) {
-                        toast.success(WEIBO_UI_TEXT.toast.addedToChat)
+                        toastSuccess(WEIBO_UI_TEXT.toast.addedToChat)
                         return
                     }
-                    toast.info(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
+                    toastInfo(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
                 })
                 .catch((cause: unknown) => {
                     if (isMountedRef.current) {

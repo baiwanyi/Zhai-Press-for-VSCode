@@ -2,29 +2,26 @@
  * 账号管理页（工作流 · 公众号）：账号列表、添加与编辑、账号别名、同步重试、设备绑定与删除。
  * 复用约定：数据与动作经 dashboard/wechat/hooks 的 useWechatAccounts 下发（与仪表盘同一份口径），
  * 列表、弹窗与二维码沿用 dashboard/wechat/layout 的既有组件，不另写一套展示。
- * 关键约束：账号保存后由宿主自动同步至中转平台，同步失败的账号不可作为可用账号调用；
- * 设备绑定走 cloudbase/device/pair，客户端全程不接触 AppSecret；
+ * 关键约束：账号保存后由宿主自动同步至云开发服务器，同步失败的账号不可作为可用账号调用；
+ * 客户端全程不接触 AppSecret；
  * 未选账号也能进入本页——账号为空时正是从这里新增、填写别名并同步。
  */
-import { Link2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
-import { CLOUDBASE_DEVICE_METHODS } from '@shared/types/cloudbaseDeviceMethods'
 import type { WechatAccountSummary } from '@shared/types/wechat'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { AlertDialog } from '@webview/components/AlertDialog'
-import { AppAction, AppContent, AppDescription, AppFooter, AppHeader, AppPage, AppTitle } from '@webview/components/AppPage'
+import { AppContent, AppDescription, AppFooter, AppHeader, AppPage, AppTitle } from '@webview/components/AppPage'
 import { Button } from '@webview/components/Button'
-import { useRemountDialog } from '@webview/dashboard/wechat/hooks/useRemountDialog'
+import { toastError } from '@webview/components/Toast'
 import { useWechatAccounts } from '@webview/dashboard/wechat/hooks/useWechatAccounts'
 import type { WechatAccountFormInput } from '@webview/dashboard/wechat/hooks/useWechatAccounts'
 import { WechatAccountAliasDialog } from '@webview/dashboard/wechat/layout/WechatAccountAliasDialog'
 import { WechatAccountDialog } from '@webview/dashboard/wechat/layout/WechatAccountDialog'
 import { WechatAccountList } from '@webview/dashboard/wechat/layout/WechatAccountList'
 import { WechatQrcodeDialog } from '@webview/dashboard/wechat/layout/WechatQrcodeDialog'
+import { useRemountDialog } from '@webview/hooks/useRemountDialog'
 import type { JSX } from 'react'
-import { DeviceBindDialog } from '../../../dashboard/cloudbase/DeviceBindDialog'
 
 export function WechatAccountPage(): JSX.Element {
     const {
@@ -45,7 +42,6 @@ export function WechatAccountPage(): JSX.Element {
     } = useWechatAccounts()
     const accountDialog = useRemountDialog()
     const aliasDialog = useRemountDialog()
-    const bindDialog = useRemountDialog()
     /** 账号弹窗的编辑目标：null 为新建 */
     const [dialogAccount, setDialogAccount] = useState<WechatAccountSummary | null>(null)
     /** 账号别名弹窗的目标：非 null 即打开 */
@@ -92,7 +88,7 @@ export function WechatAccountPage(): JSX.Element {
         [aliasDialog],
     )
 
-    /** 保存账号别名：宿主会顺带鉴权并同步至中转平台 */
+    /** 保存账号别名：宿主会顺带鉴权并同步至云开发服务器 */
     const handleAliasSubmit = useCallback(
         async (input: { appId: string }): Promise<boolean> => {
             if (aliasTarget === null) {
@@ -105,23 +101,6 @@ export function WechatAccountPage(): JSX.Element {
             return isSaved
         },
         [aliasTarget, saveCredentials],
-    )
-
-    /** 设备绑定：配对与凭据落盘全在宿主侧，成功后提示即可 */
-    const handleBind = useCallback(
-        async (input: { pairingCode: string; deviceName: string }): Promise<boolean> => {
-            try {
-                await request(CLOUDBASE_DEVICE_METHODS.pair, input)
-                toast.success('设备已绑定：账号同步与业务调用现在可用')
-                bindDialog.setOpen(false)
-                await reload()
-                return true
-            } catch (cause) {
-                toastError(cause)
-                return false
-            }
-        },
-        [bindDialog, reload],
     )
 
     const handleConfirmRemove = useCallback((): void => {
@@ -138,21 +117,10 @@ export function WechatAccountPage(): JSX.Element {
             <AppPage>
                 <AppHeader>
                     <AppTitle>账号管理</AppTitle>
-                    <AppAction>
-                        <Button
-                            variant="outline"
-                            disabled={isMutating}
-                            onClick={() => bindDialog.open()}
-                            tooltip="用配对码绑定本机设备"
-                        >
-                            <Link2 data-icon="inline-start" />
-                            绑定设备
-                        </Button>
-                    </AppAction>
                     <AppDescription>
                         {accountCount > 0
                             ? `${String(accountCount)} 个账号 · 保存后自动同步，同步失败的账号不可调用`
-                            : '先绑定设备并添加账号，填写账号别名后会自动同步至中转平台'}
+                            : '先添加账号，填写账号别名后会自动同步至云开发服务器'}
                     </AppDescription>
                 </AppHeader>
                 <AppContent isScrollable>
@@ -214,14 +182,6 @@ export function WechatAccountPage(): JSX.Element {
                     onSubmit={handleAliasSubmit}
                 />
             )}
-
-            <DeviceBindDialog
-                key={bindDialog.key}
-                open={bindDialog.isOpen}
-                isSubmitting={isMutating}
-                onOpenChange={bindDialog.setOpen}
-                onSubmit={handleBind}
-            />
 
             {qrcodeTarget !== null && (
                 <WechatQrcodeDialog

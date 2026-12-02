@@ -7,7 +7,7 @@
  * 返回的动作都 useCallback 化，可直接进菜单等下游 Hook 的依赖数组。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
+import { toastInfo } from '@webview/components/Toast'
 import type { WeiboView } from '../layout/weiboNavGroups'
 import type { WeiboUserTarget } from '../utils/weiboLinks'
 import { HOME_RECOMMEND_VIEW } from '../layout/weiboNavGroups'
@@ -65,7 +65,7 @@ export function useWeiboPageNav({ profileUid }: WeiboPageNavOptions): WeiboPageN
 
     const openProfile = useCallback((): void => {
         if (profileUid === null) {
-            toast.info('还没有识别到账号：保存 Cookie 后会自动读取')
+            toastInfo('还没有识别到账号：保存 Cookie 后会自动读取')
             return
         }
         openUser({ kind: 'uid', value: profileUid })

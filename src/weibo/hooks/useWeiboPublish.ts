@@ -7,12 +7,11 @@
  * 草稿与已选图片的清空由调用方负责；多图逐张上传会叠加耗时，超时放宽到 60s；卸载后不再 setState。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { UploadFileItem } from '@shared/types/upload'
 import type { WeiboPublishResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 import { WEIBO_UI_TEXT } from '../utils/weiboUiText'
 
@@ -46,7 +45,7 @@ export function useWeiboPublish(): WeiboPublishController {
                     PUBLISH_TIMEOUT_MS,
                 )
                 if (isMountedRef.current) {
-                    toast.success(WEIBO_UI_TEXT.toast.published, { description: result.url })
+                    toastSuccess(WEIBO_UI_TEXT.toast.published, { description: result.url })
                 }
                 return result
             } catch (cause) {

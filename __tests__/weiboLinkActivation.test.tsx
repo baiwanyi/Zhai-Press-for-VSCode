@@ -15,7 +15,7 @@ import { WeiboUserPageProvider } from '@webview/weibo/context/WeiboUserPageProvi
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn(() => Promise.resolve(undefined)) }))
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
-vi.mock('@shared/utils/error', () => ({ toastError: vi.fn() }))
+vi.mock('@webview/components/Toast', () => ({ toastError: vi.fn() }))
 
 afterEach(() => {
     cleanup()

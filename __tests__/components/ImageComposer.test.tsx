@@ -32,7 +32,7 @@ const { requestMock, toastErrorMock, onStateMock, stateListeners } = vi.hoisted(
 })
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock, onState: onStateMock }))
-vi.mock('@shared/utils/error', () => ({ toastError: toastErrorMock }))
+vi.mock('@webview/components/Toast', () => ({ toastError: toastErrorMock }))
 
 interface FakeChip {
     id: string

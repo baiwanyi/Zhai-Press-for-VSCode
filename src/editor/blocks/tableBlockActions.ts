@@ -14,7 +14,7 @@ import {
     Rows3,
     TableProperties,
 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toastError } from '@webview/components/Toast'
 import { focusTableAtBlock } from './tableActions'
 import type { Editor } from '@tiptap/core'
 import type { LucideIcon } from 'lucide-react'
@@ -46,6 +46,6 @@ export function runTableStructureAction(editor: Editor, pos: number, run: (targe
         return
     }
     if (!run(editor)) {
-        toast.error(MESSAGE_TABLE_ACTION_FAILED)
+        toastError(MESSAGE_TABLE_ACTION_FAILED)
     }
 }

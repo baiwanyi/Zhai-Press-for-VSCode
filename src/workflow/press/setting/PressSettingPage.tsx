@@ -18,7 +18,6 @@
  */
 import { FileText, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { PressExtractedSetting, SettingFieldKey } from '@shared/types/press'
 import {
     AppAction,
@@ -32,6 +31,7 @@ import {
 } from '@webview/components/AppPage'
 import { AppSummary } from '@webview/components/AppSummary'
 import { Button } from '@webview/components/Button'
+import { toastSuccess, toastInfo } from '@webview/components/Toast'
 import { PressSettingLoreSection } from './lore/PressSettingLoreSection'
 import { PressSettingBasicFields } from './PressSettingBasicFields'
 import { PressSettingPowerFields } from './PressSettingPowerFields'
@@ -155,7 +155,7 @@ export function PressSettingPage({
             } else {
                 markDirty(section, patch)
             }
-            toast.success('已生成一版，可直接修改或继续生成')
+            toastSuccess('已生成一版，可直接修改或继续生成')
         }
         void run()
     }
@@ -191,17 +191,17 @@ export function PressSettingPage({
                 return
             }
             if (result.setting === null) {
-                toast.info(result.message)
+                toastInfo(result.message)
                 focusFirstMissing()
                 return
             }
             const filled = onExtractSetting(result.setting)
             if (filled === 0) {
-                toast.info('提取到的字段都已填写，未改动现有内容')
+                toastInfo('提取到的字段都已填写，未改动现有内容')
                 focusFirstMissing()
                 return
             }
-            toast.success(
+            toastSuccess(
                 `已填入 ${String(filled)} 个空字段，共 ${String(result.setting.clues.length)} 章线索供核对，记得点保存`,
             )
             focusFirstMissing()

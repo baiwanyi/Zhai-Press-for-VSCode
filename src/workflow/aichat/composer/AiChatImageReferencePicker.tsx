@@ -10,8 +10,8 @@ import { ImagePlus } from 'lucide-react'
 import { useState } from 'react'
 import type { ImageReferenceItem, ImageReferencePickResult } from '@shared/types/imageReference'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { Button } from '@webview/components/Button'
+import { toastError } from '@webview/components/Toast'
 import type { JSX } from 'react'
 
 /** 选择超时：文件对话框由用户操作，可能停留数分钟，不能用默认的十秒 */

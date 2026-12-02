@@ -5,7 +5,6 @@
  * 创建成功后立即重拉，不等 watcher 防抖，使新作品即时出现在列表中。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     CreatePressProjectRequest,
     CreatePressProjectResult,
@@ -13,8 +12,8 @@ import type {
     PressProjectSummary,
 } from '@shared/types/press'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import type { PressStatus } from '../utils'
 
 export interface PressProjectsState {
@@ -64,7 +63,7 @@ export function usePressProjects(): PressProjectsState {
             const payload: CreatePressProjectRequest = { name, audience }
             try {
                 const created = await request<CreatePressProjectResult>('press/create', payload)
-                toast.success(`已创建作品：${created.title}`)
+                toastSuccess(`已创建作品：${created.title}`)
                 await reload()
                 return true
             } catch (cause) {
@@ -80,7 +79,7 @@ export function usePressProjects(): PressProjectsState {
     const rebuildIndex = useCallback(async (): Promise<void> => {
         try {
             await request('host/command', 'zhai.rebuildIndex')
-            toast.info('已开始重建索引，完成后列表自动刷新')
+            toastInfo('已开始重建索引，完成后列表自动刷新')
         } catch (cause) {
             toastError(cause)
         }

@@ -3,7 +3,7 @@
  * 复用约定：落库走 db/accountRepository，账号别名校验走 tokenService，平台同步走注入的同步传输；
  * 状态归一交给 client 的错误码表，本层只负责把结果写回账号并组装界面摘要。
  * 关键约束：创建即鉴权，鉴权失败不回滚账号；任一写操作后必须 invalidate 该账号的 Token 缓存；
- * 账号保存后自动同步至中转平台，同步失败只标记失败并保留重试入口，不阻断本地保存；
+ * 账号保存后自动同步至云开发服务器，同步失败只标记失败并保留重试入口，不阻断本地保存；
  * 本层不采集、不读取、不回传任何密钥——AppSecret 只在云端。
  */
 import { randomUUID } from 'node:crypto'
@@ -61,10 +61,10 @@ const SELECTED_ACCOUNT_KEY = 'zhai.wechat.selectedAccountId'
 const MISSING_SECRET_HINT = '尚未登记云端公众号账号，请填写 AppID 并由管理员在云端按同一 AppID 登记账号。'
 
 /** 未填写账号别名时的同步提示：没有别名就没有可同步的对象 */
-const MISSING_ALIAS_SYNC_HINT = '尚未填写账号别名（AppID）：填写并保存后会自动同步至中转平台。'
+const MISSING_ALIAS_SYNC_HINT = '尚未填写账号别名（AppID）：填写并保存后会自动同步至云开发服务器。'
 
 /** 未注入同步传输时的提示：先配置平台基址，再重试同步 */
-const MISSING_TRANSPORT_HINT = '账号同步能力尚未就绪：请先配置中转平台地址后重试。'
+const MISSING_TRANSPORT_HINT = '账号同步能力尚未就绪：请先配置云开发服务器地址后重试。'
 
 /** 服务依赖：库、密钥清理、Token 缓存、平台同步与当前账号的持久化位置 */
 export interface WechatAccountServiceDeps {
@@ -190,7 +190,7 @@ export class WechatAccountService {
     }
 
     /**
-     * 保存账号别名并立即鉴权：别名必填，成功后自动同步至中转平台。
+     * 保存账号别名并立即鉴权：别名必填，成功后自动同步至云开发服务器。
      * 关键约束：别名与其他账号重复即拒绝；写入后先失效 Token 再鉴权，
      * 否则续用旧 Token 会让「改完账号仍连不上」看起来像没生效；
      * 保存时顺带清除该账号可能残留的历史 AppSecret 键，避免旧版本升级后留下明文。
@@ -253,7 +253,7 @@ export class WechatAccountService {
     }
 
     /**
-     * 手动同步账号至中转平台：同步失败只标记失败并回写提示，不抛出异常。
+     * 手动同步账号至云开发服务器：同步失败只标记失败并回写提示，不抛出异常。
      * 关键约束：失败状态下账号不可作为可用账号调用，界面据此显示重试入口；
      * 动作范围只在成功时覆盖，失败时保留上一次的平台授权快照。
      */

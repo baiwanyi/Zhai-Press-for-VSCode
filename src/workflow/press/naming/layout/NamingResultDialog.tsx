@@ -6,7 +6,6 @@
  * 首次生成（列表为空）时显示等待态而非空态；生成过程只能在页面底部操作区中断，弹窗不提供取消入口。
  */
 import { Sparkles } from 'lucide-react'
-import { toast } from 'sonner'
 import {
     Dialog,
     DialogContent,
@@ -21,6 +20,7 @@ import type { NamingCandidate } from '@shared/types/naming'
 import { copyToClipboard } from '@shared/utils/clipboard'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import { NamingResultCard } from './NamingResultCard'
 import type { JSX } from 'react'
 import { EMPTY_DESCRIPTION, EMPTY_TITLE } from '../constants'
@@ -45,10 +45,10 @@ export function NamingResultDialog({
     const handleCopyAll = async (): Promise<void> => {
         const isSuccess = await copyToClipboard(joinNames(items))
         if (isSuccess) {
-            toast.success(`已复制 ${items.length} 个名字`)
+            toastSuccess(`已复制 ${items.length} 个名字`)
             return
         }
-        toast.error('复制失败，请手动选中后复制')
+        toastError('复制失败，请手动选中后复制')
     }
 
     return (

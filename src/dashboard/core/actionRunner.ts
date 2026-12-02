@@ -4,10 +4,10 @@
  * 关键约束：请求失败一律提示并返回 null，调用方据此判定整单失败——因此要求宿主成功响应的载荷不为 null；
  * 批量结果只提示一次（成功条数 + 首条失败原因），避免逐条刷屏。
  */
-import { toast } from 'sonner'
 import type { HostMethodName } from '@shared/types/messages'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { BatchOutcomeOptions } from '../utils'
 import { readBatchOutcome } from '../utils'
 
@@ -16,7 +16,7 @@ export async function callHostRequest<R>(method: HostMethodName, payload?: unkno
     try {
         return await request<R>(method, payload)
     } catch (cause) {
-        toast.error(toErrorText(cause))
+        toastError(toErrorText(cause))
         return null
     }
 }
@@ -25,9 +25,9 @@ export async function callHostRequest<R>(method: HostMethodName, payload?: unkno
 export function notifyBatchOutcome(options: BatchOutcomeOptions): void {
     const outcome = readBatchOutcome(options)
     if (outcome.success !== null) {
-        toast.success(outcome.success)
+        toastSuccess(outcome.success)
     }
     if (outcome.failure !== null) {
-        toast.error(outcome.failure)
+        toastError(outcome.failure)
     }
 }

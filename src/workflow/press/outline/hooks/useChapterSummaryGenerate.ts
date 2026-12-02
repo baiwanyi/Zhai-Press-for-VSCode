@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChapterSummaryGenerateRequest, ChapterSummaryGenerateResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import type {
     CharacterCard,
     OutlineChapter,

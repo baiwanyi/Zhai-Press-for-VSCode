@@ -8,9 +8,9 @@
  * 对话框开合由外部 open/onClose 控制，关闭即重置页签；页签栏与页脚固定，仅 TabsContent 滚动。
  */
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@components/ui/tabs'
 import { Dialog } from '@webview/components/Dialog'
+import { toastSuccess, toastInfo } from '@webview/components/Toast'
 import { ChapterEditPanel } from './ChapterEditPanel'
 import { ChapterFocusPanel } from './ChapterFocusPanel'
 import type {
@@ -100,7 +100,7 @@ export function ChapterEditDialog({
                 return
             }
             if (summaryRef.current !== summaryAtGenerateRef.current) {
-                toast.info('AI 内容已生成，但你在等待期间修改了梗概，已保留手写内容')
+                toastInfo('AI 内容已生成，但你在等待期间修改了梗概，已保留手写内容')
                 return
             }
             onChange({ summary: content })
@@ -119,7 +119,7 @@ export function ChapterEditDialog({
         if (activeTab === 'focus') {
             void onAddChapterToChat()
         } else {
-            toast.success('章纲已保存')
+            toastSuccess('章纲已保存')
         }
         closeDialog()
     }

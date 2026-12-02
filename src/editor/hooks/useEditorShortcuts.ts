@@ -6,8 +6,8 @@
  * AltGr 在部分布局下会带 ctrlKey，不能当快捷键；监听挂在 window 上，卸载必须摘除。
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { toast } from 'sonner'
 import { request } from '@shared/utils/bridge'
+import { toastError } from '@webview/components/Toast'
 
 /** 保存失败兜底文案：宿主未就绪、超时与落盘被拒共用同一口径，不让用户猜是没保存还是没反应 */
 const MESSAGE_SAVE_FAILED = '保存失败：请确认文件未被占用或设为只读'
@@ -27,11 +27,11 @@ export function useEditorShortcuts(flush: () => Promise<boolean>, openSearch: ()
             await flush()
             const result = await request<{ saved: boolean }>('editor/save')
             if (!result.saved) {
-                toast.error(MESSAGE_SAVE_FAILED)
+                toastError(MESSAGE_SAVE_FAILED)
             }
         } catch {
             // 宿主未就绪、超时与同步抛错都走同一套文案，不让用户猜是没保存还是没反应
-            toast.error(MESSAGE_SAVE_FAILED)
+            toastError(MESSAGE_SAVE_FAILED)
         } finally {
             isSavingRef.current = false
         }

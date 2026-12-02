@@ -8,7 +8,6 @@
  * 缩略图只按新增 id 批量请求并缓存，列表重拉不会重复占用宿主带宽。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { WECHAT_MATERIAL_PREVIEW_LIMIT } from '@shared/types/wechat'
 import type {
     WechatMaterialListRequest,
@@ -22,8 +21,9 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 把待请求 id 按宿主上限切成多批，避免超过 20 条被整体拒绝 */
 function toChunks(ids: readonly string[]): string[][] {
@@ -136,7 +136,7 @@ export function useWechatMaterials(accountId: string): WechatMaterialsState {
                     120_000,
                 )
                 await reload()
-                toast.success(`已上传素材：${result.material.name}`)
+                toastSuccess(`已上传素材：${result.material.name}`)
                 return true
             } catch (cause) {
                 toastError(cause)
@@ -159,7 +159,7 @@ export function useWechatMaterials(accountId: string): WechatMaterialsState {
             try {
                 await request(WECHAT_METHODS.materialRemove, payload, 60_000)
                 await reload()
-                toast.success('素材已删除')
+                toastSuccess('素材已删除')
                 return true
             } catch (cause) {
                 toastError(cause)

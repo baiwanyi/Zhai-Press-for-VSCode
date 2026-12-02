@@ -6,11 +6,11 @@
  * 挂载时先取宿主检测缓存，正文未变即直接展示上次结论，缓存读失败按未检测处理、不打扰用户。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type { ProofreadAiDetectResult, ProofreadAiDetectState, ProofreadDetectCache } from '@shared/types/proofread'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastWarning } from '@webview/components/Toast'
+
 
 /** 检测阶段：idle 待检测、running 进行中、done 有结果、error 失败 */
 export type ProofreadDetectStage = 'idle' | 'running' | 'done' | 'error'
@@ -85,7 +85,7 @@ export function useProofreadAiDetect(): ProofreadAiDetectViewState {
             return
         }
         if (!latest.hasKey) {
-            toast.warning('尚未配置朱雀 API Key，请先点击「配置密钥」')
+            toastWarning('尚未配置朱雀 API Key，请先点击「配置密钥」')
             return
         }
         if (!latest.hasConsent) {
@@ -93,7 +93,7 @@ export function useProofreadAiDetect(): ProofreadAiDetectViewState {
             return
         }
         if (latest.remaining !== null && latest.remaining <= 0) {
-            toast.warning('今日检测次数已用完，可在设置中调整上限')
+            toastWarning('今日检测次数已用完，可在设置中调整上限')
             return
         }
         setStage('running')
@@ -105,7 +105,7 @@ export function useProofreadAiDetect(): ProofreadAiDetectViewState {
             )
             if (next === null) {
                 setStage('idle')
-                toast.warning('请先在编辑器中打开要检测的文档')
+                toastWarning('请先在编辑器中打开要检测的文档')
                 return
             }
             setResult(next)

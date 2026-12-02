@@ -7,11 +7,11 @@
  * 打开即定位到输入框末尾，避免接手旧文本时还要手动移到结尾。
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { toast } from 'sonner'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@components/ui/field'
 import { Input } from '@components/ui/input'
 import { WEIBO_REMARK_MAX, isWeiboTimelineId } from '@shared/types/weibo'
 import { Dialog } from '@webview/components/Dialog'
+import { toastSuccess } from '@webview/components/Toast'
 import { useTrimmedInput } from '@webview/hooks/useTrimmedInput'
 import type { JSX } from 'react'
 import { useWeiboUserRemark } from '../hooks/useWeiboUserRemark'
@@ -88,7 +88,7 @@ export function UserRemarkDialog({
             setValue(savedRemark)
             onOpenChange(false)
             onSaved(savedRemark)
-            toast.success(savedRemark.length === 0 ? '已清除备注' : '备注已保存')
+            toastSuccess(savedRemark.length === 0 ? '已清除备注' : '备注已保存')
         })
     }, [onOpenChange, onSaved, save, setValue, trimmedValue])
 

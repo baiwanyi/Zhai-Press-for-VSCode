@@ -5,10 +5,10 @@
  * 保存失败由宿主回滚，前端只需重新拉一次状态，不做本地乐观改写。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type { StockKeyClearResult, StockKeySaveResult, StockStatusResult } from '@shared/types/stock'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 interface UseStockStatusResult {
     status: StockStatusResult | null
@@ -48,7 +48,7 @@ export function useStockStatus(): UseStockStatusResult {
                         : { ...previous, configured: result.configured, secretHint: result.secretHint },
                 )
                 await reload()
-                toast.success('Unsplash Access Key 已保存')
+                toastSuccess('Unsplash Access Key 已保存')
                 return true
             } catch (cause) {
                 toastError(cause)
@@ -62,7 +62,7 @@ export function useStockStatus(): UseStockStatusResult {
         try {
             await request<StockKeyClearResult>('stock/key/clear', {})
             await reload()
-            toast.success('已清除 Unsplash Access Key')
+            toastSuccess('已清除 Unsplash Access Key')
         } catch (cause) {
             toastError(cause)
         }

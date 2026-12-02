@@ -13,7 +13,7 @@ import type {
     PortraitListResult,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 interface UseLoreImagesResult {
     /** 列举单个条目的设定图：最新在前，失败返回空表 */

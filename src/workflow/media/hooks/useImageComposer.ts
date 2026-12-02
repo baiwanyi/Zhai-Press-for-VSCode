@@ -27,8 +27,8 @@ import type {
 import type { ImageRatio } from '@shared/types/imageRatio'
 import type { PortraitStyle } from '@shared/types/imageStyle'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { ENHANCE_TIMEOUT_MS } from '@shared/utils/timeouts'
+import { toastError } from '@webview/components/Toast'
 import { usePromptEnhance } from '@webview/hooks/usePromptEnhance'
 import type { PromptChip } from './usePromptChips'
 

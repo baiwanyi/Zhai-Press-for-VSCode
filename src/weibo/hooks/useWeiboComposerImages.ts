@@ -8,10 +8,9 @@
  * 组件卸载后不再 setState。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { UploadFileItem, UploadListResult, UploadResult } from '@shared/types/upload'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 import { WEIBO_UI_TEXT } from '../utils/weiboUiText'
 
@@ -99,13 +98,13 @@ export function useWeiboComposerImages(): WeiboComposerImagesController {
     /** 统一回执处理：成功刷新清单，失败逐条提示 */
     const reportResult = useCallback((result: UploadResult): void => {
         if (result.uploaded.length > 0) {
-            toast.success(`已上传 ${String(result.uploaded.length)} 张图片`)
+            toastSuccess(`已上传 ${String(result.uploaded.length)} 张图片`)
         }
         for (const item of result.skipped.slice(0, MAX_REPORTED_SKIPS)) {
-            toast.error(`${item.name}：${item.reason}`)
+            toastError(`${item.name}：${item.reason}`)
         }
         if (result.skipped.length > MAX_REPORTED_SKIPS) {
-            toast.error(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
+            toastError(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
         }
     }, [])
 
@@ -162,7 +161,7 @@ export function useWeiboComposerImages(): WeiboComposerImagesController {
                     return []
                 }
                 if (uploadItems.length === 0) {
-                    toast.error(WEIBO_UI_TEXT.error.imageRead)
+                    toastError(WEIBO_UI_TEXT.error.imageRead)
                     return []
                 }
                 const result = await request<UploadResult>('upload/bytes', { items: uploadItems }, UPLOAD_TIMEOUT_MS)

@@ -6,10 +6,10 @@
  * 文档缺失由宿主按最小骨架补建，回执 created 为真时提示一次，让作者知道这是新建的空文件。
  */
 import { useCallback } from 'react'
-import { toast } from 'sonner'
 import type { PressDocKey, PressOpenDocResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastInfo } from '@webview/components/Toast'
+
 
 export interface OpenProjectDocState {
     /** 在编辑器中打开该作品下的目标文档 */
@@ -23,7 +23,7 @@ export function useOpenProjectDoc(dirPath: string): OpenProjectDocState {
                 try {
                     const result = await request<PressOpenDocResult>('press/openDoc', { dirPath, doc })
                     if (result.created) {
-                        toast.info('该文档原先不存在，已按骨架新建，可直接编辑')
+                        toastInfo('该文档原先不存在，已按骨架新建，可直接编辑')
                     }
                 } catch (cause) {
                     toastError(cause)

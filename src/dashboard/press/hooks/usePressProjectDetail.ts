@@ -7,7 +7,6 @@
  * 返回成功与否供弹窗决定是否关闭，移动还回传落点供页面展开目标卷。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     CreatePressChapterRequest,
     CreatedPressChapter,
@@ -19,8 +18,8 @@ import type {
     RenamedPressVolume,
 } from '@shared/types/press'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import type { PressStatus } from '../utils'
 
 export interface PressProjectDetailState {
@@ -96,7 +95,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
             try {
                 const created = await request<CreatedPressChapter>('press/createChapter', payload)
                 const place = created.volume.length > 0 ? `（${created.volume}）` : ''
-                toast.success(`已新增章节：${created.title}${place}`)
+                toastSuccess(`已新增章节：${created.title}${place}`)
                 await reload()
             } catch (cause) {
                 toastError(cause)
@@ -111,7 +110,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
         setIsCreatingVolume(true)
         try {
             const created = await request<CreatedPressVolume>('press/createVolume', { dirPath })
-            toast.success(`已新建${created.volumeName}，并写入首章`)
+            toastSuccess(`已新建${created.volumeName}，并写入首章`)
             await reload()
         } catch (cause) {
             toastError(cause)
@@ -126,7 +125,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
             try {
                 // 序号前缀由宿主保留，回包携带重命名后的目录名与展示名，前端不自行拼接
                 const renamed = await request<RenamedPressVolume>('press/renameVolume', { dirPath, volumeDir, name })
-                toast.success(`已重命名为${renamed.volumeName}`)
+                toastSuccess(`已重命名为${renamed.volumeName}`)
                 await reload()
                 return true
             } catch (cause) {
@@ -144,7 +143,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
             setIsUpdatingVolume(true)
             try {
                 await request('press/deleteVolume', { dirPath, volumeDir })
-                toast.success('已删除该卷')
+                toastSuccess('已删除该卷')
                 await reload()
                 return true
             } catch (cause) {
@@ -162,7 +161,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
             setIsUpdatingChapter(true)
             try {
                 await request('press/deleteChapter', { dirPath, path })
-                toast.success('已删除该章节')
+                toastSuccess('已删除该章节')
                 await reload()
                 return true
             } catch (cause) {
@@ -182,7 +181,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
                 // 新路径与落点卷由宿主重排后回传，前端不自行拼装文件名
                 const moved = await request<MovedPressChapter>('press/moveChapter', { dirPath, path, targetVolumeDir })
                 const place = moved.volume.length > 0 ? moved.volume : '未分卷'
-                toast.success(`已移动到${place}：${moved.title}`)
+                toastSuccess(`已移动到${place}：${moved.title}`)
                 await reload()
                 return moved
             } catch (cause) {
@@ -204,9 +203,9 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
         try {
             const result = await request<MergeChapterSummaryResult>('press/mergeChapterSummary', { dirPath })
             if (result.updated === 0) {
-                toast.info(result.message)
+                toastInfo(result.message)
             } else {
-                toast.success(result.message)
+                toastSuccess(result.message)
             }
             await reload()
         } catch (cause) {
@@ -227,7 +226,7 @@ export function usePressProjectDetail(dirPath: string): PressProjectDetailState 
                     ? `；另有 ${String(deleted.adoptedConversations)} 条历史对话已归入通用对话`
                     : ''
             // 回收站不可用时宿主会降级为永久删除，此时不能再承诺「可从回收站恢复」
-            toast.success(
+            toastSuccess(
                 deleted.permanent
                     ? `作品已删除（系统回收站不可用，已永久删除，无法恢复）${adoptedText}`
                     : `作品已删除，可在系统回收站恢复${adoptedText}`,

@@ -7,12 +7,11 @@
  * 提示词只截取描述开头，设定图看的是主体与场景，整段背景长文会让画面失去焦点。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { ImageGenerateResult } from '@shared/types/imageGenerate'
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings, type ImageSettingsResult } from '@shared/types/imageSettings'
 import type { MediaItem } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import type { LoreEntry } from '../../types'
 
 /** 描述参与出图的长度上限：只取开头，避免长背景压过主体 */
@@ -75,7 +74,7 @@ export function useLoreGenerate(dirPath: string): UseLoreGenerateResult {
                     ratio: settings.defaultRatio,
                     style: settings.portraitStyle,
                 })
-                toast.success('设定图已生成')
+                toastSuccess('设定图已生成')
                 return result.image
             } catch (cause) {
                 toastError(cause)

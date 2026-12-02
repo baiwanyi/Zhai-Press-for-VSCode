@@ -9,18 +9,17 @@
  */
 import { Images, Sparkles } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@components/ui/popover'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select'
 import type { MediaDeleteResult } from '@shared/types/media'
 import type { CharacterPortrait } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { CoverFigure } from '@webview/blocks/CoverFigure'
 import { DeleteConfirmButton } from '@webview/blocks/DeleteConfirmButton'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
 import { Image } from '@webview/components/Image'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { STYLE_OPTIONS } from '@webview/workflow/media/utils/parameters/style'
 import { useCharacterCover } from './useCharacterCover'
 import { useCharacterPortrait } from './useCharacterPortrait'
@@ -79,7 +78,7 @@ export function CharacterPortraitSection({
 
     const handlePickCover = (item: CharacterPortrait): void => {
         onChange({ coverPortraitId: item.id })
-        toast.success('已设为首选图，保存人物卡后生效')
+        toastSuccess('已设为首选图，保存人物卡后生效')
     }
 
     /** 删除图片：封面被删时必须当场把回退指针写进人物卡，否则文档会指向一张不存在的图 */
@@ -87,13 +86,13 @@ export function CharacterPortraitSection({
         try {
             const result = await request<MediaDeleteResult>('media/delete', { id: target.id })
             if (!result.removed) {
-                toast.error('图片删除失败，请稍后重试')
+                toastError('图片删除失败，请稍后重试')
                 return
             }
             if (character.coverPortraitId === target.id) {
                 onPersist({ coverPortraitId: result.characterCoverFallbacks[character.id] ?? null })
             }
-            toast.success('图片已删除')
+            toastSuccess('图片已删除')
             await refreshGallery()
         } catch (cause) {
             toastError(cause)

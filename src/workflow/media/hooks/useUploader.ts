@@ -8,7 +8,6 @@
  * 拖拽用进入计数抵消子元素冒泡，避免鼠标划过内部控件时高亮层闪烁。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     UploadFileItem,
     UploadInsertResult,
@@ -18,7 +17,7 @@ import type {
     UploadRevealResult,
 } from '@shared/types/upload'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import type { DragEvent } from 'react'
 
 /** 选择文件要给用户留出浏览磁盘的时间：默认 10 秒会让对话框还没关就判超时 */
@@ -119,14 +118,14 @@ export function useUploader(): UseUploaderResult {
     const applyResult = useCallback(
         async (result: UploadResult): Promise<void> => {
             if (result.uploaded.length > 0) {
-                toast.success(`已上传 ${String(result.uploaded.length)} 个文件`)
+                toastSuccess(`已上传 ${String(result.uploaded.length)} 个文件`)
                 await reload(true)
             }
             for (const item of result.skipped.slice(0, MAX_REPORTED_SKIPS)) {
-                toast.error(`${item.name}：${item.reason}`)
+                toastError(`${item.name}：${item.reason}`)
             }
             if (result.skipped.length > MAX_REPORTED_SKIPS) {
-                toast.error(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
+                toastError(`另有 ${String(result.skipped.length - MAX_REPORTED_SKIPS)} 个文件未上传`)
             }
         },
         [reload],
@@ -162,7 +161,7 @@ export function useUploader(): UseUploaderResult {
                     }
                 }
                 if (uploadItems.length === 0) {
-                    toast.error('文件读取失败，请重试')
+                    toastError('文件读取失败，请重试')
                     return
                 }
                 const result = await request<UploadResult>('upload/bytes', { items: uploadItems }, UPLOAD_TIMEOUT_MS)
@@ -198,23 +197,23 @@ export function useUploader(): UseUploaderResult {
             try {
                 const result = await request<UploadInsertResult>('upload/insert', { path })
                 if (result.inserted) {
-                    toast.success(
+                    toastSuccess(
                         result.duplicated === true ? '已插入（该文档此前已引用过这个文件）' : '已插入到当前文档光标处',
                     )
                     return
                 }
                 switch (result.reason) {
                     case 'no-editor':
-                        toast.error('请先把光标放到一个 Markdown 文档中')
+                        toastError('请先把光标放到一个 Markdown 文档中')
                         break
                     case 'not-markdown':
-                        toast.error('仅在 Markdown 文件中支持插入')
+                        toastError('仅在 Markdown 文件中支持插入')
                         break
                     case 'unsaved':
-                        toast.error('请先保存当前文档再插入')
+                        toastError('请先保存当前文档再插入')
                         break
                     default:
-                        toast.error('插入失败，请重试')
+                        toastError('插入失败，请重试')
                         break
                 }
             } catch (cause) {
@@ -235,10 +234,10 @@ export function useUploader(): UseUploaderResult {
                     const result = await request<UploadRemoveResult>('upload/remove', { path })
                     await reload(true)
                     if (result.removed) {
-                        toast.success('文件已移入回收站')
+                        toastSuccess('文件已移入回收站')
                         return
                     }
-                    toast.error('文件已不存在，列表已刷新')
+                    toastError('文件已不存在，列表已刷新')
                 } catch (cause) {
                     toastError(cause)
                 } finally {
@@ -255,7 +254,7 @@ export function useUploader(): UseUploaderResult {
             try {
                 const result = await request<UploadRevealResult>('upload/reveal')
                 if (!result.opened) {
-                    toast.error('无法打开上传目录，请手动前往文档保存目录')
+                    toastError('无法打开上传目录，请手动前往文档保存目录')
                 }
             } catch (cause) {
                 toastError(cause)

@@ -60,7 +60,7 @@ describe('buildWechatDocFileName', () => {
 
 describe('readWechatDocSlot', () => {
     it('从文件名还原文章位序号', () => {
-        expect(readWechatDocSlot('01-如何设计中转平台.md')).toBe(1)
+        expect(readWechatDocSlot('01-如何设计云开发服务器.md')).toBe(1)
         expect(readWechatDocSlot('08-复盘.md')).toBe(8)
     })
 

@@ -7,7 +7,6 @@
  * 未留存提示词（历史数据或已过期清理）显示空态文案而不是报错；正文只按纯文本展示，不解析 Markdown。
  */
 import { Copy } from 'lucide-react'
-import { toast } from 'sonner'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@components/ui/card'
 import {
     Dialog,
@@ -24,6 +23,7 @@ import { toErrorDetail } from '@shared/utils/errorText'
 import { formatCredits, formatDateTime, formatDuration, formatTokens } from '@shared/utils/format'
 import { Alert } from '@webview/components/Alert'
 import { Button } from '@webview/components/Button'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { JSX } from 'react'
 import { readModuleLabel } from '../utils'
 
@@ -45,10 +45,10 @@ export function UsagePromptDialog({ item, prompt, error, onClose }: UsagePromptD
         }
         const isSuccess = await copyToClipboard(content)
         if (isSuccess) {
-            toast.success('提示词已复制')
+            toastSuccess('提示词已复制')
             return
         }
-        toast.error('复制失败，请手动选中后复制')
+        toastError('复制失败，请手动选中后复制')
     }
 
     return (

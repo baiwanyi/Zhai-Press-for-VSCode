@@ -4,7 +4,6 @@
  * 关键约束：前端超时略大于宿主侧；同一时刻仅一次生成，卸载走 abort；草案不落库，失败经 sonner 提示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     OutlineActContext,
     OutlineClueContext,
@@ -13,7 +12,7 @@ import type {
     VolumeChaptersGenerateResult,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import type { CharacterCard, OutlineVolume, ProjectSetting } from '../../types'
 import { toSettingSnapshot } from '../../utils'
 
@@ -65,7 +64,7 @@ export function useVolumeChaptersGenerate(): VolumeChaptersGenerateState {
                     AI_REQUEST_TIMEOUT_MS,
                 )
                 if (result.chapters.length === 0) {
-                    toast.error('AI 未返回可用的章纲，请先补全卷纲的主要情节后重试')
+                    toastError('AI 未返回可用的章纲，请先补全卷纲的主要情节后重试')
                     return null
                 }
                 return result.chapters

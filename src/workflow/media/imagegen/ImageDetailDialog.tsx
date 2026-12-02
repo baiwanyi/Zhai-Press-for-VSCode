@@ -10,7 +10,6 @@
  */
 import { Copy, ExternalLink, TextCursorInput } from 'lucide-react'
 import { useMemo, useRef } from 'react'
-import { toast } from 'sonner'
 import {
     Dialog,
     DialogContent,
@@ -25,6 +24,7 @@ import { formatDateTime } from '@shared/utils/format'
 import { DeleteConfirmButton } from '@webview/blocks/DeleteConfirmButton'
 import { Button } from '@webview/components/Button'
 import { Image } from '@webview/components/Image'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { JSX } from 'react'
 import { useImageDetail } from '../hooks/useImageDetail'
 
@@ -131,9 +131,9 @@ export function ImageDetailDialog({
     const handleCopyPrompt = async (prompt: string): Promise<void> => {
         try {
             await navigator.clipboard.writeText(prompt)
-            toast.success('提示词已复制')
+            toastSuccess('提示词已复制')
         } catch {
-            toast.error('复制失败，请手动选中文本')
+            toastError('复制失败，请手动选中文本')
         }
     }
 

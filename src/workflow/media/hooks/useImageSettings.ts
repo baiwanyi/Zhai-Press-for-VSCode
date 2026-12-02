@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings, type ImageSettingsResult } from '@shared/types/imageSettings'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 参数补丁：只提交改动项，null 表示取消覆盖 */
 export type ImageSettingsPatch = Partial<Record<keyof ImageSettings, ImageSettings[keyof ImageSettings] | null>>

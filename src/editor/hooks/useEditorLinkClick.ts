@@ -6,9 +6,9 @@
  * 打开失败必须说出来，不能静默吞掉；监听挂在 document 捕获阶段，卸载必须摘除。
  */
 import { useEffect } from 'react'
-import { toast } from 'sonner'
 import { request } from '@shared/utils/bridge'
 import { isOpenableUrl } from '@shared/utils/url'
+import { toastError } from '@webview/components/Toast'
 import type { Editor } from '@tiptap/react'
 
 /** 非白名单协议的提示：宿主同样会拒绝，这里提前说清楚，避免点了没反应 */
@@ -49,11 +49,11 @@ export function useEditorLinkClick(editor: Editor | null): void {
                 return
             }
             if (!isOpenableUrl(href)) {
-                toast.error(MESSAGE_UNSUPPORTED_LINK)
+                toastError(MESSAGE_UNSUPPORTED_LINK)
                 return
             }
             void request('editor/openLink', { url: href }).catch((): void => {
-                toast.error(MESSAGE_OPEN_FAILED)
+                toastError(MESSAGE_OPEN_FAILED)
             })
         }
         document.addEventListener('click', handleClick, true)

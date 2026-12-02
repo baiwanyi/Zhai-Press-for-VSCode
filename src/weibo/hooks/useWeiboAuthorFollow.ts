@@ -6,12 +6,11 @@
  * 避免入口可点而宿主必然拒绝；同一博主的连续点击用 ref 串行化；卸载后不再回写状态、不再弹提示。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { isWeiboTimelineId } from '@shared/types/weibo'
 import type { WeiboFollowResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 /** 关注写入超时：写操作比取数更短，失败让用户立刻重试 */
@@ -59,9 +58,9 @@ export function useWeiboAuthorFollow(author: WeiboAuthorFollowTarget): WeiboAuth
                     setIsFollowing(result.following)
                     // 关注与取关各给一条回执：按钮与菜单项都随状态切换，提示让人确认这次写操作已落库
                     if (result.following) {
-                        toast.success(name.length > 0 ? `已关注 ${name}` : '已关注该博主')
+                        toastSuccess(name.length > 0 ? `已关注 ${name}` : '已关注该博主')
                     } else {
-                        toast.success('已取消关注')
+                        toastSuccess('已取消关注')
                     }
                 })
                 .catch((cause: unknown) => {

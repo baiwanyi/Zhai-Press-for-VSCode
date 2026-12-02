@@ -6,7 +6,7 @@
  * 分批渲染计数与滚动位置随之重置；未登记的路由名一律回概览首页。
  */
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import type { DashboardRoute } from '../core/routing'
 import type { JSX } from 'react'
 import { createPressProjectRoute, createPressRoute, createWechatRoute } from '../core/routing'

@@ -7,10 +7,10 @@
  * 生成期间禁用提交，结果只在字段未被手动改动时写回，避免长请求吞掉输入或让结果白等；
  * 调用方须用「卷 id + 打开状态」绑定组件 key，草稿才不会串到上一卷或上一次编辑。
  */
-import { toast } from 'sonner'
 import { Field, FieldGroup, FieldLabel } from '@components/ui/field'
 import { Input } from '@components/ui/input'
 import { Dialog } from '@webview/components/Dialog'
+import { toastSuccess, toastInfo } from '@webview/components/Toast'
 import type { CharacterCard, OutlineVolume, ProjectSetting } from '../../types'
 import type { JSX } from 'react'
 import { VolumeEditAiField } from '../block/VolumeEditAiField'
@@ -60,7 +60,7 @@ export function VolumeEditDialog({
         onNotice:
             onNotice ??
             ((message): void => {
-                toast.info(message)
+                toastInfo(message)
             }),
     })
 
@@ -73,7 +73,7 @@ export function VolumeEditDialog({
             return
         }
         onSave(volume.id, patch)
-        toast.success('卷纲已保存')
+        toastSuccess('卷纲已保存')
         onOpenChange(false)
     }
 

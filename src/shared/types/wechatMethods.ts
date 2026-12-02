@@ -20,7 +20,7 @@ export const WECHAT_METHODS = {
     accountRemove: 'wechat/account/remove',
     /** 账号：选中 */
     accountSelect: 'wechat/account/select',
-    /** 账号：同步至中转平台 */
+    /** 账号：同步至云开发服务器 */
     accountSync: 'wechat/account/sync',
     /** 账号：连通性测试 */
     accountTest: 'wechat/account/test',

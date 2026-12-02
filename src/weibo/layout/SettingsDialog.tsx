@@ -13,13 +13,13 @@
  * 下拉仍按默认城市展示，口径与热搜同城页保持一致；名单保存后由取数 hook 即时过滤。
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select'
 import { Textarea } from '@components/ui/textarea'
 import { buildWeiboCityOptions, type WeiboBlockRules } from '@shared/types/weibo'
 import { formatWeiboBlockListText, parseWeiboBlockListText } from '@shared/utils/weiboBlock'
 import { Dialog } from '@webview/components/Dialog'
+import { toastSuccess } from '@webview/components/Toast'
 import type { WeiboBlockListController } from '../hooks/useWeiboBlockList'
 import type { JSX } from 'react'
 
@@ -118,7 +118,7 @@ export function SettingsDialog({
                 // 走统一关闭路径：草稿清理与下次打开的初始值只有一处
                 handleOpenChange(false)
                 // 一次提交可能同时改了城市与名单：统一给一条回执，不按子项各弹一条
-                toast.success('设置已保存')
+                toastSuccess('设置已保存')
             })
             .finally(() => {
                 // 失败也要放开：草稿已保留，用户可以直接改完再保存

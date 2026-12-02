@@ -10,7 +10,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { WeiboUserRemarkResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 export interface WeiboUserRemarkController {

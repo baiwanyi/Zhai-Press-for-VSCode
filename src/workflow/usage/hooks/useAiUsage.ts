@@ -6,10 +6,10 @@
  * 避免表格闪空；只有手动刷新带 force 跳过节流，页面可见时的 30 秒静默同步走普通查询。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type { AiUsageListResult, AiUsageModule, AiUsageRange } from '@shared/types/aiUsage'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastSuccess } from '@webview/components/Toast'
 import { POLL_INTERVAL_MS } from '../constants'
 
 /** 一次请求的版本与是否强制重扫：版本变更触发 effect，force 原样透传宿主 */
@@ -54,7 +54,7 @@ export function useAiUsage(
                     setError(null)
                     // 只有手动刷新才提示：轮询与翻页静默完成，不打扰阅读
                     if (requestState.force) {
-                        toast.success('用量已刷新')
+                        toastSuccess('用量已刷新')
                     }
                 }
             } catch (cause) {

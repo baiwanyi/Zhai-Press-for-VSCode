@@ -5,10 +5,10 @@
  * 建议只作候选、不直接写盘，调用方勾选后才追加到成长线。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { GrowthAnalyzeRequest, GrowthAnalyzeResult, GrowthPointSuggestion } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastInfo } from '@webview/components/Toast'
+
 
 /** AI 通道前端超时：略大于宿主 90s，避免前端先于宿主超时 */
 const AI_REQUEST_TIMEOUT_MS = 110_000
@@ -44,7 +44,7 @@ export function useGrowthAnalysis(): GrowthAnalysisState {
                 )
                 setSuggestions(result.points)
                 if (result.points.length === 0) {
-                    toast.info('未在正文中识别到明确的成长变化')
+                    toastInfo('未在正文中识别到明确的成长变化')
                 }
                 return result.points
             } catch (cause) {

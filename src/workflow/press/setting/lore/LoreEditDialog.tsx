@@ -11,7 +11,6 @@
 import { cn } from 'cn'
 import { Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import {
     Dialog,
     DialogContent,
@@ -27,6 +26,7 @@ import { AiTextareaField } from '@webview/blocks/AiTextareaField'
 import { Badge } from '@webview/blocks/Badge'
 import { CoverFigure } from '@webview/blocks/CoverFigure'
 import { Button } from '@webview/components/Button'
+import { toastError } from '@webview/components/Toast'
 import { useLoreDescriptionGenerate } from './useLoreDescriptionGenerate'
 import type { CharacterCard, LoreEntry, LoreKind, ProjectSetting } from '../../types'
 import type { JSX } from 'react'
@@ -112,7 +112,7 @@ export function LoreEditDialog({
     const handleGenerateDescription = async (): Promise<void> => {
         const name = draft.name.trim()
         if (name.length === 0) {
-            toast.error('请先填写名称，AI 需要它作为生成的核心事实')
+            toastError('请先填写名称，AI 需要它作为生成的核心事实')
             return
         }
         const content = await generateDescription({

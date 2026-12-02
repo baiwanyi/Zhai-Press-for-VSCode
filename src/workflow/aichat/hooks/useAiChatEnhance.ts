@@ -7,8 +7,8 @@
  */
 import { useCallback, useState } from 'react'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { ENHANCE_TIMEOUT_MS } from '@shared/utils/timeouts'
+import { toastError } from '@webview/components/Toast'
 
 interface UseAiChatEnhanceResult {
     /** 增强请求进行中：输入卡片的按钮转圈并丢弃重复点击 */

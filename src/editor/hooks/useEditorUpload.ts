@@ -7,10 +7,10 @@
  * 监听必须挂在捕获阶段并阻止冒泡，否则 ProseMirror 会先把图片当成 URL 或 HTML 处理掉。
  */
 import { useCallback, useEffect } from 'react'
-import { toast } from 'sonner'
 import type { UploadFileItem, UploadResult } from '@shared/types/upload'
 import { request } from '@shared/utils/bridge'
 import { ZHAI_PATH_PREFIX } from '@shared/utils/zhaiPath'
+import { toastSuccess, toastError, toastWarning, toastLoading } from '@webview/components/Toast'
 import type { Editor } from '@tiptap/react'
 
 /** 上传超时：与上传页一致，按单批整体计时 */
@@ -75,16 +75,16 @@ export function useEditorUpload(editor: Editor | null): void {
                 .filter((file) => file.size > 0 && file.size <= MAX_FILE_BYTES)
             const dropped = files.length - accepted.length
             if (accepted.length === 0) {
-                toast.error(`文件为空或超过 ${String(MAX_FILE_BYTES / 1024 / 1024)} MB，已取消上传`)
+                toastError(`文件为空或超过 ${String(MAX_FILE_BYTES / 1024 / 1024)} MB，已取消上传`)
                 return
             }
             if (dropped > 0) {
-                toast.warning(
+                toastWarning(
                     `已跳过 ${String(dropped)} 个文件：超过 ${String(MAX_FILE_BYTES / 1024 / 1024)} MB 或单批最多 ${String(MAX_FILE_COUNT)} 个`,
                 )
             }
             void (async (): Promise<void> => {
-                const toastId = toast.loading('正在上传文件…')
+                const toastId = toastLoading('正在上传文件…')
                 try {
                     const uploadItems: Array<{ name: string; dataBase64: string }> = []
                     for (const file of accepted) {
@@ -94,7 +94,7 @@ export function useEditorUpload(editor: Editor | null): void {
                         }
                     }
                     if (uploadItems.length === 0) {
-                        toast.error('文件读取失败，请重试', { id: toastId })
+                        toastError('文件读取失败，请重试', { id: toastId })
                         return
                     }
                     const result = await request<UploadResult>(
@@ -105,13 +105,13 @@ export function useEditorUpload(editor: Editor | null): void {
                     // 宿主逐条回报跳过原因：全失败必须说失败，部分失败要在成功文案里带出数量
                     const skipped = result.skipped.length
                     if (result.uploaded.length === 0) {
-                        toast.error(skipped > 0 ? `${String(skipped)} 个文件未能上传` : '没有文件被上传', {
+                        toastError(skipped > 0 ? `${String(skipped)} 个文件未能上传` : '没有文件被上传', {
                             id: toastId,
                         })
                         return
                     }
                     insertUploaded(result.uploaded)
-                    toast.success(
+                    toastSuccess(
                         skipped > 0
                             ? `已插入 ${String(result.uploaded.length)} 个文件，${String(skipped)} 个失败`
                             : `已插入 ${String(result.uploaded.length)} 个文件`,
@@ -120,7 +120,7 @@ export function useEditorUpload(editor: Editor | null): void {
                 } catch (cause) {
                     // 带出真实原因：之前只显示通用文案，把「协议没人处理」这类错误藏在里面无法排查
                     const reason = cause instanceof Error ? cause.message : String(cause)
-                    toast.error(`上传失败：${reason}`, { id: toastId })
+                    toastError(`上传失败：${reason}`, { id: toastId })
                 }
             })()
         }

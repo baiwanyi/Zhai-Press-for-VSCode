@@ -5,10 +5,10 @@
  * 平台不支持剪贴板图片时给明确提示，不静默失败。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import type { StockCopyResult } from '@shared/types/stock'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 interface UseStockCopyOptions {
     /** 复制成功：宿主可能刚完成首次下载，页面据此刷新已下载列表与配额 */
@@ -31,11 +31,11 @@ export function useStockCopy(options?: UseStockCopyOptions): UseStockCopyResult 
             try {
                 const result = await request<StockCopyResult>('stock/copy', { id })
                 if (result.copied) {
-                    toast.success('图片已复制到剪贴板')
+                    toastSuccess('图片已复制到剪贴板')
                     onCopied?.(id)
                     return
                 }
-                toast.error(
+                toastError(
                     result.reason === 'unsupported'
                         ? '当前系统不支持复制图片，可改用「插入到文章」'
                         : '复制失败，请重试',

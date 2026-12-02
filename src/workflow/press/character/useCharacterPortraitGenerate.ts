@@ -8,12 +8,11 @@
  * 作品设定不进正文：长篇世界观混进提示词会压过人物主体。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { ImageGenerateResult } from '@shared/types/imageGenerate'
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings, type ImageSettingsResult } from '@shared/types/imageSettings'
 import type { MediaItem } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { composeSettingContext } from '@webview/workflow/media/utils/prompt/sections'
 import type { PromptSettingSnapshot } from '@webview/workflow/media/utils/prompt/sections'
 import type { CharacterCard } from '../types'
@@ -106,7 +105,7 @@ export function useCharacterPortraitGenerate(dirPath: string): CharacterPortrait
                     },
                     GENERATE_TIMEOUT_MS,
                 )
-                toast.success('角色形象已生成，保存人物卡后生效')
+                toastSuccess('角色形象已生成，保存人物卡后生效')
                 return result.image
             } catch (cause) {
                 // 超时或失败后宿主可能仍在出图：主动取消释放单任务锁，避免下一次点击被拒

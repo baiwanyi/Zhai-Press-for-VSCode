@@ -14,7 +14,6 @@
  */
 import { Check, CornerDownLeft } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@components/ui/field'
 import {
     InputGroup,
@@ -29,6 +28,7 @@ import { Switch } from '@components/ui/switch'
 import { WEIBO_GROUP_NAME_MAX } from '@shared/types/weibo'
 import { Button } from '@webview/components/Button'
 import { Dialog } from '@webview/components/Dialog'
+import { toastSuccess } from '@webview/components/Toast'
 import { useTrimmedInput } from '@webview/hooks/useTrimmedInput'
 import type { JSX } from 'react'
 import { useWeiboUserGroups } from '../hooks/useWeiboUserGroups'
@@ -106,7 +106,7 @@ export function UserGroupDialog({ uid, userName, isOpen, onOpenChange, onSaved }
             resetName()
             setIsPublic(false)
             setDraftIds([...base, group.id])
-            toast.success(`已新建分组「${group.name}」，保存后生效`)
+            toastSuccess(`已新建分组「${group.name}」，保存后生效`)
         })
     }, [
         create,
@@ -128,7 +128,7 @@ export function UserGroupDialog({ uid, userName, isOpen, onOpenChange, onSaved }
             // 走统一的关闭路径：草稿、名称与「公开」开关一起清掉，否则下次打开会残留上一次的输入
             handleOpenChange(false)
             onSaved?.()
-            toast.success('分组已更新')
+            toastSuccess('分组已更新')
         })
     }, [handleOpenChange, onSaved, save, selectedIds])
 

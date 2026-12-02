@@ -13,6 +13,8 @@ export const CLOUDBASE_DEVICE_METHODS = {
     logout: 'cloudbase/device/logout',
     /** 用配对码绑定设备 */
     pair: 'cloudbase/device/pair',
+    /** 签发一次性配对码（只返回码与有效期，不替用户绑定） */
+    issuePairingCode: 'cloudbase/device/issuePairingCode',
     /** 吊销指定设备 */
     revoke: 'cloudbase/device/revoke',
     /** 配对与会话状态 */

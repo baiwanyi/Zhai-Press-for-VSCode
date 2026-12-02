@@ -12,11 +12,11 @@
  */
 import { DOMSerializer } from '@tiptap/pm/model'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { isEditorSnapshotMessage } from '@shared/types/editor'
 import type { EditorBlock, EditorChangeResult, EditorSnapshotMessage } from '@shared/types/editor'
 import { onState, request } from '@shared/utils/bridge'
 import { describeError } from '@shared/utils/errorText'
+import { toastError, toastWarning, toastDismiss } from '@webview/components/Toast'
 import type { BlockBaseline } from '../blocks/blockDiff'
 import type { Editor } from '@tiptap/react'
 import { buildBlockChanges, pairBaseline } from '../blocks/blockDiff'
@@ -119,7 +119,7 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
             // 首次快照晚于用户输入时，setContent 会把这段输入整篇覆盖，且没有 path 可回写：
             // 至少要把「丢了什么」说出来，否则用户只看到刚写的内容凭空消失
             if (versionRef.current === 0 && editor.state.doc.textContent.length > 0) {
-                toast.warning(MESSAGE_SNAPSHOT_REPLACED, { id: TOAST_ID_REPLACED })
+                toastWarning(MESSAGE_SNAPSHOT_REPLACED, { id: TOAST_ID_REPLACED })
             }
             editor.commands.setContent(snapshot.blocks.map((block) => block.html).join(''), { emitUpdate: false })
             editor.setEditable(snapshot.editable)
@@ -142,7 +142,7 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
                 const snapshot = await request<EditorSnapshotMessage>('editor/snapshot')
                 applySnapshot(snapshot, force)
             } catch (error) {
-                toast.error(MESSAGE_FAILED, { id: TOAST_ID_FAILED, description: describeFailure(error) })
+                toastError(MESSAGE_FAILED, { id: TOAST_ID_FAILED, description: describeFailure(error) })
             }
         },
         [applySnapshot],
@@ -175,7 +175,7 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
         }
         if (!editor.isEditable) {
             // 只读时静默 return 会让用户以为「改了没保存」，实际是编辑命令全被拦下
-            toast.warning('当前文档为只读，改动不会写回', { id: TOAST_ID_READONLY })
+            toastWarning('当前文档为只读，改动不会写回', { id: TOAST_ID_READONLY })
             return false
         }
         if (pathRef.current.length === 0) {
@@ -187,7 +187,7 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
                 await loadSnapshot(true)
             }
             if (pathRef.current.length === 0) {
-                toast.warning(MESSAGE_NO_SNAPSHOT, { id: TOAST_ID_NO_SNAPSHOT })
+                toastWarning(MESSAGE_NO_SNAPSHOT, { id: TOAST_ID_NO_SNAPSHOT })
                 return false
             }
         }
@@ -205,19 +205,19 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
             if (result.stale) {
                 // 外部已改动：放弃本次输入，以宿主内容为准，避免覆盖别人的修改
                 await loadSnapshot(true)
-                toast.warning(MESSAGE_STALE, { id: TOAST_ID_STALE })
+                toastWarning(MESSAGE_STALE, { id: TOAST_ID_STALE })
                 return false
             }
             if (result.failed === true) {
                 // applyEdit 被拒绝或落盘失败：编辑器里已经改好，磁盘上却没有——必须说
-                toast.error('改动未能保存：请确认文件未被占用或设为只读', { id: TOAST_ID_FAILED })
+                toastError('改动未能保存：请确认文件未被占用或设为只读', { id: TOAST_ID_FAILED })
                 return false
             }
             if (result.appliedBlocks === 0) {
                 // 区间被转换环节整体放弃（越界、重叠、合并单元格等）：磁盘上什么都没变。
                 // 此时绝不能刷新 baseline——一旦按旧内容对齐，之后每次输入都会算成同一批无效区间，
                 // 表现就是「怎么改都不保存」且没有任何提示。
-                toast.error(MESSAGE_DISCARDED, { id: TOAST_ID_DISCARDED })
+                toastError(MESSAGE_DISCARDED, { id: TOAST_ID_DISCARDED })
                 return false
             }
             // 偏移基准必须跟着宿主刷新：写入会改变正文长度，旧区间再也对不上新内容
@@ -226,13 +226,13 @@ export function useEditorDocument(editor: Editor | null): EditorDocumentState {
             }
             versionRef.current = result.version
             // 回写成功即收起上一次的失败提示，避免旧错误一直挂在屏幕上
-            toast.dismiss(TOAST_ID_FAILED)
-            toast.dismiss(TOAST_ID_DISCARDED)
-            toast.dismiss(TOAST_ID_STALE)
-            toast.dismiss(TOAST_ID_NO_SNAPSHOT)
+            toastDismiss(TOAST_ID_FAILED)
+            toastDismiss(TOAST_ID_DISCARDED)
+            toastDismiss(TOAST_ID_STALE)
+            toastDismiss(TOAST_ID_NO_SNAPSHOT)
             return true
         } catch (error) {
-            toast.error(MESSAGE_FAILED, { id: TOAST_ID_FAILED, description: describeFailure(error) })
+            toastError(MESSAGE_FAILED, { id: TOAST_ID_FAILED, description: describeFailure(error) })
             return false
         }
     }, [editor, loadSnapshot])

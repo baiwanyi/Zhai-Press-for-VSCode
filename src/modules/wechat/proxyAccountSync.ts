@@ -1,12 +1,12 @@
 /**
- * 账号同步传输：把本地账号信息推送到中转平台，并用平台回写的动作范围落库。
+ * 账号同步传输：把本地账号信息推送到云开发服务器，并用平台回写的动作范围落库。
  * 复用约定：复用 ProxySession 的请求管线（超时、包络校验、错误归一），
  * 本层只组织同步字段并把失败翻成可重试的中文提示，不持有任何凭据。
  * 关键约束：同步内容**不含** AppSecret、access_token、refreshToken、sessionToken、
  * 文章正文与本地目录；字段由本层显式构造，不接受前端透传的任意键。
  */
-import { ProxyClientError } from '@modules/deviceAuth/proxySession'
-import type { ProxySession } from '@modules/deviceAuth/proxySession'
+import { ProxyClientError } from '@modules/cloudbase/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
 import type { WechatAccountStatus, WechatAccountType } from '@shared/types/wechat'
 
 /** 同步字段：与账号同步契约的七项内容一一对应 */
@@ -38,7 +38,7 @@ export interface WechatAccountSyncTransport {
 }
 
 /** 未配置平台基址时的统一提示，与设备类方法共用一句 */
-const UNCONFIGURED_MESSAGE = '尚未配置中转平台地址：请在设置中填写云开发环境 ID 后重试'
+const UNCONFIGURED_MESSAGE = '尚未配置云开发服务器地址：请在设置中填写云开发环境 ID 后重试'
 
 /** 收窄平台回写的动作范围：只保留非空字符串，脏值丢弃而不是整条失败 */
 function readActionScope(value: unknown): string[] {

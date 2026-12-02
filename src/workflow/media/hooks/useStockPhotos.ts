@@ -11,7 +11,6 @@
  * 首屏加载与追加加载分开，骨架只在首屏出现；强制刷新保留旧列表，不闪骨架。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     StockOrderBy,
     StockOrientation,
@@ -20,7 +19,8 @@ import type {
     StockThumbResult,
 } from '@shared/types/stock'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
+
 
 /** 关键词防抖：太短会让每敲一个字都打掉一次配额 */
 const SEARCH_DEBOUNCE_MS = 400
@@ -217,7 +217,7 @@ export function useStockPhotos({ isEnabled }: UseStockPhotosOptions): UseStockPh
             try {
                 const result = await request<StockThumbResult>('stock/thumb', { id })
                 if (result.thumbUrl === null) {
-                    toast.error('缩略图仍无法获取，请稍后重试')
+                    toastError('缩略图仍无法获取，请稍后重试')
                     return
                 }
                 const thumbUrl = result.thumbUrl

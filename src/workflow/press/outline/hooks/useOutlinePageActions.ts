@@ -6,11 +6,10 @@
  * uri 用 JSON 数组编码避免盘符冒号歧义；列表筛选 state 仍由页面持有，本 Hook 只管动作与对话框。
  */
 import { useState } from 'react'
-import { toast } from 'sonner'
 import type { AiContextAddInlineResult } from '@shared/types/aiChat'
 import type { PressExtractedVolume } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import type { CreatedOutlineNode } from '../../hooks/usePressMutations'
 import type {
     OutlineExtractTarget,
@@ -325,22 +324,22 @@ export function useOutlinePageActions({
                 return
             }
             if (result.volumes.length === 0) {
-                toast.info(result.message)
+                toastInfo(result.message)
                 return
             }
             const written = onExtractOutline(result.volumes, target)
             if (target.mode === 'all') {
                 // 重建后的卷章 id 全部换新，旧选中项已失效，回到默认的首章
                 setSelectedChapterId(null)
-                toast.success(`${result.message}，已替换当前大纲（${String(written)} 章）`)
+                toastSuccess(`${result.message}，已替换当前大纲（${String(written)} 章）`)
                 return
             }
             // 范围提取不改动章 id，选中项可以保留
             if (written === 0) {
-                toast.info('所选卷章在大纲里没有对应位置：确认大纲卷名带「第N卷」，或先用全篇重建')
+                toastInfo('所选卷章在大纲里没有对应位置：确认大纲卷名带「第N卷」，或先用全篇重建')
                 return
             }
-            toast.success(`${result.message}，已刷新 ${String(written)} 章章纲`)
+            toastSuccess(`${result.message}，已刷新 ${String(written)} 章章纲`)
         }
         void run().catch(toastError)
     }

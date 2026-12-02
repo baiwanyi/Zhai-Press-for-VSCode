@@ -7,7 +7,7 @@
  * 每次成功写入都要回调 onCommitted 立即落盘，否则会被 500ms 回写防抖当成「没保存」。
  */
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { toastError } from '@webview/components/Toast'
 import type { FrozenRange } from '../selection/formatCommands'
 import type { Editor } from '@tiptap/react'
 import { ensureEditable } from '../core/editableGuard'
@@ -54,12 +54,12 @@ export function useLinkEditor(editor: Editor, range: FrozenRange, onCommitted: (
             return
         }
         if (editor.schema.marks.link === undefined) {
-            toast.error('当前编辑器未启用链接')
+            toastError('当前编辑器未启用链接')
             return
         }
         // 没有选中文字就无从套链接：静默不弹面板会让人以为按钮坏了
         if (range.from >= range.to) {
-            toast.error('请先选中要加链接的文字')
+            toastError('请先选中要加链接的文字')
             return
         }
         // 已有链接预填进来便于改地址：按菜单冻结的范围读，点击态下选区只有塌陷光标
@@ -74,16 +74,16 @@ export function useLinkEditor(editor: Editor, range: FrozenRange, onCommitted: (
             return
         }
         if (range.from >= range.to) {
-            toast.error('请先选中要加链接的文字')
+            toastError('请先选中要加链接的文字')
             return
         }
         const href = normalizeLinkHref(value)
         if (href === null) {
-            toast.error('链接地址不可用：仅支持 http(s)、mailto 或站内路径')
+            toastError('链接地址不可用：仅支持 http(s)、mailto 或站内路径')
             return
         }
         if (!applySelectionLink(editor, range, href)) {
-            toast.error('链接未能写入：请重新选中文字后再试')
+            toastError('链接未能写入：请重新选中文字后再试')
             return
         }
         setHasLink(true)
@@ -97,7 +97,7 @@ export function useLinkEditor(editor: Editor, range: FrozenRange, onCommitted: (
             return
         }
         if (!removeSelectionLink(editor, range)) {
-            toast.error('取消链接未生效：请重新选中文字后再试')
+            toastError('取消链接未生效：请重新选中文字后再试')
             return
         }
         setHasLink(false)

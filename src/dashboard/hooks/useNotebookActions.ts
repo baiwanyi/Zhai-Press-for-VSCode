@@ -6,7 +6,6 @@
  * 删除会连带把其中笔记移入回收站，成功提示要带上笔记条数，避免用户以为笔记已彻底消失。
  */
 import { useCallback } from 'react'
-import { toast } from 'sonner'
 import type {
     CreateNotebookResult,
     DeleteNotebookResult,
@@ -14,6 +13,7 @@ import type {
     PinNotebooksRequest,
     RenameNotebookResult,
 } from '@shared/types/notebook'
+import { toastSuccess, toastError } from '@webview/components/Toast'
 import type { PendingScope } from './usePendingAction'
 import { callHostRequest } from '../core/actionRunner'
 import { formatNoteDeleteFailure } from '../note/utils'
@@ -46,7 +46,7 @@ export function useNotebookActions(options: NotebookActionsOptions): NotebookAct
                     return false
                 }
                 await onCompleted()
-                toast.success(`已创建笔记本：${result.notebook.name}`)
+                toastSuccess(`已创建笔记本：${result.notebook.name}`)
                 return true
             } finally {
                 tracker.end('notebook-create')
@@ -65,7 +65,7 @@ export function useNotebookActions(options: NotebookActionsOptions): NotebookAct
                     return false
                 }
                 await onCompleted()
-                toast.success(`笔记本已重命名为：${result.name}`)
+                toastSuccess(`笔记本已重命名为：${result.name}`)
                 return true
             } finally {
                 tracker.end('notebook-rename')
@@ -85,14 +85,14 @@ export function useNotebookActions(options: NotebookActionsOptions): NotebookAct
                 }
                 await onCompleted()
                 if (result.deleted) {
-                    toast.success(
+                    toastSuccess(
                         result.trashedNotes > 0
                             ? `笔记本已删除，${String(result.trashedNotes)} 篇笔记已移入回收站`
                             : '笔记本已删除',
                     )
                 }
                 if (result.failures.length > 0) {
-                    toast.error(formatNoteDeleteFailure(result.failures))
+                    toastError(formatNoteDeleteFailure(result.failures))
                 }
                 return result
             } finally {

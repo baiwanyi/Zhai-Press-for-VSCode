@@ -18,7 +18,6 @@
  * 作用域粒度由 contentScope.readScopeDir 决定（微博 / 笔记文档 / 作品 / 公众号批次），跨作用域不共用。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { readAiStep } from '@shared/types/aiChat'
 import type {
     AiContextRef,
@@ -31,6 +30,7 @@ import type {
 } from '@shared/types/aiChat'
 import { onStream, request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastInfo } from '@webview/components/Toast'
 import type { Phase } from '../utils/chat/view'
 import { patchMessage, upsertStep } from '../utils/chat/session'
 import { appendNoticeMessage, applyDonePatch, readContextUsage, readStreamEvent } from '../utils/chat/stream'
@@ -280,10 +280,10 @@ export function useAiChatSession({
                 // 引用已随消息提交并落库，待发送清单即时清空
                 setContexts([])
                 if (result.skippedContexts.length > 0) {
-                    toast.info(`已跳过失效引用：${result.skippedContexts.join('、')}`)
+                    toastInfo(`已跳过失效引用：${result.skippedContexts.join('、')}`)
                 }
                 if (result.skippedRules.length > 0) {
-                    toast.info(`已跳过超长或不可读的规则：${result.skippedRules.join('、')}`)
+                    toastInfo(`已跳过超长或不可读的规则：${result.skippedRules.join('、')}`)
                 }
                 // 等待期间用户点了停止：消息照常入列，但不再挂流锚点、不把阶段推回生成中
                 // （否则宿主的流末已过去，界面会停在无人推进的流式态），也不清空输入

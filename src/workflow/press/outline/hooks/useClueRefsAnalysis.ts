@@ -5,10 +5,10 @@
  * 建议只作候选，不直接写盘，调用方勾选后才应用到伏笔引用。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { ClueRefsAnalyzeRequest, ClueRefsAnalyzeResult, ClueRefSuggestion } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastInfo } from '@webview/components/Toast'
+
 
 /** AI 通道前端超时：略大于宿主 90s，避免前端先于宿主超时 */
 const AI_REQUEST_TIMEOUT_MS = 110_000
@@ -44,7 +44,7 @@ export function useClueRefsAnalysis(): ClueRefsAnalysisState {
                 )
                 setSuggestions(result.refs)
                 if (result.refs.length === 0) {
-                    toast.info('未在正文中识别到明确的伏笔位置')
+                    toastInfo('未在正文中识别到明确的伏笔位置')
                 }
                 return result.refs
             } catch (cause) {

@@ -7,7 +7,6 @@
  * 导入期间页面保持可交互，取消只请求宿主在章节边界停下，已写章节不回滚。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     PressAudience,
     PressImportCandidate,
@@ -16,8 +15,9 @@ import type {
     PressImportStartResult,
 } from '@shared/types/press'
 import { HostRequestError, onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo, toastLoading } from '@webview/components/Toast'
+
 
 /** 进度提示的固定 toast id：同一任务的进度与终态始终更新同一条提示 */
 const IMPORT_TOAST_ID = 'press-import'
@@ -101,21 +101,21 @@ export function usePressImport(): PressImportState {
                 return
             }
             if (progress.status === 'running') {
-                toast.loading(progress.message, { id: IMPORT_TOAST_ID })
+                toastLoading(progress.message, { id: IMPORT_TOAST_ID })
                 return
             }
             jobIdRef.current = ''
             setIsImporting(false)
             if (progress.status === 'completed') {
                 setCandidate(null)
-                toast.success(progress.message, { id: IMPORT_TOAST_ID })
+                toastSuccess(progress.message, { id: IMPORT_TOAST_ID })
                 return
             }
             if (progress.status === 'cancelled') {
-                toast.info(progress.message, { id: IMPORT_TOAST_ID })
+                toastInfo(progress.message, { id: IMPORT_TOAST_ID })
                 return
             }
-            toast.error(progress.message, { id: IMPORT_TOAST_ID })
+            toastError(progress.message, { id: IMPORT_TOAST_ID })
         })
     }, [])
 
@@ -125,7 +125,7 @@ export function usePressImport(): PressImportState {
             const next = await request<PressImportCandidate | null>('press/import/pick', undefined, PICK_TIMEOUT_MS)
             setCandidate(next)
         } catch (cause) {
-            toast.error(toImportErrorMessage(cause))
+            toastError(toImportErrorMessage(cause))
         } finally {
             setIsPicking(false)
         }
@@ -137,7 +137,7 @@ export function usePressImport(): PressImportState {
                 return false
             }
             setIsImporting(true)
-            toast.loading('正在准备导入…', { id: IMPORT_TOAST_ID })
+            toastLoading('正在准备导入…', { id: IMPORT_TOAST_ID })
             try {
                 const started = await request<PressImportStartResult>('press/import/start', {
                     token: candidate.token,
@@ -148,7 +148,7 @@ export function usePressImport(): PressImportState {
                 return true
             } catch (cause) {
                 setIsImporting(false)
-                toast.error(toImportErrorMessage(cause), { id: IMPORT_TOAST_ID })
+                toastError(toImportErrorMessage(cause), { id: IMPORT_TOAST_ID })
                 return false
             }
         },

@@ -14,7 +14,7 @@ import { useImageLibrary } from '@webview/workflow/media/hooks/useImageLibrary'
 const { requestMock, toastErrorMock } = vi.hoisted(() => ({ requestMock: vi.fn(), toastErrorMock: vi.fn() }))
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
-vi.mock('@shared/utils/error', () => ({ toastError: toastErrorMock }))
+vi.mock('@webview/components/Toast', () => ({ toastError: toastErrorMock }))
 
 const ITEM: MediaItem = {
     id: '20260101010101ABCD12',

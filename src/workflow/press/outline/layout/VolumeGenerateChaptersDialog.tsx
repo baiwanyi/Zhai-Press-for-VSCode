@@ -5,13 +5,13 @@
  */
 import { Loader2, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupText } from '@components/ui/input-group'
 import type { OutlineActContext, OutlineClueContext, VolumeChapterDraft } from '@shared/types/press'
 import { Badge } from '@webview/blocks/Badge'
 import { Dialog } from '@webview/components/Dialog'
 import { OptionSelect } from '@webview/components/OptionSelect'
+import { toastInfo } from '@webview/components/Toast'
 import type { CharacterCard, OutlineVolume, ProjectSetting } from '../../types'
 import type { VolumeChapterWriteMode } from '../../utils'
 import type { JSX } from 'react'
@@ -194,7 +194,7 @@ export function VolumeGenerateChaptersDialog({
                                     setDrafts([])
                                     setSelectedIndexes([])
                                     if (drafts.length > 0 || isGenerating) {
-                                        toast.info('写入方式已变更，请重新生成章纲')
+                                        toastInfo('写入方式已变更，请重新生成章纲')
                                     }
                                 }}
                             />

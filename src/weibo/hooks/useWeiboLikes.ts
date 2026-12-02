@@ -7,13 +7,13 @@
  * 切走再切回沿用已取内容，不重复打同一页；屏蔽规则在返回前过滤，页码与总数仍按上游口径保留。
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
-import { toast } from 'sonner'
 import type { WeiboBlockRules, WeiboLikesResult } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
 import { mergeById } from '@shared/utils/mergeById'
 import { EMPTY_WEIBO_BLOCK_RULES, filterWeiboPosts } from '@shared/utils/weiboBlock'
+import { toastMessage } from '@webview/components/Toast'
 import type { FeedState, WeiboFeedController } from './useWeiboFeed'
 
 /** 取数模式：刷新重取第一页，翻页按下一页页码追加 */
@@ -124,7 +124,7 @@ export function useWeiboLikes(
             }
             dispatch({ type: mode === 'refresh' ? 'refresh-success' : 'more-success', result })
             if (mode === 'refresh' && result.posts.length === 0 && stateRef.current.posts.length > 0) {
-                toast('点赞列表暂时是空的')
+                toastMessage('点赞列表暂时是空的')
             }
         } catch (cause) {
             if (seqRef.current !== seq) {

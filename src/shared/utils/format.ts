@@ -1,10 +1,38 @@
 /**
- * 展示层时间与数值格式化及文本空值兜底：本地年月日时分、相对时间、token 紧凑折算、耗时与积分。
+ * 展示层时间与数值格式化、日期键及文本空值兜底：本地年月日时分、时钟时间、相对时间、日期键、
+ * token 紧凑折算、耗时、积分与千分位计数。
  * 复用约定：均为无副作用的纯函数，仪表盘、用量账单、对话工具栏与写作面板共用同一展示口径；
- * 相对时间基于原生 Intl，不引入日期库。
+ * 相对时间与千分位计数均基于原生 Intl，不引入日期库；Webview 与宿主服务共用同一套日期键口径。
  * 关键约束：无效时间一律返回空串，由调用方决定「未知 / 从未构建」等业务文案；
- * token 折算统一保留一位小数、耗时按毫秒 / 秒 / 分秒三档展示、积分保留两位小数，避免各页精度不一致。
+ * 本地日期键用 getFullYear/getMonth/getDate 生成，避免 toISOString 的 UTC 偏移把日期算错一天；
+ * token 折算统一保留一位小数、耗时按毫秒 / 秒 / 分秒三档展示、积分保留两位小数，避免各页精度不一致；
+ * 千分位计数只负责国际化分组，取整与无效值兜底由调用方按业务口径决定。
  */
+
+/** 千分位格式化器：计数与分布值共用同一口径 */
+const NUMBER_FORMATTER = new Intl.NumberFormat('zh-CN')
+
+/**
+ * 整数千分位展示：只做分组，不做取整与兜底——调用方先按业务口径处理数值再传入。
+ * 统计页对非有限数回落 0，资源点对数值先取整，两种口径都由调用方表达，本函数不替其决定。
+ */
+export function formatCount(value: number): string {
+    return NUMBER_FORMATTER.format(value)
+}
+
+/** 资源点等整数计数：先四舍五入再走千分位口径 */
+export function formatRoundedCount(value: number): string {
+    return formatCount(Math.round(value))
+}
+
+/**
+ * 时间戳到 24 小时制时钟时间：`HH:mm:ss`，用于卡片更新时间等就地展示。
+ * 非正数时间戳返回空串，由调用方决定「未知」等业务文案。
+ */
+export function formatClockTime(timestamp: number): string {
+    if (timestamp <= 0) return ''
+    return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+}
 
 /** 补零：时间格式化用，两位对齐 */
 function pad2(value: number): string {
@@ -22,6 +50,19 @@ export function formatDateTime(value: string): string {
     }
     const day = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
     return `${day} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+/** 本地日期转 YYYY-MM-DD 键：统计区间与平台按自然日对齐的口径 */
+export function formatDateKey(date: Date): string {
+    if (Number.isNaN(date.getTime())) {
+        return ''
+    }
+    return `${String(date.getFullYear())}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+/** 昨天日期键：当天数据未结算，统计区间终点一律取昨天 */
+export function readYesterdayKey(now: Date = new Date()): string {
+    return formatDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
 }
 
 /** token 数紧凑展示：过千折算 k、过百万折算 M；用量页与对话页共用同一口径 */

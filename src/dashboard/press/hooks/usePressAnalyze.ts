@@ -5,10 +5,10 @@
  * 覆盖写入是预期行为，重复抽取得到最新结果。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import type { PressAnalyzeResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastSuccess, toastError, toastLoading } from '@webview/components/Toast'
 
 /** 过程提示的固定 toast id：同一轮抽取始终更新同一条提示 */
 const ANALYZE_TOAST_ID = 'press-analyze'
@@ -27,16 +27,16 @@ export function usePressAnalyze(dirPath: string): PressAnalyzeState {
 
     const analyze = useCallback(async (): Promise<PressAnalyzeResult | null> => {
         setIsAnalyzing(true)
-        toast.loading('正在抽取素材…', { id: ANALYZE_TOAST_ID })
+        toastLoading('正在抽取素材…', { id: ANALYZE_TOAST_ID })
         try {
             const result = await request<PressAnalyzeResult>('press/analyze', { dirPath }, ANALYZE_TIMEOUT_MS)
-            toast.success(
+            toastSuccess(
                 `素材已更新：${String(result.chapterCount)} 章 · 候选角色 ${String(result.characterCount)} 个 · 金手指线索 ${String(result.goldenFingerHits)} 章 · 设定线索 ${String(result.settingClueCount)} 章`,
                 { id: ANALYZE_TOAST_ID },
             )
             return result
         } catch (cause) {
-            toast.error(toErrorText(cause), { id: ANALYZE_TOAST_ID })
+            toastError(toErrorText(cause), { id: ANALYZE_TOAST_ID })
             return null
         } finally {
             setIsAnalyzing(false)

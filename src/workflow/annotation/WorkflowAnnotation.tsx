@@ -9,10 +9,9 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
-import { toastError } from '@shared/utils/error'
 import { AppAction, AppContent, AppDescription, AppHeader, AppPage, AppTitle } from '@webview/components/AppPage'
 import { Button } from '@webview/components/Button'
+import { toastError } from '@webview/components/Toast'
 import { useAnnotationFilterState } from './hooks/useAnnotationFilterState'
 import { useAnnotationList } from './hooks/useAnnotationList'
 import { useAnnotationStats } from './hooks/useAnnotationStats'
@@ -46,7 +45,7 @@ export function WorkflowAnnotation(): JSX.Element {
                 const resolution = resolveRevealOutcome(await reveal(id))
                 setNotice(resolution.notice)
                 if (resolution.toastText !== null) {
-                    toast.error(resolution.toastText)
+                    toastError(resolution.toastText)
                 }
                 if (resolution.shouldRefreshStats) {
                     void refresh()

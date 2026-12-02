@@ -10,7 +10,6 @@
  * 避免用户再点一次把同一条评论发重；回复只走评论回复端点，不带转发。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { WEIBO_COMMENT_MAX_LENGTH } from '@shared/types/weibo'
 import type {
     WeiboChatContextResult,
@@ -23,7 +22,7 @@ import type {
 } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess, toastInfo, toastWarning } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 import { readWeiboAuthorName } from '@webview/weibo/utils/weiboAuthor'
 import type { KeyboardEvent } from 'react'
@@ -109,9 +108,9 @@ export function useWeiboCommentActions({ postId, reload }: UseWeiboCommentAction
                 // 评论已发出、转发失败：关掉开关（避免再次两步提交把评论发重），
                 // 文案直接指向「转发」按钮——补发只需要一次单步转发，不必重写评论
                 setShouldRepost(false)
-                toast.warning(`评论已发布，可点「转发」补发：${result.failureMessage ?? '未知原因'}`)
+                toastWarning(`评论已发布，可点「转发」补发：${result.failureMessage ?? '未知原因'}`)
             } else {
-                toast.success(WEIBO_UI_TEXT.toast.commentedWithRepost)
+                toastSuccess(WEIBO_UI_TEXT.toast.commentedWithRepost)
             }
             await reload()
         },
@@ -128,7 +127,7 @@ export function useWeiboCommentActions({ postId, reload }: UseWeiboCommentAction
             )
             setDraft('')
             setReplyTarget(null)
-            toast.success(target === null ? WEIBO_UI_TEXT.toast.commentPosted : `已回复 @${target.authorName}`)
+            toastSuccess(target === null ? WEIBO_UI_TEXT.toast.commentPosted : `已回复 @${target.authorName}`)
             await reload()
         },
         [postId, reload],
@@ -173,7 +172,7 @@ export function useWeiboCommentActions({ postId, reload }: UseWeiboCommentAction
                 { cid: target.id },
                 MUTATE_TIMEOUT_MS,
             )
-            toast.success(WEIBO_UI_TEXT.toast.commentDeleted)
+            toastSuccess(WEIBO_UI_TEXT.toast.commentDeleted)
             setPendingDelete(null)
             // 回复目标正好被删掉时一并清空，避免继续对不存在的评论提交回复
             if (replyTarget?.id === target.id) {
@@ -217,10 +216,10 @@ export function useWeiboCommentActions({ postId, reload }: UseWeiboCommentAction
                         return
                     }
                     if (result.added) {
-                        toast.success(WEIBO_UI_TEXT.toast.addedToChat)
+                        toastSuccess(WEIBO_UI_TEXT.toast.addedToChat)
                         return
                     }
-                    toast.info(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
+                    toastInfo(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
                 })
                 .catch((cause: unknown) => {
                     if (isMountedRef.current) {

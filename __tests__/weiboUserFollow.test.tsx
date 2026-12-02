@@ -20,7 +20,7 @@ import { WeiboPostCardHeader } from '@webview/weibo/layout/WeiboPostCardHeader'
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn(() => Promise.resolve(undefined)) }))
 
 vi.mock('@shared/utils/bridge', () => ({ request: requestMock }))
-vi.mock('@shared/utils/error', () => ({
+vi.mock('@webview/components/Toast', () => ({
     toastError: vi.fn(),
     toErrorText: (cause: unknown): string => String(cause),
 }))

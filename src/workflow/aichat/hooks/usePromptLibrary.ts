@@ -21,7 +21,7 @@ import type {
     PromptTagUpdateRequest,
 } from '@shared/types/promptLibrary'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 词库读写兜底超时：单个 md 的读写，正常远低于默认值 */
 const TAG_TIMEOUT_MS = 30_000

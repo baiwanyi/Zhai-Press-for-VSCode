@@ -7,7 +7,6 @@
  * 屏蔽规则在返回前过滤，原始列表仍留在状态里，规则变化时无需回源即可即时重算。
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
-import { toast } from 'sonner'
 import type { WeiboBlockRules, WeiboFeedSource, WeiboTimelinePost, WeiboTimelineResult } from '@shared/types/weibo'
 import { WEIBO_FEED_DEFAULT_COUNT } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
@@ -15,6 +14,7 @@ import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
 import { mergeById } from '@shared/utils/mergeById'
 import { EMPTY_WEIBO_BLOCK_RULES, filterWeiboPosts } from '@shared/utils/weiboBlock'
+import { toastMessage } from '@webview/components/Toast'
 
 /** 翻页一次最多补两页：既有「加载更多」的即时反馈，又不至于一次点击打出长请求链 */
 const MORE_MAX_PAGES = 2
@@ -166,7 +166,7 @@ export function useWeiboFeed({
                 }
                 dispatch({ type: mode === 'refresh' ? 'refresh-success' : 'more-success', result })
                 if (mode === 'refresh' && result.posts.length === 0 && stateRef.current.posts.length > 0) {
-                    toast('暂无新内容')
+                    toastMessage('暂无新内容')
                 }
             } catch (cause) {
                 if (seqRef.current !== seq || keyRef.current !== requestKey) {

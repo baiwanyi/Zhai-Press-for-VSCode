@@ -5,10 +5,10 @@
  * 只有宿主回的业务错误（HostRequestError）可以原样展示，内部异常（序列化失败、超时）给固定文案。
  */
 import { useCallback } from 'react'
-import { toast } from 'sonner'
 import type { EditorChatContextRequest, EditorChatContextResult } from '@shared/types/editor'
 import { request } from '@shared/utils/bridge'
 import { toHostErrorText } from '@shared/utils/errorText'
+import { toastSuccess, toastError, toastWarning } from '@webview/components/Toast'
 
 /** 失败兜底：宿主回的 reason 缺失或为空串时，提示条不能没有文字 */
 const MESSAGE_ADD_CHAT_FAILED = '未能添加到 AI 对话'
@@ -33,16 +33,16 @@ export function useEditorChatContext(flush: () => Promise<boolean>): UseEditorCh
                     endBlockIndex === undefined ? { quote, blockIndex } : { quote, blockIndex, endBlockIndex }
                 const result = await request<EditorChatContextResult>('editor/chat/context', payload)
                 if (result.added) {
-                    toast.success(result.label === undefined ? '已添加到 AI 对话' : `已添加到 AI 对话：${result.label}`)
+                    toastSuccess(result.label === undefined ? '已添加到 AI 对话' : `已添加到 AI 对话：${result.label}`)
                     return
                 }
                 // 宿主可能回空字符串：空文案的提示条等于没提示
-                toast.warning(
+                toastWarning(
                     result.reason !== undefined && result.reason.length > 0 ? result.reason : MESSAGE_ADD_CHAT_FAILED,
                 )
             } catch (reason) {
                 // 只有宿主回的业务错误可以原样展示，内部异常（序列化失败、超时）一律给固定文案
-                toast.error(toHostErrorText(reason, MESSAGE_ADD_CHAT_FAILED))
+                toastError(toHostErrorText(reason, MESSAGE_ADD_CHAT_FAILED))
             }
         },
         [flush],

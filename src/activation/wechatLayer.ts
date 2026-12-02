@@ -91,7 +91,7 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
             broadcast: (event): void => authFailure.fire(event),
         }),
     })
-    // 中转平台装配：公众号请求全部经它转发，客户端不再持有 AppSecret、不再换取 access_token
+    // 云开发服务器装配：公众号请求全部经它转发，客户端不再持有 AppSecret、不再换取 access_token
     // 会话由 cloudbaseLayer 装配；环境 ID 变更时该层重建会话，这里重新绑定 Invoker 以指向新会话
     applyWechatProxyTransport(context)
     context.subscriptions.push(
@@ -105,7 +105,7 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         db: wechatDb,
         tokens,
         state: context.globalState,
-        // 账号保存后自动同步至中转平台：平台基址未配置时由传输层给出可重试的中文提示
+        // 账号保存后自动同步至云开发服务器：平台基址未配置时由传输层给出可重试的中文提示
         syncTransport: createWechatAccountSyncTransport(() => getDeviceAuthSession()),
         onAccountRemoved,
     })

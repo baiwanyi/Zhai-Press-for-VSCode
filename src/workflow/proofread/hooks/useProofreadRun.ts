@@ -9,7 +9,6 @@
  * 还原后的 target 不含正文，仅用于展示与偏移换算，写回与定位仍由宿主回查文档。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { isProofreadAiProgress } from '@shared/types/proofread'
 import type {
     ProofreadAiResult,
@@ -20,8 +19,9 @@ import type {
     ProofreadTarget,
 } from '@shared/types/proofread'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo, toastWarning } from '@webview/components/Toast'
+
 
 /** 本地检查状态：loading 读取目标、empty 无目标、running 检查中、ready 有结果、error 失败 */
 export type ProofreadStatus = 'loading' | 'empty' | 'running' | 'ready' | 'error'
@@ -239,7 +239,7 @@ export function useProofreadRun(): ProofreadRunState {
                 if (aiResult.skippedBatches > 0) {
                     parts.push(`超时跳过 ${String(aiResult.skippedBatches)} 批`)
                 }
-                toast.warning(`AI 检查未覆盖全部批次（${parts.join('，')}），结果可能不完整`)
+                toastWarning(`AI 检查未覆盖全部批次（${parts.join('，')}），结果可能不完整`)
             }
         } catch (cause) {
             // 失败时不保留旧 AI 条目：徽标已显示「检查失败」，再挂着旧条目会让人误以为本次结论
@@ -333,7 +333,7 @@ export function useProofreadRun(): ProofreadRunState {
             }
             const edits = toEdits(selected)
             if (edits.length === 0) {
-                toast.info('没有可自动修复的条目')
+                toastInfo('没有可自动修复的条目')
                 return
             }
             setIsApplying(true)
@@ -344,10 +344,10 @@ export function useProofreadRun(): ProofreadRunState {
                     edits,
                 })
                 if (result.applied === 0) {
-                    toast.warning('没有可应用的修改：文档可能已改动，请重新校对')
+                    toastWarning('没有可应用的修改：文档可能已改动，请重新校对')
                     return
                 }
-                toast.success(
+                toastSuccess(
                     result.skipped > 0
                         ? `已修复 ${String(result.applied)} 处，跳过 ${String(result.skipped)} 处`
                         : `已修复 ${String(result.applied)} 处`,

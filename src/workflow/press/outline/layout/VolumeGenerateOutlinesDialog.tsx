@@ -5,12 +5,12 @@
  */
 import { Hash, Loader2, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@components/ui/input-group'
 import type { OutlineActContext, VolumeOutlineDraft } from '@shared/types/press'
 import { Badge } from '@webview/blocks/Badge'
 import { Dialog } from '@webview/components/Dialog'
+import { toastInfo } from '@webview/components/Toast'
 import type { CharacterCard, ProjectSetting } from '../../types'
 import type { JSX } from 'react'
 import { VolumeOutlineDrafts } from '../block/VolumeOutlineDrafts'
@@ -69,7 +69,7 @@ export function VolumeGenerateOutlinesDialog({
         setDrafts([])
         setSelectedIndexes([])
         if (drafts.length > 0 || isGenerating) {
-            toast.info('期望卷数已变更，请重新生成卷纲')
+            toastInfo('期望卷数已变更，请重新生成卷纲')
         }
     }
 

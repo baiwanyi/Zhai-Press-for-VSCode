@@ -5,7 +5,6 @@
  * 关键约束：恢复与删除的二次确认由页面承担，本 hook 只负责执行；切换作品时丢弃在途响应，防止串到新作品。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     PressSnapshotCreateResult,
     PressSnapshotDeleteResult,
@@ -15,7 +14,8 @@ import type {
     PressSnapshotRestoreResult,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 快照页所需的全部状态与动作 */
 export interface PressSnapshotsState {
@@ -71,7 +71,7 @@ export function usePressSnapshots(dirPath: string): PressSnapshotsState {
             try {
                 await request<PressSnapshotCreateResult>('press/snapshot/create', { dirPath, label })
                 await refresh()
-                toast.success('已保存一版快照')
+                toastSuccess('已保存一版快照')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -91,7 +91,7 @@ export function usePressSnapshots(dirPath: string): PressSnapshotsState {
                     files,
                 })
                 await refresh()
-                toast.success(result.restored.length === 0 ? '当前内容与所选版本一致，无需恢复' : '已恢复到所选版本')
+                toastSuccess(result.restored.length === 0 ? '当前内容与所选版本一致，无需恢复' : '已恢复到所选版本')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -107,7 +107,7 @@ export function usePressSnapshots(dirPath: string): PressSnapshotsState {
             try {
                 await request<PressSnapshotDeleteResult>('press/snapshot/delete', { dirPath, snapshotId })
                 await refresh()
-                toast.success('已删除该版本')
+                toastSuccess('已删除该版本')
             } catch (cause) {
                 toastError(cause)
             } finally {

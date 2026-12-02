@@ -6,9 +6,9 @@
  */
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { copyToClipboard } from '@shared/utils/clipboard'
 import { Button } from '@webview/components/Button'
+import { toastError } from '@webview/components/Toast'
 import type { JSX } from 'react'
 
 /** 复制成功提示的停留时长 */
@@ -44,7 +44,7 @@ export function CopyButton({ text }: CopyButtonProps): JSX.Element {
             return
         }
         if (!isOk) {
-            toast.error('复制失败，请检查剪贴板权限')
+            toastError('复制失败，请检查剪贴板权限')
             return
         }
         setIsCopied(true)

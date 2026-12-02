@@ -6,8 +6,8 @@
  * 失败补充处理与成败皆执行的收尾分别走 onFailed / onSettled，避免打乱提示与状态复位顺序。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 export interface WechatMutationConfig<T> {
     /** 请求动作：只负责发起请求并返回结果 */
@@ -45,7 +45,7 @@ export function useWechatMutation(reload: () => Promise<void>): WechatMutationSt
                 }
                 const message = config.success?.(result) ?? null
                 if (message !== null) {
-                    toast.success(message)
+                    toastSuccess(message)
                 }
                 return result
             } catch (cause) {

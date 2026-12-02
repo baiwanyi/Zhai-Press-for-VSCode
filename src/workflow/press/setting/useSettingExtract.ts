@@ -5,10 +5,10 @@
  * 关键约束：提取是 AI 任务，前端超时须按宿主单批 120s 放宽；宿主侧产物已存在时直接复用，不会重复扣配额。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { PressExtractSettingResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastLoading, toastDismiss } from '@webview/components/Toast'
 
 /** 过程提示的固定 toast id：同一轮提取始终更新同一条提示 */
 const EXTRACT_TOAST_ID = 'press-setting-extract'
@@ -33,17 +33,17 @@ export function useSettingExtract(dirPath: string): SettingExtractState {
         }
         isExtractingRef.current = true
         setIsExtracting(true)
-        toast.loading('正在从素材提取设定…', { id: EXTRACT_TOAST_ID })
+        toastLoading('正在从素材提取设定…', { id: EXTRACT_TOAST_ID })
         try {
             const result = await request<PressExtractSettingResult>(
                 'press/extract/setting',
                 { dirPath },
                 EXTRACT_TIMEOUT_MS,
             )
-            toast.dismiss(EXTRACT_TOAST_ID)
+            toastDismiss(EXTRACT_TOAST_ID)
             return result
         } catch (cause) {
-            toast.error(toErrorText(cause), { id: EXTRACT_TOAST_ID })
+            toastError(toErrorText(cause), { id: EXTRACT_TOAST_ID })
             return null
         } finally {
             isExtractingRef.current = false

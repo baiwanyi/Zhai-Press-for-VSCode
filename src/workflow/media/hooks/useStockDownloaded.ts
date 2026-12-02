@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { StockDownloadedResult, StockLocalPhoto, StockMonthCount, StockRemoveResult } from '@shared/types/stock'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 空列表：首次加载前与空库时共用 */
 const EMPTY_LIBRARY: StockDownloadedResult = { items: [], months: [], total: 0 }

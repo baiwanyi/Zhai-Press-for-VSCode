@@ -79,7 +79,7 @@ export function WechatAccountList({
         return (
             <Empty
                 title="还没有公众号账号"
-                description="先在公众号后台把当前出口 IP 加入白名单，再填入账号别名（AppID）并同步；密钥由中转平台云端保存。未认证的账号只能创建草稿。"
+                description="先在公众号后台把当前出口 IP 加入白名单，再填入账号别名（AppID）并同步；密钥由云开发服务器云端保存。未认证的账号只能创建草稿。"
                 icon={UsersRound}
             >
                 <Button disabled={isAddDisabled} onClick={onAdd}>

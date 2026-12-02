@@ -7,7 +7,7 @@
 import * as vscode from 'vscode'
 import { CloudbaseRoutes } from '@modules/cloudbase/cloudbaseRoutes'
 import { createDeviceBindingAccess } from '@modules/cloudbase/deviceAccess'
-import { registerCloudbaseDeviceBindingCommands } from '@modules/cloudbase/deviceBindingCommand'
+import { issuePairingCode, registerCloudbaseDeviceBindingCommands } from '@modules/cloudbase/deviceBindingCommand'
 import type { AccountSyncSummary } from '@modules/cloudbase/deviceBindingCommand'
 import { configureDeviceAuthTransport, getDeviceAuthSession } from './deviceAuthLayer'
 
@@ -38,7 +38,7 @@ export function assembleCloudbaseLayer(deps: CloudbaseLayerDeps): CloudbaseLayer
     registerCloudbaseDeviceBindingCommands(context, () => getDeviceAuthSession(), onPaired)
     return {
         routes: new CloudbaseRoutes({
-            deviceBinding: createDeviceBindingAccess(() => getDeviceAuthSession()),
+            deviceBinding: createDeviceBindingAccess(() => getDeviceAuthSession(), () => issuePairingCode(context)),
         }),
     }
 }

@@ -8,7 +8,6 @@
  * 卸载时清掉回执定时器，避免对已销毁组件重复 setState。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     WeiboChatContextResult,
     WeiboNoteSaveResult,
@@ -19,7 +18,7 @@ import type {
 import { MAX_PUBLISH_IMAGE_COUNT } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess, toastInfo } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 import { WEIBO_UI_TEXT } from '../utils/weiboUiText'
 
@@ -130,7 +129,7 @@ export function useWeiboPostActions(
                 }
                 // 配图搬进 uploads/ 的张数一并回执：下载失败的配图在笔记里仍保留远程直链
                 const suffix = result.imageCount > 0 ? `，含 ${String(result.imageCount)} 张图片` : ''
-                toast.success(`已保存为笔记：${result.title}${suffix}`)
+                toastSuccess(`已保存为笔记：${result.title}${suffix}`)
                 setIsSavedNote(true)
                 if (savedTimerRef.current !== null) {
                     window.clearTimeout(savedTimerRef.current)
@@ -171,10 +170,10 @@ export function useWeiboPostActions(
                 }
                 if (result.added) {
                     // 成功不额外打断：面板里的上下文芯片就是回执，这里只给一次轻提示
-                    toast.success(WEIBO_UI_TEXT.toast.addedToChat)
+                    toastSuccess(WEIBO_UI_TEXT.toast.addedToChat)
                     return
                 }
-                toast.info(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
+                toastInfo(result.reason ?? WEIBO_UI_TEXT.toast.chatRejected)
             })
             .catch((cause: unknown) => {
                 if (isMountedRef.current) {

@@ -10,17 +10,16 @@
  */
 import { Plus, SquarePen, Trash2, WandSparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@components/ui/alert'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@components/ui/hover-card'
 import { Input } from '@components/ui/input'
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@components/ui/popover'
 import type { PromptLibraryScope, PromptTag, PromptTagSaveRequest } from '@shared/types/promptLibrary'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
 import { Image } from '@webview/components/Image'
+import { toastError, toastInfo } from '@webview/components/Toast'
 import { usePromptImages } from '@webview/workflow/aichat/hooks/usePromptImages'
 import type { TagFormState } from '@webview/workflow/aichat/hooks/usePromptLibrary'
 import { usePromptLibrary } from '@webview/workflow/aichat/hooks/usePromptLibrary'
@@ -284,7 +283,7 @@ export function AiChatPromptPicker(props: AiChatPromptPickerProps): JSX.Element 
             return
         }
         if (!props.onPick(tag.prompt)) {
-            toast.info('输入区暂不可编辑：生成中或未就绪')
+            toastInfo('输入区暂不可编辑：生成中或未就绪')
             return
         }
         setIsOpen(false)

@@ -19,7 +19,7 @@ import type {
     WechatStatsView,
 } from '@shared/types/wechat'
 import { WECHAT_STATS_VIEW_META } from '@shared/types/wechat'
-import { formatDateKey, readYesterdayKey } from '@shared/utils/date'
+import { formatDateKey, readYesterdayKey } from '@shared/utils/format'
 import { requireWechatToken } from './accountToken'
 import {
     ARTICLE_READ_ENDPOINT,

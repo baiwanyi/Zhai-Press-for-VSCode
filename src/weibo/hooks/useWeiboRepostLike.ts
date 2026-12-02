@@ -9,7 +9,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { WeiboLikeResult, WeiboRepostItem } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 import { useIsMounted } from '@webview/hooks/useIsMounted'
 
 /** 转发点赞超时：写操作不宜拖太久，失败让用户立刻重试 */

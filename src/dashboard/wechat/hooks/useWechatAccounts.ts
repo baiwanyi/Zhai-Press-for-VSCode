@@ -7,7 +7,6 @@
  * 账号别名保存与同步结果都由宿主落库后重拉，前端不推断「是否已同步」。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     CreateWechatAccountRequest,
     CreateWechatAccountResult,
@@ -31,8 +30,8 @@ import type {
 import { isWechatAccountAuthFailureEvent } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastWarning } from '@webview/components/Toast'
 import { useWechatMutation } from './useWechatMutation'
 import { useWechatStateEvent } from './useWechatStateEvent'
 import { WECHAT_STATUS_LABELS, type WechatListStatus } from '../utils'
@@ -71,7 +70,7 @@ export interface WechatAccountsState {
     reload: () => Promise<void>
     createAccount: (input: WechatAccountFormInput) => Promise<WechatAccountSummary | null>
     updateAccount: (input: WechatAccountUpdateInput) => Promise<boolean>
-    /** 保存账号别名：成功后由宿主立即鉴权并同步至中转平台 */
+    /** 保存账号别名：成功后由宿主立即鉴权并同步至云开发服务器 */
     saveCredentials: (input: WechatAccountCredentialsInput) => Promise<boolean>
     /** 手动重试账号同步：失败状态下账号不可作为可用账号调用 */
     syncAccount: (id: string) => Promise<boolean>
@@ -120,7 +119,7 @@ export function useWechatAccounts(): WechatAccountsState {
      */
     const handleAuthFailure = useCallback(
         (event: WechatAccountAuthFailureEvent): void => {
-            toast.error(`「${event.accountName}」鉴权失效：${event.message}`)
+            toastError(`「${event.accountName}」鉴权失效：${event.message}`)
             void reload()
         },
         [reload],
@@ -200,7 +199,7 @@ export function useWechatAccounts(): WechatAccountsState {
                     return request<WechatAccountSyncResult>(WECHAT_METHODS.accountSync, payload)
                 },
                 success: (result) =>
-                    result.account.syncStatus === 'synced' ? '账号已同步至中转平台' : '已提交同步，请稍后查看状态',
+                    result.account.syncStatus === 'synced' ? '账号已同步至云开发服务器' : '已提交同步，请稍后查看状态',
             })
             return synced !== undefined
         },
@@ -234,9 +233,9 @@ export function useWechatAccounts(): WechatAccountsState {
                 const result = await request<WechatAccountTestResult>(WECHAT_METHODS.accountTest, payload)
                 await reload()
                 if (result.status === 'connected') {
-                    toast.success('连接正常，账号可用')
+                    toastSuccess('连接正常，账号可用')
                 } else {
-                    toast.warning(result.hint ?? WECHAT_STATUS_LABELS[result.status])
+                    toastWarning(result.hint ?? WECHAT_STATUS_LABELS[result.status])
                 }
             } catch (cause) {
                 toastError(cause)

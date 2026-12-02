@@ -6,7 +6,7 @@
  * 账号设置只改名称/类型/默认作者，凭据走单独的密钥弹窗，两条写入路径不得合并。
  */
 import { useCallback, useState } from 'react'
-import { useRemountDialog } from './useRemountDialog'
+import { useRemountDialog } from '@webview/hooks/useRemountDialog'
 import type {
     WechatAccountCredentialsInput,
     WechatAccountFormInput,

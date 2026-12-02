@@ -6,10 +6,10 @@
  * 结果不落库，由调用方写入弹窗草稿，保存时才写盘。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { LoreDescriptionGenerateRequest, LoreDescriptionGenerateResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
+
 
 /** AI 通道前端超时：略大于宿主 45s，避免前端先于宿主超时 */
 const AI_REQUEST_TIMEOUT_MS = 55_000
@@ -40,7 +40,7 @@ export function useLoreDescriptionGenerate(): LoreDescriptionGenerateState {
                 AI_REQUEST_TIMEOUT_MS,
             )
             if (result.content.length === 0) {
-                toast.error('AI 未返回可用内容，请重试或手动填写')
+                toastError('AI 未返回可用内容，请重试或手动填写')
                 return null
             }
             return result.content

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { TodoItem, TodoListDetail, TodoListsSnapshot, TodoListSummary } from '@shared/types/todo'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 /** 页面阶段：读取中（骨架）、就绪、提交中（禁用开关与提交） */
 export type TodoStatus = 'loading' | 'ready' | 'mutating'

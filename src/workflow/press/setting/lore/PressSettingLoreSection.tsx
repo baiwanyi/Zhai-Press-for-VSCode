@@ -11,9 +11,9 @@
  */
 import { Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@components/ui/input-group'
 import { Button } from '@webview/components/Button'
+import { toastError, toastInfo } from '@webview/components/Toast'
 import { LoreEditDialog } from './LoreEditDialog'
 import { LoreList } from './LoreList'
 import { useLoreGenerate } from './useLoreGenerate'
@@ -113,11 +113,11 @@ export function PressSettingLoreSection({
     const handleSubmit = (draft: LoreEntry): boolean => {
         const name = draft.name.trim()
         if (name.length === 0) {
-            toast.error('请先填写名称')
+            toastError('请先填写名称')
             return false
         }
         if (kindEntries.some((entry) => entry.id !== draft.id && entry.name === name)) {
-            toast.error(`已有同名${meta.label}，请换一个名称`)
+            toastError(`已有同名${meta.label}，请换一个名称`)
             return false
         }
         if (draft.id.length === 0) {
@@ -154,7 +154,7 @@ export function PressSettingLoreSection({
     /** 生成设定图：成功即换封面，条目原本没有封面时才写回指针，避免覆盖作者已选的图 */
     const handleGenerateCover = useCallback(async (): Promise<void> => {
         if (editingEntry === null) {
-            toast.info('先保存条目，再生成设定图')
+            toastInfo('先保存条目，再生成设定图')
             return
         }
         const image = await generate(editingEntry)

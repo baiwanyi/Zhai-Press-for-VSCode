@@ -1,11 +1,11 @@
 /**
- * 公众号接口客户端：经中转平台发起业务动作，并把上游错误码归一为账号状态与可执行提示。
+ * 公众号接口客户端：经云开发服务器发起业务动作，并把上游错误码归一为账号状态与可执行提示。
  * 复用约定：请求一律交给中转层（proxyInvoke）发出，错误码文案集中在本文件的错误表，
  * 服务层与界面不再各自拼接提示；平台返回的 errmsg 只作辅助，面向用户的提示以 hint 为准。
  * 关键约束：本客户端不持有 AppSecret、不换取 access_token，凭据只在云端；
  * 任何密钥都不得进入日志或错误消息，面向用户的提示不得出现英文原文。
  */
-import { ProxyClientError } from '@modules/deviceAuth/proxySession'
+import { ProxyClientError } from '@modules/cloudbase/deviceAuth/proxySession'
 import type { WechatAccountStatus } from '@shared/types/wechat'
 import {
     DRAFT_ADD_ENDPOINT,
@@ -42,7 +42,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * 经中转平台发起一次业务动作，并把中转层错误转成各 Outcome 的失败形态。
+ * 经云开发服务器发起一次业务动作，并把中转层错误转成各 Outcome 的失败形态。
  * 关键约束：云端的 message 已是中文可执行提示，优先采用；只有它为空时才回落到本地错误表，
  * 避免两处文案口径漂移。
  */
@@ -53,7 +53,7 @@ export async function invokeWechatAction(
         return {
             ok: false,
             errorCode: NETWORK_ERROR_CODE,
-            message: '尚未配置中转平台地址：请在「宅写作：公众号中转」中填写后重试',
+            message: '尚未配置云开发服务器地址：请在「宅写作：公众号中转」中填写后重试',
         }
     }
     try {
@@ -64,7 +64,7 @@ export async function invokeWechatAction(
             return { ok: false, errorCode: error.errcode ?? NETWORK_ERROR_CODE, message: error.message }
         }
         if (error instanceof Error) {
-            return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `调用中转平台失败：${error.message}` }
+            return { ok: false, errorCode: NETWORK_ERROR_CODE, message: `调用云开发服务器失败：${error.message}` }
         }
         throw error
     }
@@ -159,7 +159,7 @@ export type WechatJsonOutcome =
     { ok: true; payload: Record<string, unknown> } | { ok: false; errorCode: number; message: string }
 
 /**
- * 通用 POST JSON：所有业务请求经中转平台转发，`account` 为账号标识（别名即 AppID）、`action` 为动作名。
+ * 通用 POST JSON：所有业务请求经云开发服务器转发，`account` 为账号标识（别名即 AppID）、`action` 为动作名。
  * 关键约束：只返回成功报文，失败一律归一到错误分支，调用方无需逐处判错；
  * 网络失败用 NETWORK_ERROR_CODE、上游业务错误用真实 errcode 表达，便于界面判断是否值得重试。
  * `_timeoutMs` 仅为兼容既有调用点的位置参数保留——超时由中转层的 65 秒约定统一管理。

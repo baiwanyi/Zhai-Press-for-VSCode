@@ -5,7 +5,6 @@
  * 关键约束：编辑期只在本地草稿改，确认后一次性回传；调用方以伏笔 id 作 key，避免草稿串到上一次编辑的伏笔。
  */
 import { useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Field, FieldGroup, FieldLabel } from '@components/ui/field'
 import { Input } from '@components/ui/input'
 import { Textarea } from '@components/ui/textarea'
@@ -14,6 +13,7 @@ import { Dialog } from '@webview/components/Dialog'
 import { OptionSelect } from '@webview/components/OptionSelect'
 import { SearchCombobox } from '@webview/components/SearchCombobox'
 import type { SearchableGroup, SearchableOption } from '@webview/components/SearchCombobox'
+import { toastSuccess } from '@webview/components/Toast'
 import type { CharacterCard, OutlineClue } from '../../types'
 import type { ChapterRefOption, ClueWarning } from '../../utils'
 import type { JSX } from 'react'
@@ -80,7 +80,7 @@ export function ClueTrackEditDialog({
 
     const handleConfirm = (): void => {
         onSave(draft)
-        toast.success('伏笔已保存')
+        toastSuccess('伏笔已保存')
         onOpenChange(false)
     }
 

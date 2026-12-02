@@ -5,10 +5,10 @@
  * 所以首次提取可能多花数秒，超时须按全部章节放宽。
  */
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { PressExtractOutlineResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastLoading, toastDismiss } from '@webview/components/Toast'
 
 /** 过程提示的固定 toast id：同一轮提取始终更新同一条提示 */
 const EXTRACT_TOAST_ID = 'press-outline-extract'
@@ -33,17 +33,17 @@ export function useOutlineExtract(dirPath: string): OutlineExtractState {
         }
         isExtractingRef.current = true
         setIsExtracting(true)
-        toast.loading('正在按素材重建大纲…', { id: EXTRACT_TOAST_ID })
+        toastLoading('正在按素材重建大纲…', { id: EXTRACT_TOAST_ID })
         try {
             const result = await request<PressExtractOutlineResult>(
                 'press/extract/outline',
                 { dirPath },
                 EXTRACT_TIMEOUT_MS,
             )
-            toast.dismiss(EXTRACT_TOAST_ID)
+            toastDismiss(EXTRACT_TOAST_ID)
             return result
         } catch (cause) {
-            toast.error(toErrorText(cause), { id: EXTRACT_TOAST_ID })
+            toastError(toErrorText(cause), { id: EXTRACT_TOAST_ID })
             return null
         } finally {
             isExtractingRef.current = false

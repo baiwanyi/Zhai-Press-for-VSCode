@@ -5,8 +5,8 @@
  * 关键约束：非幂等动作必须带幂等键，键由业务内容或**持久化的操作 ID** 稳定派生——无业务主键的
  * 操作（发布、群发）必须传入 `operationKey`，否则直接拒绝，绝不用随机值兜底。
  */
-import { ProxyClientError } from '@modules/deviceAuth/proxySession'
-import type { ProxySession } from '@modules/deviceAuth/proxySession'
+import { ProxyClientError } from '@modules/cloudbase/deviceAuth/proxySession'
+import type { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
 import { deriveIdempotencyKey, resolveOperationId } from './proxyIdempotency'
 import type { OperationIdStore } from './proxyIdempotency'
 

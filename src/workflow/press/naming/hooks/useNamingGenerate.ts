@@ -6,10 +6,10 @@
  * 避免异步返回时用户已切换分类导致结果串台；失败原因统一经 sonner 提示，不回传错误状态给组件渲染。
  */
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import type { NamingCandidate, NamingCategory, NamingGenerateResult, NamingRequest } from '@shared/types/naming'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
+
 
 /** AI 通道前端超时：略大于宿主 60s，避免前端先于宿主超时 */
 const AI_REQUEST_TIMEOUT_MS = 70_000
@@ -42,7 +42,7 @@ export function useNamingGenerate(category: NamingCategory): NamingGenerateState
             )
             setResults((previous) => ({ ...previous, [payload.category]: result.items }))
             if (result.items.length === 0) {
-                toast.error('当前条件可用的词素不足，未能生成名字，请放宽条件后重试')
+                toastError('当前条件可用的词素不足，未能生成名字，请放宽条件后重试')
             }
         } catch (cause) {
             toastError(cause)

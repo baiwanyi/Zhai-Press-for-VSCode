@@ -9,7 +9,6 @@
  * 屏蔽规则在返回前过滤，原始列表仍留在状态里，规则变化时无需回源即可即时重算。
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
-import { toast } from 'sonner'
 import type {
     WeiboBlockRules,
     WeiboCredentialState,
@@ -21,10 +20,10 @@ import type {
 import { WEIBO_FEED_DEFAULT_COUNT } from '@shared/types/weibo'
 import { WEIBO_METHODS } from '@shared/types/weiboMethods'
 import { HostRequestError, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
 import { mergeById } from '@shared/utils/mergeById'
 import { EMPTY_WEIBO_BLOCK_RULES, filterWeiboPosts } from '@shared/utils/weiboBlock'
+import { toastError, toastSuccess, toastMessage } from '@webview/components/Toast'
 import { WEIBO_UI_TEXT } from '../utils/weiboUiText'
 
 /** 取数模式：刷新走增量，翻页走 max_id */
@@ -186,7 +185,7 @@ export function useWeiboTimeline(blockRules: WeiboBlockRules = EMPTY_WEIBO_BLOCK
                 const result = await request<WeiboTimelineResult>(WEIBO_METHODS.timeline, payload)
                 dispatch({ type: mode === 'refresh' ? 'refresh-success' : 'more-success', result })
                 if (mode === 'refresh' && result.posts.length === 0 && stateRef.current.posts.length > 0) {
-                    toast(WEIBO_UI_TEXT.toast.noNewPosts)
+                    toastMessage(WEIBO_UI_TEXT.toast.noNewPosts)
                 }
             } catch (cause) {
                 // 只落错误态：列表会显示「读取失败」与重试入口，不再重复弹 toast
@@ -223,7 +222,7 @@ export function useWeiboTimeline(blockRules: WeiboBlockRules = EMPTY_WEIBO_BLOCK
             try {
                 const result = await request<WeiboSaveCredentialResult>(WEIBO_METHODS.credentialSave, { cookie })
                 dispatch({ type: 'credential', payload: result })
-                toast.success(WEIBO_UI_TEXT.toast.credentialSaved)
+                toastSuccess(WEIBO_UI_TEXT.toast.credentialSaved)
                 await loadPage('refresh', null, null)
                 return true
             } catch (cause) {
@@ -245,7 +244,7 @@ export function useWeiboTimeline(blockRules: WeiboBlockRules = EMPTY_WEIBO_BLOCK
         try {
             await request(WEIBO_METHODS.credentialClear)
             dispatch({ type: 'cleared' })
-            toast.success(WEIBO_UI_TEXT.toast.credentialCleared)
+            toastSuccess(WEIBO_UI_TEXT.toast.credentialCleared)
             return true
         } catch (cause) {
             toastError(cause)

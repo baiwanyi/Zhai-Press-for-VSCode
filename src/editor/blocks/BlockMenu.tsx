@@ -12,7 +12,6 @@
  * 快捷键文字只做视觉对齐、没有注册全局键位，Backspace 按下仍由编辑器原生处理。
  */
 import { Copy, CopyPlus, MessageSquarePlus, Sparkles, Trash2, Type } from 'lucide-react'
-import { toast } from 'sonner'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -26,6 +25,7 @@ import {
     DropdownMenuTrigger,
 } from '@components/ui/dropdown-menu'
 import { copyWithToast } from '@shared/utils/clipboard'
+import { toastError } from '@webview/components/Toast'
 import { canConvertBlock, convertBlock } from './blockConversion'
 import { deleteBlock, duplicateBlock } from './blockMutations'
 import { readBlockIndex, readBlockNode, readBlockText } from './blockQueries'
@@ -78,7 +78,7 @@ export function BlockMenu({
     /** 复制块文本：空块不给复制，避免把空串写进剪贴板后用户毫无感知；只读态照常可复制 */
     const handleCopy = async (): Promise<void> => {
         if (isBlank) {
-            toast.error('这个块没有可复制的文本')
+            toastError('这个块没有可复制的文本')
             return
         }
         await copyWithToast(text, '已复制块内容')

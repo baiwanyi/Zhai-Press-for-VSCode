@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { PressChapterFact, PressOutlineFactsRequest, PressOutlineFactsResult } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 export interface ChapterFactsState {
     isLoading: boolean

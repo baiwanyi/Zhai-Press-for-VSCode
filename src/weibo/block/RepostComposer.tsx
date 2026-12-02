@@ -11,7 +11,6 @@
  */
 import { CornerDownLeft } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
-import { toast } from 'sonner'
 import {
     InputGroup,
     InputGroupAddon,
@@ -20,6 +19,7 @@ import {
     InputGroupTextarea,
 } from '@components/ui/input-group'
 import { Switch } from '@webview/components/Switch'
+import { toastInfo } from '@webview/components/Toast'
 import type { KeyboardEvent, JSX } from 'react'
 import { WeiboEmoticonPicker } from '../layout/WeiboEmoticonPicker'
 import { insertAtSelection } from '../utils/weiboComposer'
@@ -95,7 +95,7 @@ export function RepostComposer({
                 maxLength: draftLimit,
             })
             if (result === null) {
-                toast.info(`转发附言最多 ${draftLimit} 字，无法再插入表情`)
+                toastInfo(`转发附言最多 ${draftLimit} 字，无法再插入表情`)
                 return
             }
             pendingCaretRef.current = result.caret

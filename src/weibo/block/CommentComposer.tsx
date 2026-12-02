@@ -9,7 +9,6 @@
  */
 import { CornerDownLeft } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
-import { toast } from 'sonner'
 import {
     InputGroup,
     InputGroupAddon,
@@ -19,6 +18,7 @@ import {
 } from '@components/ui/input-group'
 import { WEIBO_COMMENT_MAX_LENGTH } from '@shared/types/weibo'
 import { Switch } from '@webview/components/Switch'
+import { toastInfo } from '@webview/components/Toast'
 import type { CommentReplyTarget } from '../hooks/useWeiboCommentActions'
 import type { KeyboardEvent, JSX } from 'react'
 import { WeiboEmoticonPicker } from '../layout/WeiboEmoticonPicker'
@@ -79,7 +79,7 @@ export function CommentComposer({
                 maxLength: WEIBO_COMMENT_MAX_LENGTH,
             })
             if (result === null) {
-                toast.info(`评论最多 ${WEIBO_COMMENT_MAX_LENGTH} 字，无法再插入表情`)
+                toastInfo(`评论最多 ${WEIBO_COMMENT_MAX_LENGTH} 字，无法再插入表情`)
                 return
             }
             pendingCaretRef.current = result.caret

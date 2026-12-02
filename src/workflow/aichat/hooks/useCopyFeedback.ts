@@ -4,8 +4,8 @@
  * 关键约束：只有复制成功才切成功态，失败不谎报；定时器随卸载与状态变化清理，避免复位落到已卸载组件上。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { copyToClipboard } from '@shared/utils/clipboard'
+import { toastError } from '@webview/components/Toast'
 
 /** 复制成功图标停留时长：够看清，又不至于一直挂在勾上 */
 const DEFAULT_RESET_MS = 2000
@@ -35,7 +35,7 @@ export function useCopyFeedback(resetMs: number = DEFAULT_RESET_MS): CopyFeedbac
     const copy = useCallback(async (text: string): Promise<void> => {
         const isSuccess = await copyToClipboard(text)
         if (!isSuccess) {
-            toast.error('复制失败，请手动选中后复制')
+            toastError('复制失败，请手动选中后复制')
             return
         }
         setIsCopied(true)

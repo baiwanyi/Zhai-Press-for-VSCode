@@ -5,7 +5,6 @@
  * 关键约束：切换作品或章节时丢弃在途响应，防止旧章节的版本串到新选择上。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     ChapterSnapshotCaptureResult,
     ChapterSnapshotDeleteResult,
@@ -16,7 +15,8 @@ import type {
     ChapterSnapshotVersionsResult,
 } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 章节快照页所需的全部状态与动作 */
 export interface ChapterSnapshotsState {
@@ -114,7 +114,7 @@ export function useChapterSnapshots(dirPath: string): ChapterSnapshotsState {
                     label,
                 })
                 await refresh()
-                toast.success('已保存一版章节快照')
+                toastSuccess('已保存一版章节快照')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -137,7 +137,7 @@ export function useChapterSnapshots(dirPath: string): ChapterSnapshotsState {
                     snapshotId,
                 })
                 await refresh()
-                toast.success(result.restored ? '已恢复到所选版本' : '当前正文与所选版本一致，无需恢复')
+                toastSuccess(result.restored ? '已恢复到所选版本' : '当前正文与所选版本一致，无需恢复')
             } catch (cause) {
                 toastError(cause)
             } finally {
@@ -160,7 +160,7 @@ export function useChapterSnapshots(dirPath: string): ChapterSnapshotsState {
                     snapshotId,
                 })
                 await refresh()
-                toast.success('已删除该版本')
+                toastSuccess('已删除该版本')
             } catch (cause) {
                 toastError(cause)
             } finally {

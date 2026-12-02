@@ -12,7 +12,6 @@
  * 没有选中新图时不能保存，未选时预览区展示文章当前封面，没有当前封面则提示先挑一张。
  */
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Field, FieldGroup, FieldLabel } from '@components/ui/field'
 import { Slider } from '@components/ui/slider'
 import type { WechatArticleSummary } from '@shared/types/wechat'
@@ -20,6 +19,7 @@ import { Empty } from '@webview/blocks/Empty'
 import { Dialog } from '@webview/components/Dialog'
 import { Image } from '@webview/components/Image'
 import { ImagePickerTabs, ImageUploadButton } from '@webview/components/ImagePicker'
+import { toastError } from '@webview/components/Toast'
 import { useImagePickerSources } from '@webview/hooks/useImagePickerSources'
 import type { ImagePickerItem, ImageSourceKind } from '@webview/hooks/useImagePickerSources'
 import type { JSX, PointerEvent } from 'react'
@@ -171,7 +171,7 @@ export function WechatCoverDialog({
                 ? null
                 : buildCroppedDataUrl(image, readFrameRect(), zoom, offset, OUTPUT_WIDTH, OUTPUT_HEIGHT)
         if (dataUrl === null) {
-            toast.error('图片还没准备好，请重新选择封面')
+            toastError('图片还没准备好，请重新选择封面')
             return
         }
         void onSubmit(dataUrl).then((isSaved) => {

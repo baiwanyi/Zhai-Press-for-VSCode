@@ -16,7 +16,6 @@
  */
 import { ImagePlus, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@components/ui/card'
 import {
     InputGroup,
@@ -33,6 +32,7 @@ import { ButtonLoadingContent } from '@webview/blocks/ButtonLoadingContent'
 import { CARD_GLOW_CLASS, ComposerGlow } from '@webview/components/AppComposer'
 import { Button } from '@webview/components/Button'
 import { ImagePickerPopover } from '@webview/components/ImagePicker'
+import { toastInfo } from '@webview/components/Toast'
 import { useImagePickerSources } from '@webview/hooks/useImagePickerSources'
 import type { ImagePickerItem, ImageSourceKind } from '@webview/hooks/useImagePickerSources'
 import { WeiboEmoticonPicker } from './WeiboEmoticonPicker'
@@ -126,7 +126,7 @@ export function ComposerCard({
                 maxLength: MAX_PUBLISH_CONTENT_LENGTH,
             })
             if (result === null) {
-                toast.info(`正文最多 ${MAX_PUBLISH_CONTENT_LENGTH} 字，无法再插入${subject}`)
+                toastInfo(`正文最多 ${MAX_PUBLISH_CONTENT_LENGTH} 字，无法再插入${subject}`)
                 return
             }
             pendingCaretRef.current = result.caret
@@ -155,7 +155,7 @@ export function ComposerCard({
         (incoming: readonly UploadFileItem[]): void => {
             const remaining = MAX_PUBLISH_IMAGE_COUNT - images.length
             if (remaining <= 0) {
-                toast.info(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片`)
+                toastInfo(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片`)
                 return
             }
             const accepted = incoming.slice(0, remaining)
@@ -163,7 +163,7 @@ export function ComposerCard({
                 onImagesChange([...images, ...accepted])
             }
             if (accepted.length < incoming.length) {
-                toast.info(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片，多余的已忽略`)
+                toastInfo(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片，多余的已忽略`)
             }
         },
         [images, onImagesChange],
@@ -173,7 +173,7 @@ export function ComposerCard({
     const handleSelectImage = useCallback(
         (item: ImagePickerItem, kind: ImageSourceKind): void => {
             if (kind !== 'upload') {
-                toast.info('生图与在线图库图片请先上传，再在「上传图片」里选择')
+                toastInfo('生图与在线图库图片请先上传，再在「上传图片」里选择')
                 return
             }
             const original = libraryImages.find((image) => image.path === item.path)
@@ -223,7 +223,7 @@ export function ComposerCard({
             // 截断后的收尾提示由 appendImages 统一给，这里不重复弹
             const remaining = MAX_PUBLISH_IMAGE_COUNT - images.length
             if (remaining <= 0) {
-                toast.info(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片`)
+                toastInfo(`最多 ${String(MAX_PUBLISH_IMAGE_COUNT)} 张图片`)
                 return
             }
             void uploadFiles(files.slice(0, remaining)).then((uploaded) => {
@@ -248,7 +248,7 @@ export function ComposerCard({
         const textarea = textareaRef.current
         const source = textarea?.value ?? draft
         if (source.trim().length === 0) {
-            toast.info('先写点内容再优化')
+            toastInfo('先写点内容再优化')
             return
         }
         void enhance(source).then((text) => {

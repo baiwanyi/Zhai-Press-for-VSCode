@@ -11,7 +11,6 @@
  * 写操作进行中置 isMutating，页面据此禁用入口，避免图文内并发写入导致序号错乱。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     WechatArticleCoverRequest,
     WechatArticleCreateResult,
@@ -46,8 +45,8 @@ import type {
 import { isWechatPublishProgress } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess, toastInfo, toastWarning } from '@webview/components/Toast'
 import { useWechatMutation } from './useWechatMutation'
 import { useWechatStateEvent } from './useWechatStateEvent'
 import type { WechatListStatus } from '../utils'
@@ -349,11 +348,11 @@ export function useWechatNews(accountId: string): WechatNewsState {
             if (result === undefined) {
                 return false
             }
-            toast.success('已上传到永久素材，可到工作流的「素材管理」里群发')
+            toastSuccess('已上传到永久素材，可到工作流的「素材管理」里群发')
             const [first] = result.warnings
             if (first !== undefined) {
                 const extra = result.warnings.length > 1 ? `（另有 ${String(result.warnings.length - 1)} 项提示）` : ''
-                toast.warning(`${first}${extra}`)
+                toastWarning(`${first}${extra}`)
             }
             return true
         },
@@ -379,9 +378,9 @@ export function useWechatNews(accountId: string): WechatNewsState {
                 return false
             }
             if (result.news.publishedAt !== undefined) {
-                toast.success('群发已完成，可到公众号后台查看文章')
+                toastSuccess('群发已完成，可到公众号后台查看文章')
             } else {
-                toast.info('已提交群发，平台仍在处理，稍后可在公众号后台确认')
+                toastInfo('已提交群发，平台仍在处理，稍后可在公众号后台确认')
             }
             return true
         },

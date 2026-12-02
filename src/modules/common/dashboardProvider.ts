@@ -17,7 +17,7 @@
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import type { WorkflowRouter } from '@modules/ai/workflowRouter'
-import { getCloudbaseInfo, getCloudbaseStatus } from '@modules/cloudbase/cloudbaseInfoClient'
+import { getCloudbaseHealth, getCloudbaseInfo, getCloudbaseStatus } from '@modules/cloudbase/cloudbaseInfoClient'
 import type { CloudbaseRoutes } from '@modules/cloudbase/cloudbaseRoutes'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { getActiveDocument, onDidChangeActiveDocument } from '@modules/editor/activeDocument'
@@ -396,8 +396,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
 
     private async invoke(view: vscode.WebviewView, method: string, payload: unknown): Promise<unknown> {
         switch (method) {
+            case 'cloudbase/health': {
+                return getCloudbaseHealth()
+            }
             case 'cloudbase/info': {
-                return getCloudbaseInfo()
+                const isForce = typeof payload === 'object' && payload !== null && 'force' in payload && payload.force === true
+                return getCloudbaseInfo(isForce)
             }
             case 'cloudbase/status': {
                 return getCloudbaseStatus()

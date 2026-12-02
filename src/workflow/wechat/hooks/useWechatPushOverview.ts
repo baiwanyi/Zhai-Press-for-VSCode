@@ -7,7 +7,6 @@
  * 正文不在这里读写：保存元信息时宿主保留文件里的正文，本层只提交发布相关字段。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { isWechatPublishProgress } from '@shared/types/wechat'
 import type {
     WechatArticleMetaRequest,
@@ -20,8 +19,9 @@ import type {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 文章元信息表单：正文由编辑器维护，这里只提交发布相关字段 */
 export interface WechatArticleMetaInput {
@@ -116,7 +116,7 @@ export function useWechatPushOverview(accountId: string): WechatPushOverviewStat
             try {
                 await request(WECHAT_METHODS.articleMeta, payload)
                 await reload()
-                toast.success('文章设置已保存')
+                toastSuccess('文章设置已保存')
                 return true
             } catch (cause) {
                 toastError(cause)

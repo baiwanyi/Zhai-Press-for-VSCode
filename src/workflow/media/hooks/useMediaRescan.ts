@@ -6,10 +6,10 @@
  * 扫描失败只提示、不影响已有列表——关联状态是增强信息，不能因此让页面不可用。
  */
 import { useCallback, useEffect } from 'react'
-import { toast } from 'sonner'
 import type { MediaRescanResult } from '@shared/types/media'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
+
 
 /** 全量扫描是磁盘遍历 + 文档解析，给足超时 */
 const RESCAN_TIMEOUT_MS = 120_000
@@ -36,7 +36,7 @@ export function useMediaRescan(reload: () => Promise<void>): UseMediaRescanResul
                 }
                 await reload()
                 if (force) {
-                    toast.success(
+                    toastSuccess(
                         `扫描完成：补录 ${String(result.indexed)} 张，纠正 ${String(result.corrected)} 张，${String(result.stale)} 条引用待修复`,
                     )
                 }

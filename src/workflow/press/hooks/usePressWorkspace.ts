@@ -10,7 +10,6 @@
  * 否则上一个作品的草稿会被写进新作品；整体卸载则改为立即写盘，切模块时输入不随页面消失。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type {
     PressApplyRequest,
     PressApplyResult,
@@ -20,7 +19,7 @@ import type {
 } from '@shared/types/press'
 import { PRESS_OUTLINE_SECTION_KEYS, isPressWorkspaceChangedState } from '@shared/types/press'
 import { onState, request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import type { LoreKind, OutlineSectionKey, OutlineWorkspace } from '../types'
 import { parseProjectWorkspace } from '../document'
 import {
@@ -228,10 +227,10 @@ export function usePressWorkspace(projectDir: string | null): PressWorkspaceStat
                 const result = await request<PressApplyResult>('press/apply', payload)
                 if (options.successMessage !== undefined) {
                     if (result.written.length === 0) {
-                        toast.error('保存失败：目标文档未写入')
+                        toastError('保存失败：目标文档未写入')
                         return
                     }
-                    toast.success(options.successMessage)
+                    toastSuccess(options.successMessage)
                 }
             } catch (cause) {
                 toastError(cause)

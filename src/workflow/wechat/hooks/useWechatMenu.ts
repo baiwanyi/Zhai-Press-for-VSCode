@@ -9,7 +9,6 @@
  * 三种动作的下发字段与本地内容同源，切换动作时清理旧字段；发布前交给宿主统一校验并给出整段提示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import {
     WECHAT_MENU_TOP_LIMIT,
     type WechatMenuButton,
@@ -22,8 +21,8 @@ import {
 } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
 import { toErrorText } from '@shared/utils/errorText'
+import { toastError, toastSuccess } from '@webview/components/Toast'
 import { useDebouncedCallback } from '@webview/hooks/useDebouncedCallback'
 import { canAddSubMenu } from '../menu/utils/menuTree'
 
@@ -225,7 +224,7 @@ export function useWechatMenu(accountId: string): WechatMenuState {
 
     const save = useCallback(async (): Promise<boolean> => {
         if (buttons.length === 0) {
-            toast.error('至少需要一个一级菜单')
+            toastError('至少需要一个一级菜单')
             return false
         }
         setIsSaving(true)
@@ -233,7 +232,7 @@ export function useWechatMenu(accountId: string): WechatMenuState {
         try {
             await request<WechatMenuSaveResult>(WECHAT_METHODS.menuSave, payload, 60_000)
             await reload()
-            toast.success('菜单已提交，最多 5 分钟生效')
+            toastSuccess('菜单已提交，最多 5 分钟生效')
             return true
         } catch (cause) {
             toastError(cause)
@@ -247,7 +246,7 @@ export function useWechatMenu(accountId: string): WechatMenuState {
         try {
             await request<void>(WECHAT_METHODS.menuDelete, { accountId }, 30_000)
             setButtons([])
-            toast.success('菜单已删除')
+            toastSuccess('菜单已删除')
             return true
         } catch (cause) {
             toastError(cause)

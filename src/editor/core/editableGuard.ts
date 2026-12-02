@@ -5,7 +5,7 @@
  * 关键约束：调用方必须用返回值做早返回，否则提示与「真的执行」会脱节；
  * 编辑器已销毁时静默返回 false，不占屏幕提示。
  */
-import { toast } from 'sonner'
+import { toastError } from '@webview/components/Toast'
 import type { Editor } from '@tiptap/react'
 
 /** 只读提示：与文档同步失败提示同口径，说明「改动不会写回」而不是「按钮坏了」 */
@@ -19,6 +19,6 @@ export function ensureEditable(editor: Editor): boolean {
     if (editor.isEditable) {
         return true
     }
-    toast.error(READONLY_MESSAGE)
+    toastError(READONLY_MESSAGE)
     return false
 }

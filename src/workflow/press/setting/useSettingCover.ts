@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CoverListResult, PressCover } from '@shared/types/press'
 import { request } from '@shared/utils/bridge'
-import { toastError } from '@shared/utils/error'
+import { toastError } from '@webview/components/Toast'
 
 export interface SettingCoverState {
     /** 封面图：回读完成前为 null，与「确实没有封面」靠 isLoading 区分 */
