@@ -418,6 +418,10 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
     context.subscriptions.push(
         wechatLayer.onAuthFailure((event): void => dashboardProvider.broadcastWechatState(event)),
     )
+    // 文章标题在编辑器里改过并保存：仪表盘据此重拉列表，卡片里的文章标题才能立刻跟上
+    context.subscriptions.push(
+        wechatLayer.onNewsChanged((event): void => dashboardProvider.broadcastWechatState(event)),
+    )
 
     const aiChatProvider = new AiChatViewProvider({
         extensionUri: context.extensionUri,
@@ -444,6 +448,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<Zhai
         vscode.window.registerWebviewViewProvider(AiChatViewProvider.viewId, aiChatProvider),
     )
     context.subscriptions.push(wechatLayer.onAuthFailure((event): void => aiChatProvider.broadcastWechatState(event)))
+    context.subscriptions.push(wechatLayer.onNewsChanged((event): void => aiChatProvider.broadcastWechatState(event)))
     // 仪表盘增删改卷章后通知工作流面板重读：两个面板各持一份作品草稿，
     // 结构变更不走 press 通道（那里只下发「当前文档属于哪个作品」），需要独立通知才能跟上
     dashboardProvider.attachPressWorkspaceListener((dirPath) => aiChatProvider.broadcastPressWorkspaceChanged(dirPath))

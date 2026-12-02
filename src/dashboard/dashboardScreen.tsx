@@ -7,11 +7,11 @@
  * 作品跟随：打开面板时按活动文档进入该作品详情，之后编辑区切换标签由 press 通道同步；
  * 离开作品文档即复位跟随记录，重新进入同一作品会再跟随一次；用户点返回或停留在详情页时不会被弹回，
  * 已在同一作品详情时不重复导航，避免无谓重挂载；
- * 公众号跟随：文档落在 wechat/{appid}/post/ 下时按 AppID 找到本地账号，跳到该账号的图文列表；
- * 同样在离开图文文档时复位，重新打开同一篇会再跟随一次，用户手动返回列表页后不会被弹回，找不到账号的文档回概览首页；
+ * 公众号跟随：文档落在 wechat/ 下时跳到模块级图文列表（#/wechat），不按 AppID 定位账号；
+ * 同样在离开图文文档时复位，重新打开同一篇会再跟随一次，用户手动返回列表页后不会被弹回；
  * 归属回落：笔记与未保存的 untitled 等索引外文档一律回概览首页；
  * 归属未变化、或焦点不在文本编辑器而没有可判定文档时保持当前页。
- * 归属就绪门：作品归属、活跃笔记与公众号账号任一未解析完时先渲染骨架，不按初始值渲染概览 ——
+ * 归属就绪门：作品归属与活跃笔记未解析完时先渲染骨架，不按初始值渲染概览 ——
  * 否则作品/图文文档下打开仪表盘会先闪一页概览，并白拉一次概览数据；失败也置就绪，避免骨架卡死。
  * 全局提示：sonner 的 Toaster 只在本层挂载一次，页面内的操作结果统一用 toast 上报，页面不再自挂；
  * 宿主侧命令结果统一在 Workflow 面板呈现（见 AiChatViewProvider），本层不订阅 toast 广播，避免同一提示弹两次。
@@ -22,13 +22,12 @@ import { Empty } from '@webview/blocks/Empty'
 import { AppToaster } from '@webview/components/AppToaster'
 import { DashboardRouteProvider } from './core/DashboardRouteProvider'
 import { useDashboardRoute } from './core/routeContext'
-import { readDashboardScope, readWechatAppId } from './core/routing'
+import { readDashboardScope } from './core/routing'
 import { ActiveNoteProvider } from './hooks/ActiveNoteProvider'
 import { useActiveNote } from './hooks/useActiveNote'
 import { useActivePressProject } from './hooks/useActivePressProject'
 import { useContentFollow } from './hooks/useContentFollow'
 import { DashboardRouteSwitch } from './layout/DashboardRouteSwitch'
-import { useWechatAccountByAppId } from './wechat/hooks/useWechatAccountByAppId'
 import type { JSX } from 'react'
 
 export function DashboardScreen(): JSX.Element {
@@ -47,21 +46,16 @@ function DashboardScreenContent(): JSX.Element {
     const { activeId: activeDocumentPath, hasEditor, isReady: isNoteReady } = useActiveNote()
 
     const scope = readDashboardScope(activeDocumentPath, activeProjectDirPath, hasEditor)
-    /** 当前文档所属的公众号 AppID：只有 wechat/{appid}/post/ 下的文档能解析出来 */
-    const wechatAppId = readWechatAppId(activeDocumentPath)
-    /** 对应账号 id：undefined 表示还在解析，null 表示没有匹配账号 */
-    const wechatAccountId = useWechatAccountByAppId(wechatAppId)
     /**
-     * 归属判定是否已就绪：作品归属、活跃笔记与公众号账号三者都到齐才渲染页面。
+     * 归属判定是否已就绪：作品归属与活跃笔记到齐才渲染页面。
      * 否则作品/图文文档会被初始值先判成「无归属」而渲染概览，快照到达后再跳，闪一下并白拉一次概览数据。
      */
-    const isRoutingReady = isPressReady && isNoteReady && !(scope === 'wechat' && wechatAccountId === undefined)
+    const isRoutingReady = isPressReady && isNoteReady
 
     useContentFollow({
         scope,
         activeDocumentPath,
         projectDirPath: activeProjectDirPath,
-        wechatAccountId,
         route,
         navigate,
     })

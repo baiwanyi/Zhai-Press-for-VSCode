@@ -2,7 +2,7 @@
  * 本地草稿图文卡片：状态徽标、图文操作菜单，以及图文内按篇数分档的文章区。
  * 复用 @components/ui 的 item 槽位、badge 与 dropdown-menu，图文与文章的展示口径取 wechat/utils，
  * 封面图复用 components/Image（缺失或加载失败自带占位）。
- * 关键约束：图文标题不在卡片上展示（新建即默认命名，用户靠封面与文章辨认），只作为无障碍标签保留；
+ * 关键约束：图文没有标题，卡片只展示文章标题、篇数与时间，用户靠封面与文章辨认；
  * 这里是本地草稿，正文与封面都只落在本地目录；必须先「上传到永久素材」进入素材库，
  * 再由素材库发起群发，因此卡片不提供群发入口，避免本地草稿被直接推送；
  * 上传入口只在标题行外露一处，不在菜单里重复提供；已群发的图文禁用——覆盖素材库内容会让已发布文章与草稿脱节；
@@ -39,7 +39,13 @@ import { WechatNewsArticleFeature } from './WechatNewsArticleFeature'
 import { WechatNewsArticleMenu } from './WechatNewsArticleMenu'
 import type { ArticleDirection } from '../constants'
 import type { JSX } from 'react'
-import { formatArticleMeta, formatNewsMeta, WECHAT_NEWS_STATUS_LABELS, WECHAT_NEWS_STATUS_VARIANTS } from '../utils'
+import {
+    formatArticleMeta,
+    formatNewsMeta,
+    readNewsTitle,
+    WECHAT_NEWS_STATUS_LABELS,
+    WECHAT_NEWS_STATUS_VARIANTS,
+} from '../utils'
 
 interface WechatNewsCardProps {
     news: WechatNewsSummary
@@ -118,7 +124,7 @@ export function WechatNewsCard({
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label={`${news.title} 的操作`}
+                                aria-label={`${readNewsTitle(news)} 的操作`}
                                 tooltip="图文操作"
                                 disabled={isBusy}
                             >

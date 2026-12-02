@@ -11,6 +11,7 @@ import type {
     WechatMenuContent,
     WechatMenuContentKind,
 } from '@shared/types/wechat'
+import { readNewsTitle } from '@webview/dashboard/wechat/utils'
 import { isHttpUrl } from './linkUrl'
 
 /** 切换类型时只保留新类型需要的字段，不让旧字段跟到保存请求里 */
@@ -52,8 +53,8 @@ export function isMenuContentComplete(content: WechatMenuContent): boolean {
     return isHttpUrl(content.linkUrl)
 }
 
-/** 图文选择结果的最小契约：与 NewsPicker 回传的图文字段同源 */
-export type NewsSelectItem = Pick<WechatNewsSummary, 'id' | 'title' | 'articleCount' | 'articleId'>
+/** 图文选择结果的最小契约：与 NewsPicker 回传的图文字段同源；图文无标题，展示名取首篇文章 */
+export type NewsSelectItem = Pick<WechatNewsSummary, 'id' | 'articles' | 'articleCount' | 'articleId'>
 
 /** 图片素材转菜单内容：只取平台下发需要的字段 */
 export function toImageContent(material: WechatMaterialSummary): WechatMenuContent {
@@ -72,7 +73,7 @@ export function toNewsContent(news: NewsSelectItem): WechatMenuContent {
         kind: 'news',
         newsId: news.id,
         articleId: news.articleId ?? '',
-        title: news.title,
+        title: readNewsTitle(news),
         articleCount: news.articleCount,
     }
 }

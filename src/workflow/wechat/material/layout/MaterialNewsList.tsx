@@ -15,7 +15,7 @@ import type { WechatNewsSummary } from '@shared/types/wechat'
 import { Badge } from '@webview/blocks/Badge'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
-import { formatNewsMeta, type WechatListStatus } from '@webview/dashboard/wechat/utils'
+import { formatNewsMeta, readNewsTitle, type WechatListStatus } from '@webview/dashboard/wechat/utils'
 import type { JSX } from 'react'
 import { readMaterialNewsBadge } from '../utils'
 
@@ -74,7 +74,7 @@ export function MaterialNewsList({
             <Empty
                 icon={Send}
                 title="素材库还没有图文"
-                description="到仪表盘的公众号账号页打开一份图文，用「上传到永久素材」把它送进素材库；上传成功的图文会出现在这里。"
+                description="到仪表盘的公众号图文页打开一份图文，用「上传到永久素材」把它送进素材库；上传成功的图文会出现在这里。"
             />
         )
     }
@@ -86,13 +86,14 @@ export function MaterialNewsList({
         <div className="flex w-full flex-col gap-2">
             {news.map((item) => {
                 const badge = readMaterialNewsBadge(item)
+                const title = readNewsTitle(item)
                 const isPublished = item.publishedAt !== undefined && item.publishedAt.length > 0
                 const isPublishing = publishingId === item.id
                 return (
                     <Item key={item.id} variant="outline">
                         <ItemContent className="min-w-0">
                             <ItemTitle className="w-full">
-                                <span className="block min-w-0 flex-1 truncate">{item.title}</span>
+                                <span className="block min-w-0 flex-1 truncate">{title}</span>
                             </ItemTitle>
                             <ItemDescription className="truncate text-xs">{formatNewsMeta(item)}</ItemDescription>
                         </ItemContent>
@@ -101,7 +102,7 @@ export function MaterialNewsList({
                             <Button
                                 size="icon"
                                 variant="ghost"
-                                aria-label={`在内置浏览器预览《${item.title}》`}
+                                aria-label={`在内置浏览器预览《${title}》`}
                                 tooltip="在内置浏览器预览"
                                 disabled={isPublishing}
                                 onClick={() => onOpen(item)}
@@ -111,7 +112,7 @@ export function MaterialNewsList({
                             <Button
                                 size="icon"
                                 variant="ghost"
-                                aria-label={`《${item.title}》的二维码`}
+                                aria-label={`《${title}》的二维码`}
                                 tooltip={isPublished ? '二维码访问' : '群发成功后才有可扫码的文章地址'}
                                 disabled={!isPublished || isPublishing}
                                 onClick={() => onQrcode(item)}
@@ -121,7 +122,7 @@ export function MaterialNewsList({
                             <Button
                                 size="icon"
                                 variant="primary"
-                                aria-label={`群发《${item.title}》`}
+                                aria-label={`群发《${title}》`}
                                 tooltip={isPublished ? '这篇图文已群发过，不能重复群发' : '群发（推送）'}
                                 disabled={isPublished || isPublishing}
                                 isLoading={isPublishing}

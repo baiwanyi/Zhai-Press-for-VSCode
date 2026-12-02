@@ -1,7 +1,7 @@
 /**
  * 图文列表的搜索、筛选、排序与分页渲染：把「关键词 → 筛状态 → 排序 → 截断渲染 → 取封面」串成一条链。
  * 复用约定：筛选档位取 ../constants，排序实现取 ../utils 的 filterAndSortNews，
- * 关键词只在本地匹配（图文标题与文章标题），不发请求；封面由 useWechatNewsCovers 只为可见图文取图。
+ * 关键词只在本地匹配文章标题（图文自身没有标题），不发请求；封面由 useWechatNewsCovers 只为可见图文取图。
  * 关键约束：切换筛选/排序刻意不重置渲染上限——沿用当前上限只是多渲染几个卡片，
  * 而在 effect 里同步 setState 会多一轮渲染，代价更明显；
  * 列表与封面共用同一份切片结果，口径不得两处各切一次。
@@ -13,13 +13,10 @@ import { useWechatNewsCovers } from '@webview/hooks/useWechatNewsCovers'
 import type { NewsFilter, NewsSort } from '../constants'
 import { filterAndSortNews } from '../utils'
 
-/** 关键词匹配：图文标题或任一文章标题包含即命中，忽略大小写与首尾空白 */
+/** 关键词匹配：任一文章标题包含即命中，忽略大小写与首尾空白（图文没有标题） */
 function matchesKeyword(news: WechatNewsSummary, keyword: string): boolean {
     const needle = keyword.trim().toLowerCase()
     if (needle.length === 0) {
-        return true
-    }
-    if (news.title.toLowerCase().includes(needle)) {
         return true
     }
     return news.articles.some((article) => article.title.toLowerCase().includes(needle))

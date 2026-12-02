@@ -64,7 +64,6 @@ async function expectReady(): Promise<void> {
     await waitFor(() => {
         expect(result.current.status).toBe('ready')
     })
-    expect(result.current.status).not.toBe('loading')
 }
 
 describe('useWechatComments Loading 收尾', () => {

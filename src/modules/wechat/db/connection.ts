@@ -50,7 +50,6 @@ const SCHEMA_STATEMENTS = [
     `CREATE TABLE IF NOT EXISTS wechat_news (
         id             TEXT PRIMARY KEY,
         account_id     TEXT NOT NULL,
-        title          TEXT NOT NULL,
         cover_url      TEXT,
         cover_media_id TEXT,
         article_count  INTEGER NOT NULL DEFAULT 0,
@@ -174,6 +173,19 @@ function dropLegacyArticleTable(db: Database.Database): void {
 }
 
 /**
+ * 移除图文的废弃标题列：图文不再有标题，对外展示与检索一律取首篇文章标题。
+ * 关键约束：必须早于 SCHEMA_STATEMENTS 执行——CREATE TABLE IF NOT EXISTS 不会改动既有表，
+ * 留着 title 的 NOT NULL 约束会让新建图文的 INSERT 直接失败。
+ */
+function dropWechatNewsTitleColumn(db: Database.Database): void {
+    const columns = db.prepare('PRAGMA table_info(wechat_news)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'title')) {
+        return
+    }
+    db.exec('ALTER TABLE wechat_news DROP COLUMN title')
+}
+
+/**
  * 补齐增量列：CREATE TABLE IF NOT EXISTS 不会改动已存在的表，
  * 旧库升级时用 ALTER TABLE 加列（SQLite 对 ADD COLUMN 的限制最小，不需要重建表）。
  * 关键约束：逐列探测，已有该列直接跳过；空表（列数为 0）说明 DDL 刚建好，无需补列。
@@ -263,6 +275,7 @@ export function openWechatDatabase(cacheDirUri: vscode.Uri): Database.Database {
     const db = openSqliteDatabase(cacheDirUri, 'wechat.db')
     dropLegacyArticleTable(db)
     migrateIssueNamesToNews(db)
+    dropWechatNewsTitleColumn(db)
     for (const ddl of SCHEMA_STATEMENTS) {
         db.exec(ddl)
     }

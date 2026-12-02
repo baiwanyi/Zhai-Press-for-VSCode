@@ -4,7 +4,8 @@
  * 记录定位走 db/newsRepository 的 file_path 反查，路径构造走 common/storagePath。
  * 关键约束：只处理 wechat/{YYYYMMDD-HHmm-NN}/ 下的 Markdown，其它文件原样放过；
  * 标题为空或文件名已一致（忽略大小写）即跳过；改名保留文章位序号，绝不覆盖既有文件；
- * 同一文件的连续保存事件按路径去重，重命名后若正在编辑该文档，把编辑器切到新文件。
+ * 同一文件的连续保存事件按路径去重，重命名后若正在编辑该文档，把编辑器切到新文件；
+ * 标题或文件名任一处变化都要通知装配层广播：仪表盘的文章标题只有重拉列表后才跟上。
  */
 import * as path from 'node:path'
 import { resolveStorageRoot } from '@modules/common/config'
@@ -41,7 +42,11 @@ export class WechatNewsRenameService {
     /** 处理中的文件：保存事件可能连续到达，重命名过程中再次触发一律丢弃 */
     private readonly pending = new Set<string>()
 
-    public constructor(private readonly db: Database.Database) {}
+    public constructor(
+        private readonly db: Database.Database,
+        /** 变更通知出口：携带图文 id，由装配层转成面板可消费的广播 */
+        private readonly onChanged?: (newsId: string) => void,
+    ) {}
 
     /** 保存钩子：标题变了就同步库与文件名，失败只记日志，不打断保存 */
     public async handleSave(document: vscode.TextDocument): Promise<void> {
@@ -66,16 +71,20 @@ export class WechatNewsRenameService {
 
         this.pending.add(relativePath)
         try {
-            if (title !== article.title) {
+            const isTitleChanged = title !== article.title
+            if (isTitleChanged) {
                 updateWechatArticleTitle(this.db, article.id, title)
             }
             const nextPath = await this.resolveRenamedPath(relativePath, title)
-            if (nextPath === null) {
-                return
+            if (nextPath !== null) {
+                updateWechatArticleFilePath(this.db, article.id, nextPath)
+                logger.info(`公众号文章已按标题重命名：${relativePath} → ${nextPath}`)
+                await focusWechatArticleIfActive(resolveStorageRoot(), relativePath, nextPath)
             }
-            updateWechatArticleFilePath(this.db, article.id, nextPath)
-            logger.info(`公众号文章已按标题重命名：${relativePath} → ${nextPath}`)
-            await focusWechatArticleIfActive(resolveStorageRoot(), relativePath, nextPath)
+            // 只改正文不需要重拉列表；标题或文件名变了才通知，避免每次保存都打一次列表请求
+            if (isTitleChanged || nextPath !== null) {
+                this.onChanged?.(article.news_id)
+            }
         } catch (cause) {
             logger.warn(
                 `公众号文章重命名失败：${relativePath}（${cause instanceof Error ? cause.message : String(cause)}）`,

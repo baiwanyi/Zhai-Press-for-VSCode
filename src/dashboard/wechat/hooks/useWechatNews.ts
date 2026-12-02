@@ -7,7 +7,7 @@
  * 导入返回 imported: false 表示用户取消选择，静默结束、不弹提示；
  * 封面裁剪分两步：readCoverSource 把选中的图源读成 data URI 供 canvas 使用、
  * saveArticleCover 回传裁剪结果落到图文目录 images/，原图与结果都不落前端仓库；
- * publishDraft 只把本地草稿上传到永久素材（素材库），群发由素材库发起，本层不主动调用 publish；
+ * publishDraft 只把本地草稿上传到永久素材（素材库），群发由素材库发起，本层不提供群发动作；
  * 写操作进行中置 isMutating，页面据此禁用入口，避免图文内并发写入导致序号错乱。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -29,24 +29,16 @@ import type {
     WechatNewsCreateResult,
     WechatNewsRemoveRequest,
     WechatNewsSummary,
-    WechatNewsMergeRequest,
-    WechatNewsMergeResult,
-    WechatNewsRemoveBatchRequest,
-    WechatNewsRemoveBatchResult,
     WechatNewsRequest,
     WechatPublishDraftRequest,
     WechatPublishDraftResult,
     WechatPublishProgress,
-    WechatPublishQuotaRequest,
-    WechatPublishQuotaResult,
-    WechatPublishRequest,
-    WechatPublishResult,
 } from '@shared/types/wechat'
-import { isWechatPublishProgress } from '@shared/types/wechat'
+import { isWechatNewsChangedEvent, isWechatPublishProgress } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import { request } from '@shared/utils/bridge'
 import { toErrorText } from '@shared/utils/errorText'
-import { toastError, toastSuccess, toastInfo, toastWarning } from '@webview/components/Toast'
+import { toastError, toastSuccess, toastWarning } from '@webview/components/Toast'
 import { useWechatMutation } from './useWechatMutation'
 import { useWechatStateEvent } from './useWechatStateEvent'
 import type { WechatListStatus } from '../utils'
@@ -54,8 +46,6 @@ import type { WechatListStatus } from '../utils'
 /** 文章设置表单：只含发布元信息，标题与封面不在本入口修改 */
 export interface WechatArticleMetaInput {
     id: string
-    /** 新标题：缺省表示不改标题，本入口不提交它 */
-    title?: string
     author: string
     digest: string
     allowComment: boolean
@@ -69,12 +59,9 @@ export interface WechatNewsState {
     /** 当前推送阶段：宿主播报，动作结束后清空 */
     publishProgress: WechatPublishProgress | null
     reload: () => Promise<void>
-    createNews: (title?: string) => Promise<WechatNewsSummary | null>
+    /** 新建图文：图文没有标题，只需给定归属账号 */
+    createNews: () => Promise<WechatNewsSummary | null>
     removeNews: (id: string) => Promise<boolean>
-    /** 批量删除：只允许草稿与失败图文，宿主会整体校验 */
-    removeNewsMany: (ids: string[]) => Promise<boolean>
-    /** 合并图文：把所选图文的文章并入目标图文，源图文被删除 */
-    mergeNews: (ids: string[], targetId: string) => Promise<boolean>
     /** 直接新建一篇：宿主取默认标题、落好文件并打开编辑器 */
     quickCreateArticle: (newsId: string) => Promise<WechatArticleDetail | null>
     /** 在编辑器里打开正文文件（旧文章缺文件时宿主会先补建） */
@@ -90,12 +77,6 @@ export interface WechatNewsState {
     removeArticle: (id: string) => Promise<boolean>
     importArticle: (newsId: string, sourceKind: 'note' | 'press') => Promise<WechatArticleDetail | null>
     publishDraft: (newsId: string) => Promise<boolean>
-    /** 正式群发：需已有草稿，受账号频率额度约束 */
-    publish: (newsId: string) => Promise<boolean>
-    /** 查询当前账号的群发额度：确认弹窗据此展示剩余次数 */
-    loadQuota: () => Promise<WechatPublishQuotaResult | null>
-    /** 打开公众号后台：URL 由宿主固定并在 VS Code 内置浏览器打开，前端只传标识 */
-    openBackend: () => Promise<void>
 }
 
 export function useWechatNews(accountId: string): WechatNewsState {
@@ -138,19 +119,27 @@ export function useWechatNews(accountId: string): WechatNewsState {
         void reload()
     }, [reload])
 
+    /**
+     * 文章标题在编辑器里改过并保存：宿主已把库内标题与文件名对齐，这里重拉让卡片标题跟上。
+     * 关键约束：纯正文改动宿主不广播，只有标题或文件名变化才会走到这里。
+     */
+    const handleNewsChanged = useCallback((): void => {
+        void reload()
+    }, [reload])
+    useWechatStateEvent(isWechatNewsChangedEvent, handleNewsChanged)
+
     const { isMutating, run } = useWechatMutation(reload)
 
-    /** 新建图文：成功后重拉并返回图文摘要，页面据此直接进入该图文 */
+    /** 新建图文：宿主建好目录并打开第一篇，成功后重拉并返回图文摘要 */
     const createNews = useCallback(
-        async (title?: string): Promise<WechatNewsSummary | null> => {
+        async (): Promise<WechatNewsSummary | null> => {
             const created = await run({
                 execute: () => {
                     // 新建图文必须落到具体账号：列表是全局草稿池，但归属仍按当前公众号
                     if (accountId.length === 0) {
-                        throw new Error('请先在公众号信息卡里选择公众号，再新建图文')
+                        throw new Error('请先在工作流的账号管理里选择公众号，再新建图文')
                     }
-                    const payload: WechatNewsCreateRequest =
-                        title === undefined || title.length === 0 ? { accountId } : { accountId, title }
+                    const payload: WechatNewsCreateRequest = { accountId }
                     return request<WechatNewsCreateResult>(WECHAT_METHODS.newsCreate, payload)
                 },
             })
@@ -170,36 +159,6 @@ export function useWechatNews(accountId: string): WechatNewsState {
                 success: () => '已删除图文',
             })
             return isRemoved === true
-        },
-        [run],
-    )
-
-    /** 批量删除：成功提示删除条数，失败时宿主的拒绝原因（哪些图文不可删）直接透出 */
-    const removeNewsMany = useCallback(
-        async (ids: string[]): Promise<boolean> => {
-            const result = await run({
-                execute: () => {
-                    const payload: WechatNewsRemoveBatchRequest = { ids }
-                    return request<WechatNewsRemoveBatchResult>(WECHAT_METHODS.newsRemoveBatch, payload, 60_000)
-                },
-                success: (removed) => `已删除 ${String(removed.removed)} 篇图文`,
-            })
-            return result !== undefined
-        },
-        [run],
-    )
-
-    /** 合并图文：成功提示迁移的文章数，失败时宿主的拒绝原因（状态不符 / 超上限）直接透出 */
-    const mergeNews = useCallback(
-        async (ids: string[], targetId: string): Promise<boolean> => {
-            const result = await run({
-                execute: () => {
-                    const payload: WechatNewsMergeRequest = { ids, targetId }
-                    return request<WechatNewsMergeResult>(WECHAT_METHODS.newsMerge, payload, 60_000)
-                },
-                success: (merged) => `已把 ${String(merged.movedCount)} 篇文章并入目标图文`,
-            })
-            return result !== undefined
         },
         [run],
     )
@@ -253,7 +212,6 @@ export function useWechatNews(accountId: string): WechatNewsState {
                 execute: async () => {
                     const payload: WechatArticleMetaRequest = {
                         id: input.id,
-                        ...(input.title === undefined ? {} : { title: input.title }),
                         author: input.author,
                         digest: input.digest,
                         allowComment: input.allowComment,
@@ -359,54 +317,6 @@ export function useWechatNews(accountId: string): WechatNewsState {
         [run],
     )
 
-    /**
-     * 正式群发：本地图文页不提供入口，保留能力供素材库侧复用（不可撤销，超时放宽到 180s）。
-     * 关键约束：返回的图文仍可能是 pushing——平台异步发布未出结果，按「处理中」展示，不臆断成功。
-     */
-    const publish = useCallback(
-        async (newsId: string): Promise<boolean> => {
-            const result = await run({
-                execute: () => {
-                    const payload: WechatPublishRequest = { newsId }
-                    return request<WechatPublishResult>(WECHAT_METHODS.newsPublish, payload, 180_000)
-                },
-                // 失败时也要重拉：宿主已把失败原因写进图文，列表需要展示出来
-                onFailed: reload,
-                onSettled: () => setPublishProgress(null),
-            })
-            if (result === undefined) {
-                return false
-            }
-            if (result.news.publishedAt !== undefined) {
-                toastSuccess('群发已完成，可到公众号后台查看文章')
-            } else {
-                toastInfo('已提交群发，平台仍在处理，稍后可在公众号后台确认')
-            }
-            return true
-        },
-        [reload, run],
-    )
-
-    /** 查询群发额度：确认弹窗打开时拉取，失败只提示不影响继续操作 */
-    const loadQuota = useCallback(async (): Promise<WechatPublishQuotaResult | null> => {
-        const payload: WechatPublishQuotaRequest = { accountId }
-        try {
-            return await request<WechatPublishQuotaResult>(WECHAT_METHODS.publishQuota, payload)
-        } catch (cause) {
-            toastError(cause)
-            return null
-        }
-    }, [accountId])
-
-    /** 打开公众号后台：前端只传固定标识，地址由宿主解析并在 VS Code 内置浏览器打开 */
-    const openBackend = useCallback(async (): Promise<void> => {
-        try {
-            await request('host/openExternal', 'wechatMp')
-        } catch (cause) {
-            toastError(cause)
-        }
-    }, [])
-
     return {
         news,
         status,
@@ -416,8 +326,6 @@ export function useWechatNews(accountId: string): WechatNewsState {
         reload,
         createNews,
         removeNews,
-        removeNewsMany,
-        mergeNews,
         quickCreateArticle,
         openArticle,
         moveArticle,
@@ -427,8 +335,5 @@ export function useWechatNews(accountId: string): WechatNewsState {
         removeArticle,
         importArticle,
         publishDraft,
-        publish,
-        loadQuota,
-        openBackend,
     }
 }

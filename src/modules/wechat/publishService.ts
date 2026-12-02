@@ -175,7 +175,7 @@ export class WechatPublishService {
         if (account === null) {
             throw new Error('公众号账号不存在，可能已被删除')
         }
-        // 固定 8 个文章位里只有填过内容的才进入草稿：空模板位既无封面也无正文，提交上去会被平台打回
+        // 只有填过内容的文章位才进入草稿：空模板位既无封面也无正文，提交上去会被平台打回
         const articles = listWechatArticles(this.deps.db, newsId).filter(
             (article) => !isWechatEmptyArticleSlot(article.title, article.body, article.sort_index, article.cover_path !== null),
         )

@@ -13,7 +13,6 @@ import type Database from 'better-sqlite3'
 export interface WechatNewsRow {
     id: string
     account_id: string
-    title: string
     cover_url: string | null
     cover_media_id: string | null
     article_count: number
@@ -60,7 +59,6 @@ export interface WechatArticleRow {
 export interface WechatNewsRecord {
     id: string
     accountId: string
-    title: string
     status: string
     createdAt: string
     /** 图文目录：服务层建好目录后传入 */
@@ -84,7 +82,7 @@ export interface WechatArticleRecord {
     sourcePath: string | null
     /** 图文内正文文件：服务层落盘成功后传入 */
     filePath: string
-    /** 文章位序号：初始化固定 8 个文章位时显式指定；省略时取当前最大序号 + 1 */
+    /** 文章位序号：显式指定用于新建首个位；省略时取当前最大序号 + 1 */
     sortIndex?: number
 }
 
@@ -123,6 +121,60 @@ export function listWechatNews(db: Database.Database, accountId: string | null):
         .all(accountId) as WechatNewsRow[]
 }
 
+/** 旧图文目录形态：wechat/{appid}/post/{批次}/，新实现只生成 wechat/YYYYMMDD-HHmm-NN/ */
+const LEGACY_POST_DIR_PATTERN = /^wechat\/[^/]+\/post\/[^/]+$/
+
+/**
+ * 一次性清理旧格式图文：删除记录与文章，返回被删目录交给服务层清理磁盘。
+ * 关键约束：同事务删除文章与图文，避免留下无主正文；语句幂等，清理后再次执行返回空数组。
+ */
+export function purgeLegacyNews(db: Database.Database): string[] {
+    const rows = db.prepare('SELECT id, dir_path FROM wechat_news').all() as {
+        id: string
+        dir_path: string | null
+    }[]
+    const legacy = rows.filter(
+        (row): row is { id: string; dir_path: string } =>
+            row.dir_path !== null && LEGACY_POST_DIR_PATTERN.test(row.dir_path),
+    )
+    if (legacy.length === 0) {
+        return []
+    }
+    const ids = legacy.map((row) => row.id)
+    const placeholders = ids.map(() => '?').join(', ')
+    db.transaction(() => {
+        db.prepare(`DELETE FROM wechat_articles WHERE news_id IN (${placeholders})`).run(...ids)
+        db.prepare(`DELETE FROM wechat_news WHERE id IN (${placeholders})`).run(...ids)
+    })()
+    return legacy.map((row) => row.dir_path)
+}
+
+/**
+ * 找出共用同一目录的图文组：保留每组首篇（按 id 排序），其余返回待迁移。
+ * 关键约束：只处理非空且相同 dir_path 的图文，null 目录由首次写入时自行补建，不参与迁移。
+ */
+export function listSharedNewsDirectories(db: Database.Database): { keeper: WechatNewsRow; movers: WechatNewsRow[] }[] {
+    const rows = db.prepare('SELECT * FROM wechat_news WHERE dir_path IS NOT NULL ORDER BY id ASC').all() as WechatNewsRow[]
+    const groups = new Map<string, WechatNewsRow[]>()
+    for (const row of rows) {
+        const dirPath = row.dir_path
+        if (dirPath === null || dirPath.length === 0) {
+            continue
+        }
+        const group = groups.get(dirPath) ?? []
+        group.push(row)
+        groups.set(dirPath, group)
+    }
+    const result: { keeper: WechatNewsRow; movers: WechatNewsRow[] }[] = []
+    for (const group of groups.values()) {
+        const [keeper, ...movers] = group
+        if (keeper !== undefined && movers.length > 0) {
+            result.push({ keeper, movers })
+        }
+    }
+    return result
+}
+
 /** 按 id 查图文 */
 export function findWechatNews(db: Database.Database, id: string): WechatNewsRow | null {
     const row = db.prepare('SELECT * FROM wechat_news WHERE id = ?').get(id)
@@ -132,23 +184,14 @@ export function findWechatNews(db: Database.Database, id: string): WechatNewsRow
 /** 插入图文：article_count 与 status 由调用方给出，写入即视为草稿 */
 export function insertWechatNews(db: Database.Database, record: WechatNewsRecord): void {
     db.prepare(
-        `INSERT INTO wechat_news (id, account_id, title, article_count, status, updated_at, dir_path)
-         VALUES (@id, @accountId, @title, 0, @status, @createdAt, @dirPath)`,
+        `INSERT INTO wechat_news (id, account_id, article_count, status, updated_at, dir_path)
+         VALUES (@id, @accountId, 0, @status, @createdAt, @dirPath)`,
     ).run(record)
 }
 
 /** 回写图文目录：旧图文首次写入正文时补建目录，此后固定不变 */
 export function updateWechatNewsDirPath(db: Database.Database, id: string, dirPath: string): void {
     db.prepare('UPDATE wechat_news SET dir_path = @dirPath WHERE id = @id').run({ id, dirPath })
-}
-
-/** 更新图文标题 */
-export function updateWechatNewsTitle(db: Database.Database, id: string, title: string, updatedAt: string): void {
-    db.prepare('UPDATE wechat_news SET title = @title, updated_at = @updatedAt WHERE id = @id').run({
-        id,
-        title,
-        updatedAt,
-    })
 }
 
 /** 刷新图文的文章数与更新时间：增删文章后调用 */
@@ -326,7 +369,7 @@ export function updateWechatArticle(db: Database.Database, patch: WechatArticleP
 
 /**
  * 重置文章位：清空正文与元信息、恢复未命名标题，保留记录与序号。
- * 关键约束：文章位数量固定为 8，"删除文章"只清空内容，不删除记录、不重排序号。
+ * 关键约束："删除文章"只清空内容，不删除记录、不重排序号，以便后续添加时复用该位。
  */
 export function resetWechatArticleSlot(db: Database.Database, patch: WechatArticleSlotReset): void {
     db.prepare(
@@ -389,8 +432,44 @@ export function updateWechatArticleCover(db: Database.Database, id: string, cove
 
 /** 按正文文件路径回查文章：保存事件只有路径，重命名与标题同步据此定位记录 */
 export function findWechatArticleByFilePath(db: Database.Database, filePath: string): WechatArticleRow | null {
-    const row = db.prepare('SELECT * FROM wechat_articles WHERE file_path = ?').get(filePath)
-    return row === undefined ? null : (row as WechatArticleRow)
+    const rows = db.prepare('SELECT * FROM wechat_articles WHERE file_path = ?').all(filePath) as WechatArticleRow[]
+    const [only] = rows
+    return rows.length === 1 && only !== undefined ? only : null
+}
+
+/**
+ * 清理重复正文路径的历史文章：同一 file_path 命中多条时保留一条，其余删除并重排序号。
+ * 关键约束：只在同图文内去重——跨图文共用路径说明目录冲突已发生，无法自动判定归属，直接跳过留给人工处理。
+ */
+export function purgeDuplicateArticlePaths(db: Database.Database): number {
+    const rows = db.prepare('SELECT id, news_id, file_path FROM wechat_articles').all() as {
+        id: string
+        news_id: string
+        file_path: string | null
+    }[]
+    const groups = new Map<string, string[]>()
+    for (const row of rows) {
+        if (row.file_path === null || row.file_path.length === 0) {
+            continue
+        }
+        const group = groups.get(`${row.news_id}\u0000${row.file_path}`) ?? []
+        group.push(row.id)
+        groups.set(`${row.news_id}\u0000${row.file_path}`, group)
+    }
+    let removed = 0
+    db.transaction(() => {
+        for (const ids of groups.values()) {
+            if (ids.length < 2) {
+                continue
+            }
+            const deleteRow = db.prepare('DELETE FROM wechat_articles WHERE id = ?')
+            for (const id of ids.slice(1)) {
+                deleteRow.run(id)
+                removed += 1
+            }
+        }
+    })()
+    return removed
 }
 
 /** 删除文章并重排剩余序号，保证界面与推送顺序连续 */

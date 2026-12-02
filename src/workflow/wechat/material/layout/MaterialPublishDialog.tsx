@@ -11,10 +11,11 @@ import { Spinner } from '@components/ui/spinner'
 import type { WechatNewsSummary, WechatPublishProgress, WechatPublishQuotaResult } from '@shared/types/wechat'
 import { Alert } from '@webview/components/Alert'
 import { Dialog } from '@webview/components/Dialog'
+import { readNewsTitle } from '@webview/dashboard/wechat/utils'
 import type { JSX } from 'react'
 
 interface MaterialPublishDialogProps {
-    /** 目标图文：标题与篇数用于确认信息 */
+    /** 目标图文：首篇文章标题与篇数用于确认信息 */
     news: WechatNewsSummary
     /** 当前账号的群发额度：null 表示仍在读取 */
     quota: WechatPublishQuotaResult | null
@@ -50,7 +51,7 @@ export function MaterialPublishDialog({
         >
             <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1 rounded-lg border p-3">
-                    <p className="truncate text-sm">{news.title}</p>
+                    <p className="truncate text-sm">{readNewsTitle(news)}</p>
                     <p className="text-xs text-muted-foreground">{`${String(news.articleCount)} 篇文章`}</p>
                 </div>
 

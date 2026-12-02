@@ -3,9 +3,8 @@
  * 供 dashboardScreen 与各入口共用，纯函数便于单测；新增页面只需扩充解析分支，不引入前端路由库。
  * 关键约束：未登记路径与非法编码一律回落首页，避免面板重载后停在空白页；
  * 作品详情路径的作品名以 encodeURIComponent 承载，解码后仍须是单段且不含上跳片段；
- * 公众号账号 id 走 shared/types/wechat 的白名单收窄，与宿主落库的 id 形态同源，避免两处口径分叉。
+ * 公众号只有模块级图文列表一条路由，不按账号 id 分路径。
  */
-import { isWechatAccountId } from '@shared/types/wechat'
 
 /** 作品模块的一级目录名：详情路由据此拼装与还原 dirPath */
 export const PRESS_MODULE_PATH = 'press'
@@ -74,25 +73,9 @@ export function shouldFallbackToHome(
     return routeName !== 'home'
 }
 
-/** 批次文档路径：wechat/{appid}/post/{时间戳}/{文件}，只有这种形态能定位到账号 */
-const WECHAT_POST_PATH_PATTERN = /^wechat\/([^/]+)\/post\//
-
-/**
- * 从文档路径解析公众号 AppID：只认 wechat/{appid}/post/ 下的文档，其余返回 null。
- * 关键约束：AppID 是账号在存储根目录里的唯一标识，仪表盘据此把当前文档跟到对应账号的图文列表；
- * 只做字符串解析，不校验账号是否存在，找不到账号的判定交给调用方。
- */
-export function readWechatAppId(activePath: string | null): string | null {
-    if (activePath === null) {
-        return null
-    }
-    const matched = WECHAT_POST_PATH_PATTERN.exec(activePath)
-    return matched?.[1] ?? null
-}
-
 /**
  * 页内路由：概览首页、回收站、作品列表、作品详情（携带相对存储根的 dirPath）、
- * 公众号账号列表与某账号下的图文列表。
+ * 公众号图文列表（本地草稿池与指定账号两条路由）。
  */
 export type DashboardRoute =
     | { name: 'home' }
@@ -100,13 +83,9 @@ export type DashboardRoute =
     | { name: 'press' }
     | { name: 'pressProject'; dirPath: string }
     | { name: 'wechat' }
-    | { name: 'wechatAccount'; accountId: string }
 
 /** 作品详情路径的匹配式：只接受单段作品名，多余层级一律视为未登记 */
 const PROJECT_PATH_PATTERN = /^\/press\/([^/]+)$/
-
-/** 公众号账号路径的匹配式：账号 id 由宿主生成，不含路径分隔符 */
-const WECHAT_ACCOUNT_PATH_PATTERN = /^\/wechat\/([^/]+)$/
 
 /** 概览首页路由：解析兜底与导航共用 */
 export function createHomeRoute(): DashboardRoute {
@@ -128,14 +107,9 @@ export function createPressProjectRoute(dirPath: string): DashboardRoute {
     return { name: 'pressProject', dirPath }
 }
 
-/** 公众号账号列表页路由 */
+/** 公众号图文列表入口路由 */
 export function createWechatRoute(): DashboardRoute {
     return { name: 'wechat' }
-}
-
-/** 公众号图文列表页路由 */
-export function createWechatAccountRoute(accountId: string): DashboardRoute {
-    return { name: 'wechatAccount', accountId }
 }
 
 /** 上一级路由：详情页回各自列表页，列表页与概览首页回首页（首页没有更上一层） */
@@ -143,8 +117,6 @@ export function createParentRoute(route: DashboardRoute): DashboardRoute {
     switch (route.name) {
         case 'pressProject':
             return createPressRoute()
-        case 'wechatAccount':
-            return createWechatRoute()
         default:
             return createHomeRoute()
     }
@@ -165,7 +137,7 @@ function decodeProjectName(encoded: string): string | null {
     return isUnsafe ? null : name
 }
 
-/** 解析地址栏 hash：#/press → 作品列表，#/wechat → 公众号列表，其余回落首页 */
+/** 解析地址栏 hash：#/press → 作品列表，#/wechat → 公众号图文列表，其余回落首页 */
 export function parseRoute(hash: string): DashboardRoute {
     const path = hash.startsWith('#') ? hash.slice(1) : hash
     if (path === '/') {
@@ -188,10 +160,6 @@ export function parseRoute(hash: string): DashboardRoute {
         }
         return createHomeRoute()
     }
-    const matchedAccount = WECHAT_ACCOUNT_PATH_PATTERN.exec(path)
-    if (matchedAccount?.[1] !== undefined && isWechatAccountId(matchedAccount[1])) {
-        return createWechatAccountRoute(matchedAccount[1])
-    }
     return createHomeRoute()
 }
 
@@ -206,8 +174,6 @@ export function toHash(route: DashboardRoute): string {
             return `#/press/${encodeURIComponent(route.dirPath.replace(/^press\//, ''))}`
         case 'wechat':
             return '#/wechat'
-        case 'wechatAccount':
-            return `#/wechat/${route.accountId}`
         default:
             return '#/'
     }

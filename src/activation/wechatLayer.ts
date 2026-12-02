@@ -31,7 +31,7 @@ import { WechatQrcodeService } from '@modules/wechat/qrcodeService'
 import { WechatStatsService } from '@modules/wechat/statsService'
 import { WechatTokenService } from '@modules/wechat/tokenService'
 import { WechatRoutes } from '@modules/wechat/wechatRoutes'
-import type { WechatAccountAuthFailureEvent } from '@shared/types/wechat'
+import type { WechatAccountAuthFailureEvent, WechatNewsChangedEvent } from '@shared/types/wechat'
 import { getDeviceAuthSession } from './deviceAuthLayer'
 import type Database from 'better-sqlite3'
 
@@ -51,6 +51,8 @@ export interface WechatLayerDeps {
 export interface WechatLayer {
     routes: WechatRoutes
     onAuthFailure: (listener: WechatAuthFailureListener) => vscode.Disposable
+    /** 图文内容变更广播：文章标题在编辑器里改过并保存，面板据此重拉列表 */
+    onNewsChanged: (listener: (event: WechatNewsChangedEvent) => void) => vscode.Disposable
     /** 绑定成功后补同步公众号账号：由扩展入口注入云开发层作为 onPaired 回调 */
     syncAccountsAfterPairing: () => Promise<{ synced: number; failed: number }>
 }
@@ -136,9 +138,14 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     }
     // 图文服务复用索引库做导入源校验：路径先回查 files 表，再读盘，前端无法指定任意文件
     const news = new WechatNewsService({ db: wechatDb, indexDb })
+    // 一次性清理旧格式图文：库记录同步删除，磁盘目录异步跟进，幂等且失败只记日志
+    void news.purgeLegacy().catch(() => undefined)
+    // 图文变更的广播出口：保存后标题或文件名变了，两个面板据此重拉列表让卡片标题跟上
+    const newsChanged = new vscode.EventEmitter<string>()
+    context.subscriptions.push(newsChanged)
     // 图文文章与笔记同构：保存时让 md 文件名跟随正文一级标题，同步 wechat.db 的 title 与 file_path；
     // 宿主经 workspace.fs 的写入不产生保存事件，两条通道不会互相触发
-    const newsRename = new WechatNewsRenameService(wechatDb)
+    const newsRename = new WechatNewsRenameService(wechatDb, (newsId): void => newsChanged.fire(newsId))
     context.subscriptions.push(
         vscode.workspace.onDidSaveTextDocument((document) => {
             runWithLoggedFailure((): Promise<void> => newsRename.handleSave(document), '公众号文章重命名处理异常')
@@ -193,6 +200,8 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
     return {
         routes,
         onAuthFailure: (listener: WechatAuthFailureListener): vscode.Disposable => authFailure.event(listener),
+        onNewsChanged: (listener: (event: WechatNewsChangedEvent) => void): vscode.Disposable =>
+            newsChanged.event((newsId): void => listener({ kind: 'newsChanged', newsId })),
         syncAccountsAfterPairing,
     }
 }

@@ -1,7 +1,7 @@
 /**
  * 公众号契约：账号摘要、创建/更新/删除/测试连接与当前账号选定的请求结构，以及账号类型与状态的唯一口径。
- * 使用方：仪表盘 Webview 的公众号列表页与宿主侧 DashboardViewProvider、modules/wechat 服务。
- * 复用约定：id 取本地生成的短 id（小写字母数字与连字符），与页内路由 #/wechat/{accountId} 同源；
+ * 使用方：仪表盘 Webview 的公众号图文页与宿主侧 DashboardViewProvider、modules/wechat 服务。
+ * 复用约定：id 取本地生成的短 id（小写字母数字与连字符）；
  * 账号名称、类型、AppID、备注、平台同步状态与可用动作范围全部落 wechat.db。
  * 关键约束：前端传入的字段一律不可信，宿主须经本文件的收窄函数校验后才可写库或发起网络请求；
  * 账号状态由宿主按接口错误码归一（40164 等），前端只负责展示，不自行推断；
@@ -389,9 +389,6 @@ export const WECHAT_ARTICLE_DIGEST_MAX = 120
 /** 正文字数上限：公众号编辑器限制 2 万字，超出无法保存到草稿 */
 export const WECHAT_ARTICLE_BODY_MAX = 20_000
 
-/** 图文标题长度上限：取标题位的同一口径，仅用于列表展示与输入约束 */
-export const WECHAT_NEWS_TITLE_MAX = WECHAT_ARTICLE_TITLE_MAX
-
 /** 文章列表项：不含正文，供图文卡片渲染 */
 export interface WechatArticleSummary {
     id: string
@@ -423,11 +420,13 @@ export interface WechatArticleDetail extends WechatArticleSummary {
     body: string
 }
 
-/** 本地草稿图文摘要：一份图文对应素材库里的一条图文，含 1~8 篇文章 */
+/**
+ * 本地草稿图文摘要：一份图文对应素材库里的一条图文，含 1~8 篇文章。
+ * 关键约束：图文自身没有标题，对外展示与检索一律取首篇文章的标题。
+ */
 export interface WechatNewsSummary {
     id: string
     accountId: string
-    title: string
     status: WechatNewsStatus
     /** 图文内文章数：与 articles.length 一致，列表按此判断是否可上传 */
     articleCount: number
@@ -525,11 +524,9 @@ export function isWechatNewsRemoveBatchRequest(payload: unknown): payload is Wec
     return ids.every((item) => isWechatNewsId(item))
 }
 
-/** wechat/news/create 请求 */
+/** wechat/news/create 请求：图文没有标题，只需指定归属账号 */
 export interface WechatNewsCreateRequest {
     accountId: string
-    /** 图文标题，留空时由宿主取「未命名图文 · 日期」 */
-    title?: string
 }
 
 /** wechat/news/create 响应 */
@@ -738,16 +735,12 @@ export function isWechatNewsRequest(payload: unknown): payload is WechatNewsRequ
     return accountId === null || isWechatAccountId(accountId)
 }
 
-/** 判断是否为新建图文请求：标题可缺省 */
+/** 判断是否为新建图文请求：只认归属账号 */
 export function isWechatNewsCreateRequest(payload: unknown): payload is WechatNewsCreateRequest {
     if (!isObjectLike(payload)) {
         return false
     }
-    const candidate = payload as { accountId?: unknown; title?: unknown }
-    if (!isWechatAccountId(candidate.accountId)) {
-        return false
-    }
-    return candidate.title === undefined || typeof candidate.title === 'string'
+    return isWechatAccountId((payload as { accountId?: unknown }).accountId)
 }
 
 /** 判断是否为图文详情请求 */
@@ -1120,6 +1113,26 @@ export interface WechatMaterialNewsQrcodeResult {
 }
 
 /**
+ * 图文内容变更广播：文章在编辑器里改了一级标题并保存后下发。
+ * 关键约束：只下发变更信号、不携带列表数据——前端收到后自行重拉，
+ * 与写操作后重拉同一口径，避免两处各拼一份快照。
+ */
+export interface WechatNewsChangedEvent {
+    kind: 'newsChanged'
+    /** 发生变更的图文 id */
+    newsId: string
+}
+
+/** 收窄图文变更广播：kind 与图文 id 都要合法 */
+export function isWechatNewsChangedEvent(payload: unknown): payload is WechatNewsChangedEvent {
+    if (!isObjectLike(payload)) {
+        return false
+    }
+    const candidate = payload as { kind?: unknown; newsId?: unknown }
+    return candidate.kind === 'newsChanged' && isWechatNewsId(candidate.newsId)
+}
+
+/**
  * 账号鉴权失败广播：state 通道的 wechat 频道下发。
  * 关键约束：只在拿到平台错误码时下发（网络失败不算鉴权失效），
  * 界面据此提示并刷新账号状态色点，避免用户在其他页面操作时状态长期停留在旧值。
@@ -1158,6 +1171,9 @@ export function isWechatAccountAuthFailureEvent(payload: unknown): payload is We
     }
     return candidate.message.length > 0
 }
+
+/** wechat 频道的 state 载荷：鉴权失效与图文变更共用一条通道，消费方按 kind 分别收窄 */
+export type WechatStateEvent = WechatAccountAuthFailureEvent | WechatNewsChangedEvent
 
 /** 判断是否为素材删除请求：素材 id 与账号 id 同形态（宿主生成的短 id） */
 /** 素材读写共用的载荷形态：账号 id 与素材 id 都必须是合法本地 id */

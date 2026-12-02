@@ -143,7 +143,7 @@ import {
 } from '@shared/types/press'
 import type { TrashClearResult, TrashListResult, TrashPurgeResult, TrashRestoreResult } from '@shared/types/trash'
 import { isTrashPurgeRequest, isTrashRestoreRequest } from '@shared/types/trash'
-import type { WechatAccountAuthFailureEvent, WechatCoverPreviewResult } from '@shared/types/wechat'
+import type { WechatCoverPreviewResult, WechatStateEvent } from '@shared/types/wechat'
 import { isWechatNewsDocPath, isWechatCoverPreviewRequest } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import type { OpenWorkflowResult } from '@shared/types/workflow'
@@ -342,10 +342,11 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
-     * 广播公众号账号状态：鉴权失效发生在任意请求内部，列表页据此提示并刷新色点。
+     * 广播公众号状态：鉴权失效与文章标题变更都发生在任意请求或保存事件内部，
+     * 列表页据此提示、刷新色点并重拉标题。
      * 关键约束：面板未挂载时直接丢弃——状态已落库，下次打开列表会自然读到最新值。
      */
-    public broadcastWechatState(payload: WechatAccountAuthFailureEvent): void {
+    public broadcastWechatState(payload: WechatStateEvent): void {
         if (this.view !== null) {
             this.post(this.view, { type: 'state', channel: 'wechat', payload })
         }

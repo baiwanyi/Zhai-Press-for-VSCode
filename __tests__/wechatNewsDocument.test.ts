@@ -10,6 +10,7 @@ import {
     buildWechatDefaultArticleTitle,
     buildWechatDocFileName,
     buildWechatNewsStamp,
+    nextWechatArticleSlot,
     parseWechatArticleContent,
     readWechatDocSlot,
     readWechatSlotLabel,
@@ -70,8 +71,19 @@ describe('readWechatDocSlot', () => {
         expect(readWechatDocSlot('100-三位序号.md')).toBeNull()
     })
 
-    it('文章位数量固定为 8', () => {
+    it('文章位上限为 8', () => {
         expect(WECHAT_ARTICLE_SLOT_COUNT).toBe(8)
+    })
+})
+
+describe('nextWechatArticleSlot', () => {
+    it('没有文章时从第 1 位开始', () => {
+        expect(nextWechatArticleSlot([])).toBe(1)
+    })
+
+    it('取最大序号 + 1，与数组顺序无关', () => {
+        expect(nextWechatArticleSlot([1])).toBe(2)
+        expect(nextWechatArticleSlot([3, 1, 2])).toBe(4)
     })
 })
 

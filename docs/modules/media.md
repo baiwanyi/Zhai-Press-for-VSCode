@@ -228,7 +228,7 @@ CREATE INDEX IF NOT EXISTS idx_usage_type ON media_usage(ref_type);
 | `lore_cover` | 设定条目封面 | `press/{作品名}/{势力\|地点\|物品}.md` | 条目 ID |
 | `chapter` | 章节正文引用 | 章节 md 路径 | NULL |
 | `note` | 笔记正文引用 | `notes/YYYYMM/xxx.md` | NULL |
-| `article` | 公众号文章正文引用 | `wechat/{appid}/post/{时间戳}/xxx.md` | NULL |
+| `article` | 公众号文章正文引用 | `wechat/YYYYMMDD-HHmm-NN/xxx.md` | NULL |
 | `external` | 存储根外文档引用 | 绝对路径 | NULL |
 
 一对多的三条约束：

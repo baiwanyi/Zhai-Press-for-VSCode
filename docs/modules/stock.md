@@ -41,7 +41,7 @@
 | D2 | 搜索为首页，**已下载**为二级视图：标题行右侧按钮进入、左侧返回按钮退出 | §5 |
 | D3 | 索引库 `stock.db` 以 `photo_id` 单列为主键——目录与文件名都由它决定，天然去重 | §4 |
 
-**D1 的动机**：原设想「笔记落 `images/`、公众号落 `wechat/{appid}/post/{批次}/images/`」会把同一张图按作用域复制多份，而用户真正要的是「下过一次就不再下第二遍」。文件名既然是 Unsplash 官方下载名（`unsplash.com/photos/Kq2WnB6x9eA/download` 得到的就是 `Kq2WnB6x9eA.jpg`），就可以直接拿它当唯一键，省掉命名生成器与冲突顺延那一整套逻辑。
+**D1 的动机**：原设想「笔记落 `images/`、公众号落 `wechat/{批次}/images/`」会把同一张图按作用域复制多份，而用户真正要的是「下过一次就不再下第二遍」。文件名既然是 Unsplash 官方下载名（`unsplash.com/photos/Kq2WnB6x9eA/download` 得到的就是 `Kq2WnB6x9eA.jpg`），就可以直接拿它当唯一键，省掉命名生成器与冲突顺延那一整套逻辑。
 
 **D2 的动机**：搜索与已下载是「获取」与「复用」两种心态，平铺成两个 tab 会在 300px 宽的侧栏里与标题、筛选行抢位。收成一个图标入口后，页头只剩一条主操作线；已下载仍是本地数据，断网、配额耗尽、密钥失效时点进去照样能用。
 
@@ -161,7 +161,7 @@ Unsplash 按**应用**限流（Demo 应用 50 次/小时，Production 5000 次/�
 │   └── stock.db                ← 本模块索引
 ├── notes/202611/
 ├── press/{作品名}/
-└── wechat/{appid}/post/{批次}/
+└── wechat/{批次}/
 ```
 
 规则：
@@ -505,7 +505,7 @@ resolveInsertTarget()            // 与 mediaLibraryService 内的同名私有�
 
 scope 判定（只用于提示与入库）
   ├ notes/...                      → note
-  ├ wechat/{appid}/post/...        → wechat
+  ├ wechat/YYYYMMDD-HHmm-NN/...    → wechat
   ├ press/...                      → press
   └ 其他                           → general
 ```

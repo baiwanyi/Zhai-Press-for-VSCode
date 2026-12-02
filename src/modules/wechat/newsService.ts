@@ -4,7 +4,7 @@
  * common/db/fileMeta 的 parseTitle / countWords / contentHash，
  * 图片地址定位复用 materialService 的 locateWechatImage，路径构造与校验复用 common/storagePath 与 config。
  * 关键约束：图文最多 8 篇、正文最多 2 万字（平台上限），超出直接拒绝并给出可执行提示；
- * 新建与导入都先把正文写进图文目录（wechat/{appid}/post/{时间戳}/）再落库，发布只读文件，库内 body 只是镜像；
+ * 新建与导入都先把正文写进图文目录（wechat/YYYYMMDD-HHmm-NN/）再落库，发布只读文件，库内 body 只是镜像；
  * 文章文件与笔记同构——标题由正文首个一级标题承载、文件名跟随标题，库内 title 与 file_path 随之同步；
  * 导入不接收前端传入的路径——源文件由宿主弹出选择器、回查索引库后再读盘，从源头排除任意文件读取；
  * 导入时把正文引用的本地图片复制到图文 images/ 并把引用改写成相对图文文件的写法，使副本自包含；
@@ -18,7 +18,7 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { countWords, contentHash, parseTitle } from '@modules/common/db/fileMeta'
 import { findIndexedFile } from '@modules/common/db/indexRepository'
 import { logger } from '@modules/common/logger'
-import { buildStorageUri, toSafeSegments } from '@modules/common/storagePath'
+import { buildStorageUri, deleteResource, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
 import { openStorageDocument } from '@modules/editor/openDocument'
 import {
     readWechatArticleAuthor,
@@ -27,7 +27,6 @@ import {
     WECHAT_ARTICLE_BODY_MAX,
     WECHAT_COVER_IMAGE_MAX_BYTES,
     WECHAT_NEWS_ARTICLE_LIMIT,
-    WECHAT_NEWS_TITLE_MAX,
     type WechatArticleCoverRequest,
     type WechatArticleCreateRequest,
     type WechatArticleCreateResult,
@@ -55,6 +54,7 @@ import {
     type WechatNewsStatus,
     type WechatNewsSummary,
 } from '@shared/types/wechat'
+import { toErrorText } from '@shared/utils/errorText'
 import { isZhaiPath, readZhaiRelativePath } from '@shared/utils/zhaiPath'
 import { findWechatAccount } from './db/accountRepository'
 import {
@@ -66,7 +66,10 @@ import {
     listWechatArticles,
     listWechatArticlesByNews,
     listWechatNews,
+    listSharedNewsDirectories,
     moveWechatArticlesToNews,
+    purgeDuplicateArticlePaths,
+    purgeLegacyNews,
     resetWechatArticleSlot,
     swapWechatArticleSortIndex,
     syncWechatNewsArticleCount,
@@ -81,11 +84,13 @@ import {
     buildWechatArticleContent,
     buildWechatDefaultArticleTitle,
     buildWechatDocFileName,
+    copyWechatNewsDirectory,
     createWechatNewsDirectory,
     readWechatDocSlot,
     WECHAT_ARTICLE_SLOT_COUNT,
     focusWechatArticleIfActive,
     isWechatEmptyArticleSlot,
+    nextWechatArticleSlot,
     readWechatArticleDoc,
     readWechatArticleForPublish,
     readWechatDirectoryNames,
@@ -130,9 +135,6 @@ const BODY_IMAGE_PATTERN = /!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(\s+(?:"[^"]*"|'[
 /** 图文内图片同名时的追加序号上限：超过说明目录已被塞满，交由用户整理 */
 const IMAGE_NAME_SUFFIX_LIMIT = 100
 
-/** 图文标题缺省前缀：新建时拼上日期，用户随后可改 */
-const DEFAULT_ISSUE_TITLE_PREFIX = '未命名图文'
-
 /**
  * 分配一个未被占用的文章位文件名：序号从给定值起逐个后移。
  * 关键约束：序号即显示顺序，分配失败说明 8 个文章位已被占满，必须阻断而不是覆盖既有文件。
@@ -142,6 +144,22 @@ function buildFreeSlotFileName(slot: number, title: string, taken: ReadonlySet<s
         const name = buildWechatDocFileName(index, title)
         if (!taken.has(name.toLowerCase())) {
             return name
+        }
+    }
+    throw new Error(`图文内文章位已满（${String(WECHAT_ARTICLE_SLOT_COUNT)} 篇），请先删除或合并后再操作`)
+}
+
+/**
+ * 分配新文章位序号：库内最大序号之后，跳过图文目录里已被占用的文件名。
+ * 关键约束：文件名的序号前缀是显示顺序的唯一真相源，所以只能整体后移、不能改标题；
+ * 目录里已出现同序号文件，说明是上一轮写入残留或历史迁移留下的副本，
+ * 复用该序号会把别人的正文覆盖掉——这正是文章「串到其他图文」的直接成因。
+ */
+function readNextFreeArticleSlot(slots: readonly number[], taken: ReadonlySet<string>): number {
+    for (let slot = nextWechatArticleSlot(slots); slot <= WECHAT_ARTICLE_SLOT_COUNT; slot += 1) {
+        const name = buildWechatDocFileName(slot, buildWechatDefaultArticleTitle(slot))
+        if (!taken.has(name.toLowerCase())) {
+            return slot
         }
     }
     throw new Error(`图文内文章位已满（${String(WECHAT_ARTICLE_SLOT_COUNT)} 篇），请先删除或合并后再操作`)
@@ -257,6 +275,55 @@ export class WechatNewsService {
     public constructor(private readonly deps: WechatNewsServiceDeps) {}
 
     /**
+     * 一次性清理旧格式图文：删除 wechat/{appid}/post/ 下的历史记录与磁盘目录。
+     * 关键约束：库记录在首个 await 前同步删完，列表不会读到旧图文；目录删除失败只记日志，不阻断装配。
+     */
+    public async purgeLegacy(): Promise<void> {
+        purgeDuplicateArticlePaths(this.deps.db)
+        const dirPaths = purgeLegacyNews(this.deps.db)
+        const root = resolveStorageRoot()
+        for (const dirPath of dirPaths) {
+            try {
+                await deleteResource(buildStorageUri(root, toSafeSegments(dirPath, '旧图文目录')), true)
+            } catch (cause) {
+                logger.warn(`清理旧图文目录失败：${dirPath}（${toErrorText(cause)}）`)
+            }
+        }
+        await this.separateSharedDirectories(root)
+    }
+
+    /**
+     * 历史共享目录拆分：每组共用目录的图文保留首篇原目录，其余迁到各自独立目录。
+     * 关键约束：先复制文件再回写库，复制失败不改库；迁移后每篇图文独占目录，杜绝同序号文章互相覆盖。
+     */
+    private async separateSharedDirectories(root: vscode.Uri): Promise<void> {
+        for (const { movers } of listSharedNewsDirectories(this.deps.db)) {
+            for (const mover of movers) {
+                const oldDir = mover.dir_path
+                if (oldDir === null) {
+                    continue
+                }
+                try {
+                    const newDir = await createWechatNewsDirectory(root, new Date())
+                    await copyWechatNewsDirectory(root, oldDir, newDir)
+                    const articles = listWechatArticles(this.deps.db, mover.id)
+                    for (const article of articles) {
+                        if (article.file_path === null || article.file_path.length === 0) {
+                            continue
+                        }
+                        const fileName = article.file_path.slice(article.file_path.lastIndexOf('/') + 1)
+                        updateWechatArticleFilePath(this.deps.db, article.id, `${newDir}/${fileName}`)
+                    }
+                    updateWechatNewsDirPath(this.deps.db, mover.id, newDir)
+                    logger.info(`公众号图文已迁出共享目录：${mover.id} → ${newDir}`)
+                } catch (cause) {
+                    logger.warn(`拆分公众号共享目录失败：${mover.id}（${toErrorText(cause)}）`)
+                }
+            }
+        }
+    }
+
+    /**
      * 列出图文：accountId 为 null 时返回全部账号的图文，文章摘要一次取全后按图文分组。
      * 关键约束：图文列表是模块级草稿池，不随当前公众号切换变化；新建图文仍必须落到具体账号。
      */
@@ -279,7 +346,7 @@ export class WechatNewsService {
     }
 
     /**
-     * 新建空图文：标题缺省为「未命名图文 · 月-日」，同时按当前时分建好图文目录。
+     * 新建空图文：图文自身不存标题，只按当前时分建好目录并落第 1 个文章位。
      * 关键约束：目录先落盘再写库，建目录失败时不会留下一个「有图文但没有目录」的空壳；
      * 账号还没有 AppID（只填了账号设置、没配密钥）时拒绝建图文——目录名就是 AppID，缺了无法定位。
      */
@@ -289,15 +356,12 @@ export class WechatNewsService {
             throw new Error('该账号还没有账号别名（AppID），请先在「账号别名」里填写并同步')
         }
         const now = new Date()
-        const fallbackTitle = `${DEFAULT_ISSUE_TITLE_PREFIX} ${String(now.getMonth() + 1)}-${String(now.getDate())}`
-        const title = readWechatArticleTitle(request.title) || fallbackTitle
         const id = `iss-${randomUUID().replace(/-/g, '').slice(0, 10)}`
         // 目录只表达创建图文，不承载账号信息：账号归属由本地图文记录维护
         const dirPath = await createWechatNewsDirectory(resolveStorageRoot(), now)
         insertWechatNews(this.deps.db, {
             id,
             accountId: request.accountId,
-            title: title.slice(0, WECHAT_NEWS_TITLE_MAX),
             status: 'draft',
             createdAt: now.toISOString(),
             dirPath,
@@ -306,7 +370,7 @@ export class WechatNewsService {
         if (row === null) {
             throw new Error('图文创建后未能读取，请重试')
         }
-        // 新建即落盘 8 个文章位：序号就是显示顺序，之后只填充内容，不增删条目
+        // 新建只落盘第 1 个文章位，之后添加文章时按需创建后续位
         const articles = await this.initializeArticleSlots(id, dirPath)
         const [firstArticle] = articles
         if (firstArticle !== undefined) {
@@ -373,7 +437,7 @@ export class WechatNewsService {
                 continue
             }
             if (row.status !== 'draft' && row.status !== 'failed') {
-                blocked.push(`《${row.title}》`)
+                blocked.push(`《${this.readNewsLabel(row.id)}》`)
                 continue
             }
             removable.push(row)
@@ -410,7 +474,7 @@ export class WechatNewsService {
                 throw new Error('部分图文已被删除，请刷新后重试')
             }
             if (row.status !== 'draft') {
-                throw new Error(`《${row.title}》不是草稿状态，不能合并`)
+                throw new Error(`《${this.readNewsLabel(row.id)}》不是草稿状态，不能合并`)
             }
             return row
         })
@@ -496,7 +560,7 @@ export class WechatNewsService {
         if (title.length === 0) {
             throw new Error('文章标题不能为空')
         }
-        const slot = this.requireEmptyArticleSlot(news.id)
+        const slot = await this.requireEmptyArticleSlot(news.id)
         const id = await this.fillArticleSlot(slot, {
             title,
             body,
@@ -511,24 +575,24 @@ export class WechatNewsService {
     }
 
     /**
-     * 快速新建：填充第一个空文章位，标题取该位的「未命名文章N」，随后直接打开编辑器。
-     * 关键约束：标题、作者、封面等元信息不在这一步询问，之后在工作流面板逐篇设置；
-     * 打开失败不影响填充（文章与文件都已就绪），错误由 openArticle 内部提示。
+     * 快速新建：在图文末尾追加一个文章位并直接打开编辑器，标题取「未命名文章N」。
+     * 关键约束：必须新建而不是复用空模板位——新建图文自带第 1 个空位，复用会反复打开同一篇；
+     * 到达 8 位上限时明确报错，标题、作者、封面等元信息之后在工作流面板逐篇设置。
      */
     public async quickCreateArticle(newsId: string): Promise<WechatArticleCreateResult> {
         const news = this.requireIssue(newsId)
-        const slot = this.requireEmptyArticleSlot(news.id)
-        const id = await this.fillArticleSlot(slot, {
-            title: buildWechatDefaultArticleTitle(slot.sort_index),
-            body: '',
-            author: '',
-            digest: '',
-            coverPath: null,
-            allowComment: 0,
-            sourceKind: 'manual',
-            sourcePath: null,
-        })
-        const created = { article: this.requireArticleDetail(id) }
+        if (news.dir_path === null) {
+            throw new Error('图文目录不存在，无法添加文章')
+        }
+        const rows = listWechatArticles(this.deps.db, newsId)
+        if (rows.length >= WECHAT_ARTICLE_SLOT_COUNT) {
+            throw new Error(`图文内 ${String(WECHAT_ARTICLE_SLOT_COUNT)} 个文章位已满，请先清空一篇再添加`)
+        }
+        // 序号既要接在库内末尾，也要避开目录里已存在的同名文件，否则会覆盖别的文章正文
+        const taken = await readWechatDirectoryNames(resolveStorageRoot(), news.dir_path)
+        const nextSlot = readNextFreeArticleSlot(rows.map((row) => row.sort_index), taken)
+        const slot = await this.createArticleSlot(newsId, news.dir_path, nextSlot)
+        const created = { article: this.requireArticleDetail(slot.id) }
         await this.openArticle(created.article.id)
         return created
     }
@@ -698,7 +762,7 @@ export class WechatNewsService {
     /**
      * 清空文章位：把该位恢复为未命名模板，文章位数量与序号都不变。
      * 关键约束：先删旧正文文件再写模板文件；只清内容不删记录，
-     * 否则 8 个文章位的连续性会被破坏、显示顺序与文件名序号脱节。
+     * 否则文章位序号会与文件名脱节，显示顺序随之错乱。
      */
     public async removeArticle(id: string): Promise<WechatArticleRemoveResult> {
         const existing = this.requireArticle(id)
@@ -801,10 +865,6 @@ export class WechatNewsService {
      */
     public async importArticle(request: WechatArticleImportRequest): Promise<WechatArticleImportResult> {
         const news = this.requireIssue(request.newsId)
-        if (this.findEmptyArticleSlot(news.id) === null) {
-            throw new Error(`图文内 ${String(WECHAT_ARTICLE_SLOT_COUNT)} 个文章位已满，请先清空一篇再添加`)
-        }
-
         const moduleDir = SOURCE_MODULE_DIRS[request.sourceKind]
         const root = resolveStorageRoot()
         const picked = await vscode.window.showOpenDialog({
@@ -846,7 +906,7 @@ export class WechatNewsService {
          */
         const bodyWithImages = await this.copyBodyImages(news, relativePath, normalizedBody)
         this.assertBodyLength(bodyWithImages)
-        const slot = this.requireEmptyArticleSlot(news.id)
+        const slot = await this.requireEmptyArticleSlot(news.id)
         const id = await this.fillArticleSlot(slot, {
             title,
             body: bodyWithImages,
@@ -986,12 +1046,11 @@ export class WechatNewsService {
         return id
     }
 
-    /** 行 → 图文摘要：文章数取实际条数，冗余列仅作校验外的兜底 */
+    /** 行 → 图文摘要：文章数取实际条数，冗余列仅作校验外的兜底；图文无标题，摘要也不带标题 */
     private toNewsSummary(news: WechatNewsRow, articles: WechatArticleSummary[]): WechatNewsSummary {
         return {
             id: news.id,
             accountId: news.account_id,
-            title: news.title,
             status: readIssueStatus(news.status),
             articleCount: articles.length,
             articles,
@@ -1020,6 +1079,12 @@ export class WechatNewsService {
             throw new Error('推送图文不存在，可能已被删除')
         }
         return row
+    }
+
+    /** 图文显示名：图文没有标题，提示文案统一取首篇文章标题 */
+    private readNewsLabel(newsId: string): string {
+        const [first] = listWechatArticles(this.deps.db, newsId)
+        return first === undefined ? '无文章图文' : first.title
     }
 
     /** 取文章行，不存在即抛错 */
@@ -1088,41 +1153,50 @@ export class WechatNewsService {
     }
 
     /**
-     * 初始化固定 8 个文章位：文件与记录同时落盘，标题取「未命名文章N」。
+     * 新建图文只落盘第 1 个文章位：标题取「未命名文章1」，文件与记录同时写入。
      * 关键约束：先写文件再插库，任一步失败会让整个新建失败，不留下半套文章位；
-     * 序号由 slot 显式指定，不依赖插入顺序，避免并发下序号漂移。
+     * 其余文章位由 requireEmptyArticleSlot 按需要创建，不在新建时预建满 8 位。
      */
     private async initializeArticleSlots(newsId: string, dirPath: string): Promise<WechatArticleRow[]> {
-        const now = new Date().toISOString()
-        const rows: WechatArticleRow[] = []
-        for (let slot = 1; slot <= WECHAT_ARTICLE_SLOT_COUNT; slot += 1) {
-            const title = buildWechatDefaultArticleTitle(slot)
-            const filePath = `${dirPath}/${buildWechatDocFileName(slot, title)}`
-            await this.writeArticleDoc({ filePath, title, body: '' })
-            const id = `art-${randomUUID().replace(/-/g, '').slice(0, 10)}`
-            insertWechatArticle(this.deps.db, {
-                id,
-                newsId,
-                sortIndex: slot,
-                title,
-                author: null,
-                digest: null,
-                body: '',
-                bodyHash: contentHash(''),
-                wordCount: 0,
-                coverPath: null,
-                allowComment: 0,
-                sourceKind: 'manual',
-                sourcePath: null,
-                filePath,
-            })
-            const row = findWechatArticle(this.deps.db, id)
-            if (row !== null) {
-                rows.push(row)
-            }
+        return [await this.createArticleSlot(newsId, dirPath, 1)]
+    }
+
+    /**
+     * 按指定序号创建文章位：路径拼当前图文目录 + 序号标题。
+     * 关键约束：写入前必须确认目标文件不存在——同名文件属于另一篇文章或历史副本，
+     * 直接覆盖会让那篇文章变成这个新标题的空文，表现为「文章串到其他图文」，故显式阻断。
+     */
+    private async createArticleSlot(newsId: string, dirPath: string, slot: number): Promise<WechatArticleRow> {
+        const title = buildWechatDefaultArticleTitle(slot)
+        const filePath = `${dirPath}/${buildWechatDocFileName(slot, title)}`
+        const target = buildStorageUri(resolveStorageRoot(), toSafeSegments(filePath, '文章'))
+        if (await isPathExisting(target)) {
+            throw new Error(`图文内已存在同名文章文件：${filePath}，请先整理图文目录后再添加`)
         }
-        syncWechatNewsArticleCount(this.deps.db, newsId, now)
-        return rows
+        await this.writeArticleDoc({ filePath, title, body: '' })
+        const id = `art-${randomUUID().replace(/-/g, '').slice(0, 10)}`
+        insertWechatArticle(this.deps.db, {
+            id,
+            newsId,
+            sortIndex: slot,
+            title,
+            author: null,
+            digest: null,
+            body: '',
+            bodyHash: contentHash(''),
+            wordCount: 0,
+            coverPath: null,
+            allowComment: 0,
+            sourceKind: 'manual',
+            sourcePath: null,
+            filePath,
+        })
+        const row = findWechatArticle(this.deps.db, id)
+        if (row === null) {
+            throw new Error('文章位创建后未能读取，请重试')
+        }
+        syncWechatNewsArticleCount(this.deps.db, newsId, new Date().toISOString())
+        return row
     }
 
     /** 找第一个空文章位：标题仍是模板、正文为空且没有封面 */
@@ -1134,13 +1208,26 @@ export class WechatNewsService {
         return found ?? null
     }
 
-    /** 取空文章位：没有则明确报满，避免静默丢弃用户输入 */
-    private requireEmptyArticleSlot(newsId: string): WechatArticleRow {
-        const slot = this.findEmptyArticleSlot(newsId)
-        if (slot === null) {
+    /**
+     * 取可用文章位：优先复用空位，没有空位时在群发上限内新建下一位。
+     * 关键约束：达到 8 位仍无空位时明确报错，不静默丢弃用户输入。
+     */
+    private async requireEmptyArticleSlot(newsId: string): Promise<WechatArticleRow> {
+        const empty = this.findEmptyArticleSlot(newsId)
+        if (empty !== null) {
+            return empty
+        }
+        const rows = listWechatArticles(this.deps.db, newsId)
+        if (rows.length >= WECHAT_ARTICLE_SLOT_COUNT) {
             throw new Error(`图文内 ${String(WECHAT_ARTICLE_SLOT_COUNT)} 个文章位已满，请先清空一篇再添加`)
         }
-        return slot
+        const news = this.requireIssue(newsId)
+        if (news.dir_path === null) {
+            throw new Error('图文目录不存在，无法添加文章')
+        }
+        const taken = await readWechatDirectoryNames(resolveStorageRoot(), news.dir_path)
+        const nextSlot = readNextFreeArticleSlot(rows.map((row) => row.sort_index), taken)
+        return this.createArticleSlot(newsId, news.dir_path, nextSlot)
     }
 
     /**

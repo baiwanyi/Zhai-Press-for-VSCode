@@ -519,48 +519,43 @@ export async function rescanReferences(
         }
     }
 
-    // 公众号批次文章：wechat/{appid}/post/{时间戳}/*.md，与笔记一样只按正文图片解析
-    for (const [appId, appType] of await readDirectory(root, WECHAT_MODULE_DIR)) {
-        if (appType !== vscode.FileType.Directory) {
+    // 公众号批次文章：wechat/YYYYMMDD-HHmm-NN/*.md，与笔记一样只按正文图片解析
+    for (const [issueDir, issueType] of await readDirectory(root, WECHAT_MODULE_DIR)) {
+        if (issueType !== vscode.FileType.Directory) {
             continue
         }
-        for (const [issueDir, issueType] of await readDirectory(root, `${WECHAT_MODULE_DIR}/${appId}/post`)) {
-            if (issueType !== vscode.FileType.Directory) {
+        const dirPath = `${WECHAT_MODULE_DIR}/${issueDir}`
+        for (const [name, fileType] of await readDirectory(root, dirPath)) {
+            if (fileType !== vscode.FileType.File || !MARKDOWN_PATTERN.test(name)) {
                 continue
             }
-            const dirPath = `${WECHAT_MODULE_DIR}/${appId}/post/${issueDir}`
-            for (const [name, fileType] of await readDirectory(root, dirPath)) {
-                if (fileType !== vscode.FileType.File || !MARKDOWN_PATTERN.test(name)) {
-                    continue
-                }
-                const documentPath = `${dirPath}/${name}`
-                if (isDirtyDocument(root, documentPath, dirty)) {
-                    continue
-                }
-                const text = await readDocument(root, documentPath)
-                if (text === null) {
-                    continue
-                }
-                const { references, stale } = parseImageReferences(text, documentPath, lookup)
-                outcome.stale += stale
-                replaceUsagesOfDocument(
-                    db,
-                    documentPath,
-                    references.map((reference) => ({
-                        mediaId: reference.mediaId,
-                        usage: {
-                            refType: 'article' as const,
-                            refPath: documentPath,
-                            refScope: 'storage' as const,
-                            refId: null,
-                            refTitle: toDocumentTitle(name),
-                            refAnchor: reference.refAnchor,
-                        },
-                    })),
-                )
-                outcome.documents += 1
-                outcome.usages += references.length
+            const documentPath = `${dirPath}/${name}`
+            if (isDirtyDocument(root, documentPath, dirty)) {
+                continue
             }
+            const text = await readDocument(root, documentPath)
+            if (text === null) {
+                continue
+            }
+            const { references, stale } = parseImageReferences(text, documentPath, lookup)
+            outcome.stale += stale
+            replaceUsagesOfDocument(
+                db,
+                documentPath,
+                references.map((reference) => ({
+                    mediaId: reference.mediaId,
+                    usage: {
+                        refType: 'article' as const,
+                        refPath: documentPath,
+                        refScope: 'storage' as const,
+                        refId: null,
+                        refTitle: toDocumentTitle(name),
+                        refAnchor: reference.refAnchor,
+                    },
+                })),
+            )
+            outcome.documents += 1
+            outcome.usages += references.length
         }
     }
     // 存储根外的文档（ref_type = external）既不在作品目录也不在 notes/公众号目录，来源无法枚举，

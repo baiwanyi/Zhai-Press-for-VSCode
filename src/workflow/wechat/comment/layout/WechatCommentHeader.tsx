@@ -10,6 +10,7 @@ import type { WechatNewsSummary } from '@shared/types/wechat'
 import { AppAction, AppDescription, AppHeader, AppMenu, AppTitle } from '@webview/components/AppPage'
 import { Button } from '@webview/components/Button'
 import { OptionSelect } from '@webview/components/OptionSelect'
+import { readNewsTitle } from '@webview/dashboard/wechat/utils'
 import type { WechatCommentActions } from '../types'
 import type { JSX } from 'react'
 
@@ -30,7 +31,7 @@ export function WechatCommentHeader({
     selectedSortIndex,
     actions,
 }: WechatCommentHeaderProps): JSX.Element {
-    const newsOptions = news.map((news) => ({ value: news.id, label: news.title }))
+    const newsOptions = news.map((news) => ({ value: news.id, label: readNewsTitle(news) }))
     const selectedNews = news.find((news) => news.id === selectedNewsId)
     const articleOptions = (selectedNews?.articles ?? []).map((article) => ({
         value: String(article.sortIndex),

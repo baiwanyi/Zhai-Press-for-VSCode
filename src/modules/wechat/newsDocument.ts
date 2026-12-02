@@ -8,6 +8,7 @@
  * 同一分钟内按创建顺序递增序号，超过 99 自然扩展为三位；
  * 文件格式与笔记一致——不写也不认 frontmatter，标题就是正文首个 `# 标题`。
  */
+import { mkdir } from 'node:fs/promises'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import { parseTitle } from '@modules/common/db/fileMeta'
@@ -21,7 +22,7 @@ import { WECHAT_MODULE_DIR, WECHAT_NEWS_ARTICLE_LIMIT } from '@shared/types/wech
 /** 图文目录下的图片目录名：封面与正文图片副本都落在这里，正文按 `images/{文件名}` 相对引用 */
 export const WECHAT_NEWS_IMAGES_DIR = 'images'
 
-/** 每个图文固定的文章位数量：与平台单次群发的篇数上限一致 */
+/** 单个图文的文章位上限：与平台单次群发的篇数上限一致，新建时只建 1 位、后续按需添加 */
 export const WECHAT_ARTICLE_SLOT_COUNT = WECHAT_NEWS_ARTICLE_LIMIT
 
 /** 文章位序号的定宽位数：不足补零，超过 99 自然扩展为三位 */
@@ -61,7 +62,7 @@ export function buildWechatDocFileName(slot: number, title: string): string {
 
 /**
  * 从文件名解析文章位序号：只认 `NN-` 与 `NNN-` 两种前缀。
- * 关键约束：超出 01~08 范围或不是序号开头一律返回 null，由调用方按「非文章位文件」处理。
+ * 关键约束：超出文章位上限或不是序号开头一律返回 null，由调用方按「非文章位文件」处理。
  */
 export function readWechatDocSlot(fileName: string): number | null {
     const matched = /^(\d{2,3})-/.exec(fileName)
@@ -81,6 +82,14 @@ export function readWechatDocSlot(fileName: string): number | null {
  */
 export function isWechatEmptyArticleSlot(title: string, body: string, slot: number, hasCover: boolean): boolean {
     return !hasCover && body.trim().length === 0 && title === buildWechatDefaultArticleTitle(slot)
+}
+
+/**
+ * 下一个文章位序号：取现有最大序号 + 1，没有文章时从第 1 位开始。
+ * 关键约束：快速新建必须追加新位而非复用空模板位，否则新建图文自带的第 1 位会被反复打开。
+ */
+export function nextWechatArticleSlot(slots: readonly number[]): number {
+    return slots.length === 0 ? 1 : Math.max(...slots) + 1
 }
 
 /** 解析目录名中的序号：`{stamp}-NN` 形态，其它返回 null */
@@ -109,25 +118,56 @@ function pickNextIssueSequence(stamp: string, taken: ReadonlySet<string>): numbe
     return max + 1
 }
 
-/** 列出目录内的名称（小写）：目录不存在时返回空集合，调用方据此判断重名 */
+/**
+ * 列出目录内的名称（小写）：目录不存在时返回空集合，读取失败必须抛错。
+ * 关键约束：吞掉读取失败会让目录号分配退回 1、在已存在目录上静默复用，导致两篇图文共用同一目录。
+ */
 export async function readWechatDirectoryNames(root: vscode.Uri, relativePath: string): Promise<Set<string>> {
     const uri = buildStorageUri(root, toSafeSegments(relativePath, '图文目录'))
-    try {
-        const entries = await vscode.workspace.fs.readDirectory(uri)
-        return new Set(entries.map(([name]) => name.toLowerCase()))
-    } catch {
+    if (!(await isPathExisting(uri))) {
         return new Set()
     }
+    const entries = await vscode.workspace.fs.readDirectory(uri)
+    return new Set(entries.map(([name]) => name.toLowerCase()))
 }
 
-/** 创建图文目录并返回相对存储根的路径，形如 wechat/20261122-0100-01 */
+/** 目录创建串行队列：读目录与建目录之间有 await，并发会让两篇图文拿到同一个序号 */
+let directoryCreationTail: Promise<unknown> = Promise.resolve()
+
+/** 读取异常码：只认字符串形态的 code，其它一律视为未知原因 */
+function readErrorCode(cause: unknown): string | null {
+    if (typeof cause !== 'object' || cause === null || !('code' in cause)) {
+        return null
+    }
+    const { code } = cause
+    return typeof code === 'string' ? code : null
+}
+
+/**
+ * 创建图文目录并返回相对存储根的路径，形如 wechat/20261122-0100-01。
+ * 关键约束：目录独占必须靠 mkdir 的 EEXIST 语义——createDirectory 对已存在目录是幂等成功，
+ * 同一分钟跨窗口并发新建图文会静默复用同一序号，两篇图文共用一个目录后互相覆盖文章文件；
+ * 序号被占用时顺延重试，进程内另有串行队列，减少无谓的探测与重试。
+ */
 export async function createWechatNewsDirectory(root: vscode.Uri, now: Date): Promise<string> {
-    const taken = await readWechatDirectoryNames(root, WECHAT_MODULE_DIR)
-    const stamp = buildWechatNewsStamp(now)
-    const sequence = pickNextIssueSequence(stamp, taken)
-    const segments = [WECHAT_MODULE_DIR, `${stamp}-${readWechatSlotLabel(sequence)}`]
-    await vscode.workspace.fs.createDirectory(buildStorageUri(root, segments))
-    return segments.join('/')
+    const run = directoryCreationTail.then(async () => {
+        await vscode.workspace.fs.createDirectory(buildStorageUri(root, [WECHAT_MODULE_DIR]))
+        const taken = await readWechatDirectoryNames(root, WECHAT_MODULE_DIR)
+        const stamp = buildWechatNewsStamp(now)
+        for (let sequence = pickNextIssueSequence(stamp, taken); ; sequence += 1) {
+            const segments = [WECHAT_MODULE_DIR, `${stamp}-${readWechatSlotLabel(sequence)}`]
+            try {
+                await mkdir(buildStorageUri(root, segments).fsPath)
+                return segments.join('/')
+            } catch (cause) {
+                if (readErrorCode(cause) !== 'EEXIST') {
+                    throw cause
+                }
+            }
+        }
+    })
+    directoryCreationTail = run.catch(() => undefined)
+    return run
 }
 
 /**
@@ -234,6 +274,27 @@ export async function removeWechatNewsDirectory(root: vscode.Uri, relativePath: 
         await deleteResource(uri, true)
     } catch (cause) {
         logger.warn(`图文目录删除失败：${relativePath}（${cause instanceof Error ? cause.message : String(cause)}）`)
+    }
+}
+
+/**
+ * 复制图文目录下的全部条目到新目录：用于把共用目录的图文迁到独立目录。
+ * 关键约束：逐个文件复制、目录递归创建；目标已存在时不覆盖，避免把 keeper 的内容写坏。
+ */
+export async function copyWechatNewsDirectory(root: vscode.Uri, fromDir: string, toDir: string): Promise<void> {
+    const fromUri = buildStorageUri(root, toSafeSegments(fromDir, '图文目录'))
+    const toUri = buildStorageUri(root, toSafeSegments(toDir, '图文目录'))
+    await vscode.workspace.fs.createDirectory(toUri)
+    for (const [name, type] of await vscode.workspace.fs.readDirectory(fromUri)) {
+        const source = vscode.Uri.joinPath(fromUri, name)
+        const target = vscode.Uri.joinPath(toUri, name)
+        if (type === vscode.FileType.Directory) {
+            await copyWechatNewsDirectory(root, `${fromDir}/${name}`, `${toDir}/${name}`)
+            continue
+        }
+        if (type === vscode.FileType.File && !(await isPathExisting(target))) {
+            await vscode.workspace.fs.copy(source, target, { overwrite: false })
+        }
     }
 }
 

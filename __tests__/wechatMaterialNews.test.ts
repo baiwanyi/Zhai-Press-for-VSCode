@@ -13,7 +13,6 @@ function buildNews(publishedAt?: string): WechatNewsSummary {
     return {
         id: 'iss-1',
         accountId: 'wx1',
-        title: '示例图文',
         status: 'uploaded',
         articleCount: 1,
         articles: [],

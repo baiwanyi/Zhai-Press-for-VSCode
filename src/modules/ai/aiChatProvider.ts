@@ -52,7 +52,7 @@ import type { HostToWebviewMessage, StreamMessage, ToastPayload } from '@shared/
 import { isRequestMessage } from '@shared/types/messages'
 import { PRESS_DOC_KEYS } from '@shared/types/press'
 import type { PressDocKey, PressWorkspaceChangedState } from '@shared/types/press'
-import type { WechatAccountAuthFailureEvent } from '@shared/types/wechat'
+import type { WechatStateEvent } from '@shared/types/wechat'
 import { WECHAT_METHODS } from '@shared/types/wechatMethods'
 import type {
     OpenWorkflowResult,
@@ -712,11 +712,11 @@ export class AiChatViewProvider implements vscode.WebviewViewProvider, vscode.Di
     }
 
     /**
-     * 广播公众号账号状态：与仪表盘同一份载荷，供运营分区提示鉴权失效。
+     * 广播公众号状态：与仪表盘同一份载荷，供运营分区提示鉴权失效、同步文章标题。
      * 关键约束：对所有已打开视图下发——用户可能同时开着工作流与仪表盘；
      * 未挂载时不排队，状态已落库，下次进入页面自然读到最新值。
      */
-    public broadcastWechatState(payload: WechatAccountAuthFailureEvent): void {
+    public broadcastWechatState(payload: WechatStateEvent): void {
         for (const view of this.views) {
             this.post(view, { type: 'state', channel: 'wechat', payload })
         }

@@ -16,6 +16,7 @@ import {
     isWechatArticleQuickCreateRequest,
     isWechatArticleRemoveRequest,
     isWechatArticleUpdateRequest,
+    isWechatNewsChangedEvent,
     isWechatNewsCreateRequest,
     isWechatNewsDetailRequest,
     isWechatNewsRemoveRequest,
@@ -84,16 +85,25 @@ describe('图文请求收窄', () => {
         expect(isWechatNewsRequest({})).toBe(false)
     })
 
-    it('新建图文的标题可缺省', () => {
+    it('新建图文只认归属账号', () => {
         expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID })).toBe(true)
-        expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID, title: '十月刊' })).toBe(true)
-        expect(isWechatNewsCreateRequest({ accountId: ACCOUNT_ID, title: 1 })).toBe(false)
+        expect(isWechatNewsCreateRequest({})).toBe(false)
+        expect(isWechatNewsCreateRequest({ accountId: 'ACC-1' })).toBe(false)
     })
 
     it('详情与删除共用图文 id 收窄', () => {
         expect(isWechatNewsDetailRequest({ id: NEWS_ID })).toBe(true)
         expect(isWechatNewsRemoveRequest({ id: NEWS_ID })).toBe(true)
         expect(isWechatNewsRemoveRequest({ id: 'iss/../x' })).toBe(false)
+    })
+})
+
+describe('图文变更广播收窄', () => {
+    it('只认 newsChanged 与合法图文 id', () => {
+        expect(isWechatNewsChangedEvent({ kind: 'newsChanged', newsId: NEWS_ID })).toBe(true)
+        expect(isWechatNewsChangedEvent({ kind: 'newsChanged', newsId: 'iss/../x' })).toBe(false)
+        expect(isWechatNewsChangedEvent({ kind: 'authFailure', newsId: NEWS_ID })).toBe(false)
+        expect(isWechatNewsChangedEvent({ newsId: NEWS_ID })).toBe(false)
     })
 })
 
@@ -181,7 +191,7 @@ describe('文章请求收窄', () => {
         expect(isWechatArticleOpenRequest({ id: 1 })).toBe(false)
     })
 
-    it('图文文档路径只认 wechat/{appid}/post/{时间戳}/{文件}.md', () => {
+    it('图文文档路径只认 wechat/{时间戳-序号}/{文件}.md', () => {
         expect(isWechatNewsDocPath('wechat/20261102-1530-01/01-标题.md')).toBe(true)
         expect(isWechatNewsDocPath('wechat/20261102-1530-100/08-标题.md')).toBe(true)
         expect(isWechatNewsDocPath('wechat/20261102-1530-01/封面.md')).toBe(true)

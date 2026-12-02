@@ -4,8 +4,8 @@
  * 图片段的数据与上传取 hooks/useWechatMaterials（上传面板复用 components/ImagePicker），
  * 图文段的数据与群发取 hooks/useWechatMaterialNews，两段的渲染分别交给 layout/MaterialImageList 与 layout/MaterialNewsList，
  * 二维码与群发确认分别由 layout/MaterialQrcodeDialog、layout/MaterialPublishDialog 承载。
- * 关键约束：本页不发起群发之外的上传——图文必须先由仪表盘账号页「上传到永久素材」，素材库只做发送与预览；
- * 两段各自持有加载/错误态，一段失败不影响另一段；两段都在本地搜索——图片按文件名、图文按标题，回查平台更慢且受频率限制；
+ * 关键约束：本页不发起群发之外的上传——图文必须先由仪表盘公众号图文页「上传到永久素材」，素材库只做发送与预览；
+ * 两段各自持有加载/错误态，一段失败不影响另一段；两段都在本地搜索——图片按文件名、图文按首篇文章标题，回查平台更慢且受频率限制；
  * 群发前必须先读到额度，额度用尽时确认按钮直接禁用；进行中的图文只禁用该行，不冻结整页。
  */
 import { ImagePlus, Images, Newspaper, RefreshCw, Search } from 'lucide-react'
@@ -25,6 +25,7 @@ import { AppAction, AppContent, AppHeader, AppMenu, AppPage, AppTitle } from '@w
 import { AppSummary } from '@webview/components/AppSummary'
 import { Button } from '@webview/components/Button'
 import { SegmentedRail, type SegmentedRailItem } from '@webview/components/SegmentedRail'
+import { readNewsTitle } from '@webview/dashboard/wechat/utils'
 import { MaterialImageList } from './layout/MaterialImageList'
 import { MaterialImagePicker } from './layout/MaterialImagePicker'
 import { MaterialNewsList } from './layout/MaterialNewsList'
@@ -95,7 +96,7 @@ export function WechatMaterialPage({ account }: WechatMaterialPageProps): JSX.El
         () =>
             trimmedKeyword.length === 0
                 ? news
-                : news.filter((item) => item.title.toLowerCase().includes(trimmedKeyword)),
+                : news.filter((item) => readNewsTitle(item).toLowerCase().includes(trimmedKeyword)),
         [news, trimmedKeyword],
     )
 
@@ -255,7 +256,7 @@ export function WechatMaterialPage({ account }: WechatMaterialPageProps): JSX.El
             {qrcodeTarget === null ? null : (
                 <MaterialQrcodeDialog
                     key={qrcodeTarget.id}
-                    title={qrcodeTarget.title}
+                    title={readNewsTitle(qrcodeTarget)}
                     load={loadTargetQrcode}
                     onOpenChange={(isOpen) => {
                         if (!isOpen) {

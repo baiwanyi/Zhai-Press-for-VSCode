@@ -1,8 +1,9 @@
 /**
- * 公众号图文展示口径：状态文案与徽标变体、元信息、列表筛选排序。
+ * 公众号图文展示口径：显示名、状态文案与徽标变体、元信息、列表筛选排序。
  * 复用约定：相对时间取 shared/utils/format，筛选档位取 constants 的选项与收窄函数；
  * 状态文案与徽标变体的键与 shared/types/wechat 的图文状态同源。
- * 关键约束：筛选排序先复制再排序，不改动宿主快照顺序；时间缺失时只展示篇数，不补占位文案。
+ * 关键约束：图文没有标题，显示名一律取首篇文章标题；筛选排序先复制再排序，不改动宿主快照顺序；
+ * 时间缺失时只展示篇数，不补占位文案。
  */
 import type { WechatNewsStatus, WechatNewsSummary } from '@shared/types/wechat'
 import { formatRelativeTime } from '@shared/utils/format'
@@ -25,6 +26,15 @@ export const WECHAT_NEWS_STATUS_VARIANTS: Readonly<
     draft: 'outline',
     uploaded: 'secondary',
     failed: 'destructive',
+}
+
+/**
+ * 图文显示名：图文本身没有标题，对外展示与检索一律取首篇文章标题。
+ * 关键约束：没有任何文章时返回空串，由调用方决定该段文案是否省略。
+ */
+export function readNewsTitle(news: Pick<WechatNewsSummary, 'articles'>): string {
+    const [first] = news.articles
+    return first === undefined ? '' : first.title
 }
 
 /**

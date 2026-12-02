@@ -11,16 +11,14 @@
 > |---|---|
 > | 网络 | 所有公众号业务请求经云开发服务器 `/v1/invoke` 发出，客户端不直连 `api.weixin.qq.com` |
 > | 凭证 | 客户端不采集、不读取、不保存 AppSecret；密钥只在平台 `wx_accounts`，本地仅清理历史残留键 |
-> | 账号别名 | 账号别名（AppID）在仪表盘「公众号信息卡」内填写并提交，宿主鉴权后自动同步至平台 |
+> | 账号别名 | 账号别名（AppID）在工作流「账号管理」页的别名弹窗内填写并提交，宿主鉴权后自动同步至平台 |
 > | 同步状态 | `wechat_accounts.sync_status`：`unsynced / syncing / synced / failed`，失败账号不可作为可用账号调用 |
 > | 图文目录 | `存储根/wechat/YYYYMMDD-HHmm-NN/`，不承载账号信息 |
-> | 文章文件 | `序号-h1标题.md`，每个图文固定 8 个文章位（`01`~`08`），序号是显示顺序唯一真相源 |
+> | 文章文件 | `序号-h1标题.md`，新建图文只建 1 位，后续按需添加、最多 8 位（`01`~`08`），序号是显示顺序唯一真相源 |
 > | 图文列表 | 模块级草稿池：返回全部账号的图文，切换公众号不改变列表内容 |
 > | AI 对话 | 模块级会话（`wechat`），切换公众号不切换会话 |
 > | 运营页 | 菜单 / 素材 / 留言 / 用户 / 统计按当前账号取数，未选账号显示空态 |
 > | 专属菜单 | 账号管理 + 自定义菜单、素材管理、留言管理、用户管理、数据统计，不含额外运营菜单 |
->
-> 详细约定见 `docs/plan/微信公众号 API 云开发服务器项目侧改造方案.md` 0.6 节。
 
 > ⚠️ **前置说明**：公众号接口能力与**主体类型**强相关。未认证订阅号通常只能使用**草稿箱**接口，群发（发布）能力需认证。同时接口要求**调用方 IP 在白名单内**，家庭宽带动态 IP 会导致 Token 获取失败。**开发前必须完成权限与 IP 方案验证**，结论回填至第 9 节。
 
@@ -194,7 +192,7 @@
    └─ 数据（G25）：datacube/get 用户增长/图文统计/菜单分析 → 概览卡片（需认证）
 ```
 
-> 图文的上传入口在仪表盘账号页：卡片上的「上传到永久素材」把本地草稿渲染成图文写入素材库（`draft/add`，平台已把图文永久素材统一到草稿箱），本地草稿不提供直接推送入口。
+> 图文的上传入口在仪表盘公众号图文页：图文卡片上的「上传到永久素材」把本地草稿渲染成图文写入素材库（`draft/add`，平台已把图文永久素材统一到草稿箱），本地草稿不提供直接推送入口。
 
 ---
 
@@ -227,7 +225,7 @@
 
 ```sql
 -- 账号：名称与头像由用户填写（微信无公开接口可拉取）；本地不保存 AppSecret（密钥只在平台）
--- app_id 允许空串：新建账号时只填账号设置，AppID 之后在仪表盘「公众号信息卡」里单独保存并同步
+-- app_id 允许空串：新建账号时只填账号设置，AppID 之后在工作流账号管理页的别名弹窗里单独保存并同步
 -- sync_status / sync_hint / synced_at / action_scope：平台同步状态、失败提示、成功时间与回写的动作范围
 CREATE TABLE IF NOT EXISTS wechat_accounts (
     id              TEXT PRIMARY KEY,
@@ -267,10 +265,10 @@ CREATE TABLE IF NOT EXISTS wechat_materials (
 CREATE INDEX IF NOT EXISTS idx_material_hash ON wechat_materials(account_id, local_hash);
 
 -- 本地草稿图文：一份图文对应素材库里的一条图文（1~8 篇）
+-- 图文自身不存标题：对外展示与检索统一取首篇文章标题
 CREATE TABLE IF NOT EXISTS wechat_news (
     id             TEXT PRIMARY KEY,
     account_id     TEXT NOT NULL,
-    title          TEXT NOT NULL,
     cover_url      TEXT,
     cover_media_id TEXT,
     article_count  INTEGER NOT NULL DEFAULT 0,
@@ -428,7 +426,7 @@ CREATE TABLE IF NOT EXISTS wechat_stats_cache (
 | `zhai.cloudbase.bindDevice` | 云开发设备绑定 | 走云开发设备绑定流程 |
 | `zhai.cloudbase.revokeDevice` | 吊销云开发设备 | 吊销已绑定设备，断开其云开发访问能力 |
 
-其余入口不是 VS Code 命令：账号与图文的增删改在仪表盘页内路由（`#/wechat`、`#/wechat/{accountId}`，见第 10~12 节），菜单 / 素材 / 统计 / 留言 / 用户 / 推送在工作流 wechat 专属分区（见第 13 节）。
+其余入口不是 VS Code 命令：图文增删改在仪表盘页内路由（`#/wechat`，见第 10~12 节），账号管理与菜单 / 素材 / 统计 / 留言 / 用户在工作流 wechat 专属分区（见第 13 节）。
 
 **涉及的平台接口**：
 
@@ -531,14 +529,14 @@ interface WechatPublishResult {
 
 ## 10. 界面架构与落地决策
 
-> **当前实现**：模块代码在 `src/modules/wechat`（库与仓储、凭证、Token 并发管理、账号服务、图文服务、素材服务、草稿与群发服务、协议路由、`render.ts` 渲染管线与 `theme.ts` 默认主题），界面在 `src/dashboard/wechat`（账号列表、图文列表、账号与图文弹窗、文章编辑弹窗、导入与删除确认、群发二次确认）与 `src/workflow/wechat`（六个专属分区）。上传阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；上传与群发都不写「进行中」状态，宿主中途退出不会留下卡死状态。定时群发按产品决定不做。图文正文以文件为唯一来源：`newsDocument.ts` 负责目录/文件名规则与标题正文拼装，`wechat_news.dir_path` 与 `wechat_articles.file_path` 记录落盘位置，发布读取文件而非库内 `body`；文章文件与笔记同构（无 frontmatter、标题即首个 H1、文件名跟随标题，保存时由 `WechatNewsRenameService` 对齐），并已接入 AI 对话、媒体与校对三个常驻分区。
+> **当前实现**：模块代码在 `src/modules/wechat`（库与仓储、凭证、Token 并发管理、账号服务、图文服务、素材服务、草稿与群发服务、协议路由、`render.ts` 渲染管线与 `theme.ts` 默认主题），界面在 `src/dashboard/wechat`（公众号图文列表、文章设置与封面裁剪弹窗、导入与删除确认）与 `src/workflow/wechat`（账号管理页 + 五个运营分区）。上传阶段经 state 通道的 `wechat` 频道实时下发，进行中任务由 `publishService` 在进程内登记、可由 `wechat/tasks` 查询；上传与群发都不写「进行中」状态，宿主中途退出不会留下卡死状态。定时群发按产品决定不做。图文正文以文件为唯一来源：`newsDocument.ts` 负责目录/文件名规则与标题正文拼装，`wechat_news.dir_path` 与 `wechat_articles.file_path` 记录落盘位置，发布读取文件而非库内 `body`；文章文件与笔记同构（无 frontmatter、标题即首个 H1、文件名跟随标题，保存时由 `WechatNewsRenameService` 对齐），并已接入 AI 对话、媒体与校对三个常驻分区。
 
 ### 10.1 三个关键决策
 
 | 编号 | 决策 | 理由与改动点 |
 |------|------|--------------|
-| D1 | 公众号列表、图文（文章）列表改为**仪表盘页内路由**，不再经 `workflow/open` 进入 | 两个页面是「选账号 → 编文章」的编辑态，属于仪表盘职责；改动点为 `src/dashboard/core/routing.ts` 增两条路径、`dashboard.tsx` 的公众号入口由 `openWorkflow('wechat')` 改为 `onNavigate`，并同步修正 `dashboard.md` 第 14 节的旧口径 |
-| D2 | 运营六项（自定义菜单、素材管理、数据统计、留言管理、用户管理、推送管理）落**工作流面板的 wechat 专属分区** | 与 press 的「设定/角色/大纲/取名」同构：仪表盘负责编内容与发起推送，工作流负责运营与队列，两侧不重复实现 |
+| D1 | 公众号图文列表改为**仪表盘页内路由**，不再经 `workflow/open` 进入 | 图文列表是「选账号 → 编文章」的编辑态，属于仪表盘职责；改动点为 `src/dashboard/core/routing.ts` 的两条路径、`dashboard.tsx` 的公众号入口由 `openWorkflow('wechat')` 改为 `onNavigate`，并同步修正 `dashboard.md` 第 14 节的旧口径 |
+| D2 | 账号管理与运营五项（自定义菜单、素材管理、数据统计、留言管理、用户管理）落**工作流面板的 wechat 专属分区** | 与 press 的「设定/角色/大纲/取名」同构：仪表盘负责编内容与上传素材，工作流负责账号与运营，两侧不重复实现 |
 | D3 | 账号与图文数据落**独立 `globalStorage/wechat.db`**，不共用 `social.db` | 微博模块至今没有任何落库实现，「共用 social.db」是没有验证过代码支撑的假设；账号模型也不同（微博是 OAuth 令牌，公众号是 AppID/AppSecret + IP 白名单）。独立库与 `press.db` 同一模式，便于单独备份与迁移 |
 
 ### 10.2 信息架构与职责边界
@@ -547,34 +545,32 @@ interface WechatPublishResult {
 仪表盘（zhai.dashboard webview）
   #/                     概览首页
   #/press                写作管理
-  #/wechat               公众号列表（账号维度）
-  #/wechat/{accountId}   推送图文/文章列表（账号内的推送维度）
+  #/wechat               公众号图文列表（本地草稿池）
 
 工作流（zhai.aiChat webview，scope = wechat）
-  常驻：chat / media / proofread / snapshot / usage
-  专属：menu（自定义菜单） material（素材管理） stats（数据统计）
-        comment（留言管理） fans（用户管理） push（推送管理）
+  常驻：chat / media / upload / stock / proofread / annotation / snapshot / usage
+  专属：account（账号管理） menu（自定义菜单） material（素材管理）
+        stats（数据统计） comment（留言管理） fans（用户管理）
 ```
 
 | 能力 | 归属 | 边界说明 |
 |------|------|----------|
-| 账号增删改、切换、密钥 | 仪表盘 | 密钥弹窗是唯一写 `SecretStorage` 的入口 |
-| 图文与文章编辑、从笔记/作品导入、发起推送 | 仪表盘 | 「推送」按钮只做一次提交，不承载队列 |
-| 推送队列、定时、历史、失败重试、频率额度 | 工作流 `push` | 写入点唯一收敛在 `pushService`，仪表盘只读图文状态 |
+| 账号增删改、切换、密钥 | 工作流 `account` | 密钥弹窗是唯一写 `SecretStorage` 的入口；仪表盘「添加账号」直达该分区 |
+| 图文与文章编辑、从笔记/作品导入、上传素材库 | 仪表盘 | 新建图文只建 1 个文章位，后续按需添加；上传只写素材库 |
+| 群发、频率额度与任务 | 工作流素材库 | 群发由素材库发起，本地图文页不提供入口 |
 | 菜单、素材、统计、留言、粉丝 | 工作流 | 与图文解耦，可独立使用 |
 
 ### 10.3 页内路由
 
 | 路径 | 页面 | 说明 |
 |------|------|------|
-| `#/wechat` | `DashboardWechat` | 账号列表，未登记路径仍回落 `#/` |
-| `#/wechat/{accountId}` | `DashboardWechatPost` | 该账号的图文列表，账号不存在时提示并回列表 |
+| `#/wechat` | `DashboardWechat` | 图文列表，未登记路径仍回落 `#/` |
 
 - 路由仍由 `core/routing.ts` 的纯函数承担，`dashboardScreen.tsx` 是唯一切换点，页面只接收导航回调。
 - `accountId` 为本地生成的短 id（`^[a-z0-9-]{1,64}$`），解析时按白名单收窄，不合法即回落首页，避免 hash 承载任意字符串。
 - `readContentScope` 已扩展：`context.selectedModule === 'wechat'` 也判为 wechat 归属（公众号管理不再是「打开 `wechat/` 目录文档」的场景），否则工作流侧栏不会出现专属分区；对话作用域固定为模块键 `wechat`——图文目录不承载账号信息，切换公众号不切换会话，禁止从文档路径反推账号作用域。
 - `SCOPE_SECTIONS.wechat` 在 `src/workflow/layout/contentScope.ts` 定义为六项，宿主视图请求的分区白名单与之对齐，避免「类型里有、校验里缺」导致请求被静默丢弃。
-- 页内路由本身不会设置 `selectedModule`：`#/wechat` 与 `#/wechat/{accountId}` 挂载时会调用 `workflow/selectModule`（只设模块、不聚焦面板）补齐该状态，否则侧栏六分区在正常操作下不可达。
+- 页内路由本身不会设置 `selectedModule`：`#/wechat` 挂载时会调用 `workflow/selectModule`（只设模块、不聚焦面板）补齐该状态，否则侧栏六分区在正常操作下不可达。
 
 ### 10.4 协议拆分
 
@@ -592,54 +588,36 @@ interface WechatPublishResult {
 
 ---
 
-## 11. 仪表盘 · 公众号列表页
+## 11. 工作流 · 账号管理页
 
-### 11.1 布局
+账号管理已迁入工作流 `wechat` 专属分区的 `account` 分区（`src/workflow/wechat/account/WechatAccountPage.tsx`），仪表盘不再承载账号列表。
 
-沿用 `components/AppPage` 三段式，与写作管理页同形：
+### 11.1 布局与入口
 
 | 区域 | 内容 |
 |------|------|
-| `AppHeader align="start"` | `DashboardBackAction kind="home"` + `AppTitle`「公众号列表」+ `AppDescription`「N 个账号」 |
-| `AppContent isScrollable` | 账号 `Item` 列表（`ui/item`，形态对齐 `PressProjectItem`） |
-| `AppFooter` | 单个 `+` 图标按钮（添加账号） |
-| 骨架外 | 添加账号弹窗、删除账号确认弹窗（挂在 `AppPage` 之外，与写作管理一致） |
+| 入口 | 仪表盘「公众号管理」直达图文列表；「添加账号」经 `workflow/open` 的 `section: 'account'` 直达本页 |
+| `AppHeader` | 标题「账号管理」+ 添加账号按钮 |
+| `AppContent isScrollable` | 账号 `Item` 列表（复用 `layout/WechatAccountList`） |
+| 弹窗 | 账号设置、别名（AppID）设置、关注二维码与删除确认，均挂在页面之外 |
 
-### 11.2 列表项字段
+### 11.2 操作入口
 
-| 位置 | 字段 | 来源 |
-|------|------|------|
-| `ItemMedia` | 头像，缺省用账号名首字占位 | `wechat_accounts.avatar`（用户填写，微信无公开接口拉取头像） |
-| `ItemTitle` | 账号名（内层 `span` + `truncate` 出省略号，`ItemTitle` 自身只裁切） | `name` |
-| `ItemTitle` 后缀 | 类型徽标「订阅号/服务号」，认证账号追加次级徽标「认证」 | `account_type`、`verified` |
-| `ItemDescription` | `{图文数} 篇 · {粉丝数} 粉丝 · {最后推送相对时间}` | 本地聚合 |
-| `ItemActions` | 当前账号显示 `Badge`「当前」+ `ChevronRight` | `selectedAccountId`（`globalState` 持久化） |
-| 异常态 | 副行替换为错误摘要：`Token 失效：IP 不在白名单` / `密钥无效` / `未配置密钥` | `status` + `last_error_code` |
+| 入口 | 行为 |
+|------|------|
+| 点击行 | 标记当前账号（写宿主 `selectedId`），工作流六分区据此取数 |
+| 行内 `...` | 账号设置、别名设置、测试连接、同步、二维码、打开公众号后台、删除账号 |
+| 顶部 `+` | 「账号设置」弹窗只填名称、类型、默认作者与备注；保存后须在别名弹窗填 AppID 才能建图文 |
 
-### 11.3 状态展示
-
-`status` 四态：`connected`（正常）、`unauthenticated`（无有效密钥）、`error`（40164 / 40001 等接口错误）、`limited`（配额或频率受限）。列表项左侧 6px 色点表示，颜色取主题令牌，不写死色值；点击异常项在跳转前先用 toast 提示可执行的修复路径。
-
-### 11.4 操作入口
-
-| 入口 | 触发 | 行为 |
-|------|------|------|
-| 点击行 | 整行可点 | 写入 `selectedAccountId` 并跳 `#/wechat/{accountId}` |
-| 右键 / 行内 `...` | `DropdownMenu` | 账号设置、密钥设置、刷新统计、删除账号 |
-| 底部 `+` | `AppFooter` | 「账号设置」弹窗只填名称、类型、默认作者与备注，保存即建账号（状态「未配置别名」） |
-| 空态 | 无账号 | `ui/empty` +「添加账号」入口；账号别名在仪表盘「公众号信息卡」内填写并同步 |
-
-### 11.5 多账号管理与切换
+### 11.3 多账号管理与切换
 
 | 维度 | 设计 |
 |------|------|
 | 凭证边界 | 客户端完全不保存 AppSecret（密钥只在平台侧密文存储） |
-| 设置拆分 | 「账号设置」只含名称、类型、默认作者与备注（`wechat/account/create|update`）；「公众号信息卡」内填写 AppID（`wechat/account/credentials`），保存后立即鉴权并同步至平台；未配置 AppID 的账号不能建图文 |
+| 设置拆分 | 「账号设置」含名称、类型、默认作者与备注（`wechat/account/create|update`）；「别名」弹窗填写 AppID（`wechat/account/credentials`），保存后立即鉴权并同步至平台；未配置 AppID 的账号不能建图文 |
 | Token 隔离 | Token 缓存与 singleflight 均按 `accountId` 分桶，账号之间互不影响 |
-| 切换主路径 | 返回列表点另一账号（与「作品列表 → 作品详情」一致） |
-| 切换辅路径 | 图文列表页点击页头账号名弹出账号下拉，选中即改 hash 与 `selectedAccountId`，不重建面板 |
-| 并发推送 | 任务键为 `(accountId, issueId)`，切换账号不中断后台任务 |
-| 工作流作用域 | 六分区按「当前账号」取数；无当前账号时显示空态并给出回仪表盘选择的入口 |
+| 切换路径 | 在本页点账号行标记当前账号；各运营分区数据源随之变化，仪表盘图文列表仍是模块级草稿池，不随账号切换变化 |
+| 工作流作用域 | 六分区按「当前账号」取数；无当前账号时显示空态 |
 
 ---
 
@@ -649,11 +627,10 @@ interface WechatPublishResult {
 
 | 区域 | 内容 |
 |------|------|
-| `AppHeader align="start"` | 返回列表动作 + `AppTitle`（账号名，点击弹账号切换）+ `AppDescription`（账号状态摘要） |
-| `AppMenu` | 状态筛选 + 排序两个下拉 |
+| `AppHeader align="start"` | 返回首页动作 + `AppTitle`（账号名）+ `AppAction`（`+` 新建图文、更多菜单收纳状态筛选与排序） |
+| `AppMenu` | 搜索框（`InputGroup` + 搜索图标），按文章标题本地过滤 |
 | `AppContent isScrollable` | 图文卡片列表，**分批渲染已落地**：默认渲染 20 个，底部「加载更多」按 20 递增；切换筛选/排序不重置上限（沿用只会多渲染几个卡片，重置换来的是额外一轮渲染） |
-| `AppFooter` | 左：账号级 `...` 菜单（账号设置 / 密钥设置 / 删除账号）；右：`+` 新建图文（直接创建，不弹表单） |
-| 多选态 | 页脚替换为选择条（删除 / 并入指定图文），复用笔记列表的多选范式 |
+| 页脚与多选态 | 本页不设 `AppFooter` 与多选态；账号设置、密钥设置与删除账号在工作流账号管理页操作 |
 
 ### 12.2 图文卡片结构
 
@@ -668,13 +645,13 @@ interface WechatPublishResult {
 └────────────────────────────────────────────┘
 ```
 
-图文标题不上卡片：新建图文直接按默认命名建目录，用户靠封面与文章辨认；文章行点击打开图文 md，不在此页编辑正文。
+图文没有标题：新建图文只建目录并落第 1 个文章位，卡片只展示文章标题、篇数与时间，用户靠封面与文章辨认；文章行点击打开图文 md，不在此页编辑正文。
 
 ### 12.3 展示字段
 
 | 层级 | 字段 | 说明 |
 |------|------|------|
-| 图文 | 状态、文章数、推送/定时时间、失败摘要 | 失败时底行显示 `errcode` + 一句指引；标题仅作为无障碍标签保留 |
+| 图文 | 状态、文章数、推送/定时时间、失败摘要 | 失败时底行显示 `errcode` + 一句指引；图文无标题，无障碍标签与确认文案取首篇文章标题 |
 | 文章 | 封面、标题、来源/字数 | 第一篇封面 2.35:1，其余 1:1；不显示序号，标题超 64 字在编辑时就已阻断 |
 
 两级菜单严格按原型拆分：
@@ -716,14 +693,15 @@ interface WechatPublishResult {
 > 新建、导入、保存都先把正文写进该文件再落库，发布只读文件内容，文件缺失或正文为空时整批拒绝，不静默回退库内镜像。
 > 仪表盘不再提供文章表单：添加与导入都直接把内容落成图文 md 并打开编辑器，正文只在编辑器里改；
 > 标题、作者、摘要、封面与留言开关在工作流「上传管理」页展开图文后逐篇设置（`wechat/article/meta`），
-> 改标题会重写一级标题并同步重命名文件；在编辑器里改了一级标题并保存时，`WechatNewsRenameService` 同样把文件名与库内标题对齐；
+> 改标题会重写一级标题并同步重命名文件；在编辑器里改了一级标题并保存时，`WechatNewsRenameService` 同样把文件名与库内标题对齐，
+> 对齐后经 `wechat` 频道广播 `newsChanged`（只带图文 id），仪表盘与工作流面板收到后重拉图文列表，卡片里的文章标题随保存即时更新；纯正文改动不广播；
 > 封面只接受 jpg/png，路径由宿主签发，未指定时取正文第一张本地图片；
 > 上传到素材库后，图文菜单提供「到素材库群发」，地址由宿主固定解析，前端只传标识。
 > 群发不在本地发起：`freepublish/submit` 与额度查询能力保留在 `publishService` 里供素材库侧复用，
 > 成功与否都不再改变图文状态，只回填 `published_at`、`article_id` 与 `msg_data_id`。
 > **与常驻分区的联动**：图文文章与笔记同构并进入索引库，打开后就属于 `wechat` 归属——
 > AI 对话（`@` 提及能搜到、模型可写回当前文章）、媒体（本地图片库把图片插入当前文章）、校对（对当前文章生效）
-> 三个常驻分区直接可用，不再落到占位页；媒体引用类型为 `article`，重建引用时会扫描 `wechat/{appid}/post/`。
+> 三个常驻分区直接可用，不再落到占位页；媒体引用类型为 `article`，重建引用时会扫描 `wechat/YYYYMMDD-HHmm-NN/`。
 > 字数统计只认 `notes/` 与 `press/` 前缀，图文稿进索引不会影响写作产出统计。
 > **正文图片的两种写法**：相对图文目录的 `images/{文件名}`（导入时把源文档图片复制进图文目录后改写成的形态）与
 > `@zhai/{存储根相对路径}`（媒体库插入、在线图库插入写的形态，见 `docs/modules/stock.md`）。
@@ -827,7 +805,7 @@ draft ──上传成功──> uploaded
 ### 13.4 入口回流
 
 - 仪表盘 → 工作流：图文「查看数据」或「推送管理」触发 `openWorkflow('wechat')` + 一次性视图请求 `{ view: 'push' | 'stats', seq }`，机制沿用 `WorkflowViewRequest`，仅需接入 wechat 分支。
-- 工作流 → 仪表盘：`push` 分区的队列项提供「打开图文」，经宿主命令切换侧栏视图并落到 `#/wechat/{accountId}`；不自动切换，避免打断当前编辑。
+- 工作流 → 仪表盘：`push` 分区的队列项提供「打开图文」，经宿主命令切换侧栏视图并落到 `#/wechat`；不自动切换，避免打断当前编辑。
 - 编辑区 → 仪表盘：打开 `wechat/{YYYYMMDD-HHmm-NN}/` 下的图文文档时，仪表盘跳到 `#/wechat` 的图文列表；目录不承载账号信息，不再按路径推导账号；跟随按文档路径去重，用户手动点返回后不再弹回。
 
 ---
@@ -838,7 +816,7 @@ draft ──上传成功──> uploaded
 |------|------|------|
 | M0 | 权限验证：目标账号主体类型、IP 白名单、各接口可用性，结论回填第 9 节 | 0.5 天 |
 | M1 | 账号底座：`wechat.db`、凭证、Token singleflight、账号 CRUD、`#/wechat` 列表页与路由改造 | 2 天 |
-| M2 | 图文与文章：渲染管线接入、素材复用、图文 CRUD、`#/wechat/{accountId}` 页面、筛选与多选 | 3 天 |
+| M2 | 图文与文章：渲染管线接入、素材复用、图文 CRUD、`#/wechat` 页面、筛选与多选 | 3 天 |
 | M3 | 推送链路：校验清单、draft 落库、freepublish、状态机、定时、重试、进度广播 | 3 天 |
 | M4 | 工作流六分区：`WorkflowWechat`、导航扩容与滚动、六个分区页逐个落地 | 5 天 |
 | M5 | 打磨：多账号切换、空态与错误指引、批量操作拦截、验收 | 1.5 天 |
@@ -866,16 +844,15 @@ draft ──上传成功──> uploaded
 
 | 域 | 能力 | 入口 |
 |----|------|------|
-| 账号 | 增删改、密钥、连接验证、当前账号、鉴权失效即时提示 | 仪表盘 `#/wechat` |
-| 图文 | 增删改、从笔记/作品导入、封面、生成草稿、群发、批量删除、合并、分批渲染、推送阶段 | 仪表盘 `#/wechat/{accountId}` |
+| 账号 | 增删改、密钥、连接验证、当前账号、鉴权失效即时提示 | 工作流 `account` |
+| 图文 | 增删改、从笔记/作品导入、封面、上传素材库、分批渲染、上传阶段提示 | 仪表盘 `#/wechat` |
 | 素材 | 列表、搜索、从本地导入、删除、复制地址 | 工作流 `material` |
 | 菜单 | 读取、两级结构编辑、图片/图文/链接/小程序内容配置、同步、回读确认 | 工作流 `menu` |
 | 粉丝 | 三段用户管理：检索筛选、详情 + UnionID 关联、标签 CRUD、打标/取消、备注、拉黑/解除、同步与断点续跑 | 工作流 `fans` |
 | 统计 | 用户增长指标 + 逐日趋势（需认证主体） | 工作流 `stats` |
 | 留言 | 按图文文章筛选、回复、精选、删除、加载更多 | 工作流 `comment` |
-| 推送管理 | 待推送 / 历史 / 额度、进行中任务条 | 工作流 `push` |
 
-进入工作流六分区的前提：**先在仪表盘点进某个公众号账号**——页内路由不会设置 `selectedModule`，靠 `useWechatModuleSync` 补齐。
+进入工作流六分区的前提：**在仪表盘进入公众号图文页**——页内路由不会设置 `selectedModule`，靠 `useWechatModuleSync` 补齐；账号切换在工作流账号管理页完成。
 
 ### 15.2 剩余待办
 
@@ -883,7 +860,7 @@ draft ──上传成功──> uploaded
 
 | 优先级 | 项 | 说明与落点 | 前置条件 |
 |--------|----|-----------|----------|
-| P1 | 页头账号切换下拉 | `DashboardWechatPost` 页头，现在换账号只能返回列表 | 无 |
+| P1 | 页头快速切换账号 | `DashboardWechat` 页头无切换入口，当前需到工作流账号管理页切换 | 无 |
 | P1 | 点文章打开源文档 | `WechatNewsCard` 文章行，现在只弹编辑；源文档路径已有 `sourcePath` | 无 |
 | P1 | 阅读数 / 点赞数回填 | `wechat_articles.read_num` / `like_num` 两列已建但从未写入；需 `datacube/getarticlesummary` + `getarticletotal` | 认证主体 |
 | P1 | 公众号文档目录 | `wechat/` 下没有文档与新建入口，`contentScope` 已支持 `module === 'wechat'` | 产品确认是否真要在该目录写文档 |
