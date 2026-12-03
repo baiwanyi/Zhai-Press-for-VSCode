@@ -63,7 +63,7 @@ export function createWechatAccountSyncTransport(
             }
             try {
                 const token = await session.ensureSession()
-                const envelope = await session.request('/v1/accounts/sync', {
+                const envelope = await session.request('/proxy/v1/accounts/sync', {
                     method: 'POST',
                     headers: { Authorization: `Bearer ${token}` },
                     body: JSON.stringify(payload),
