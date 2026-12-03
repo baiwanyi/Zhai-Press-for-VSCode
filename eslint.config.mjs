@@ -23,8 +23,9 @@ const vendoredUi = ['resources/shadcn/**/*.ts', 'resources/shadcn/**/*.tsx']
 
 export default defineConfig([
     // 云函数与其测试已迁至独立仓库 CloudBaseONE（自带 tsconfig 与 eslint 配置），
-    // 本工程仅排除构建产物、隔离的旧产物目录、文档与 node_modules
-    globalIgnores(['dist/**', 'node_modules/**', 'docs/**']),
+    // 本工程仅排除构建产物（dist/、云函数残留的 .cloudbase/、本地冒烟的 .cbf/）、
+    // 隔离的旧产物目录、文档与 node_modules
+    globalIgnores(['dist/**', 'node_modules/**', 'docs/**', '.cloudbase/**', '.cbf/**']),
     js.configs.recommended,
     tseslint.configs.recommendedTypeChecked,
     {
