@@ -31,3 +31,6 @@ releases/
 .env
 .env.*
 !.env.example
+
+# cloudbase 构建产物（含 cloudbaserc.json 与密钥）不入库
+.cloudbase/
