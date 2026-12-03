@@ -46,7 +46,6 @@
         "vite.config.mjs",
         "vitest.config.mts"
     ],
-    // 云函数测试随 cloudbase 工程一起类型检查（其 tsconfig 带 customConditions: node），
-    // 主工程不重复检查：否则 SDK 的 Web 版类型会被解析进来，secretId 等 Node 专属配置项报错
-    "exclude": ["__tests__/cloudbase/**"]
+    // 云函数（含其测试）已迁至独立仓库 CloudBaseONE，主工程不再包含相关源码
+    "exclude": []
 }

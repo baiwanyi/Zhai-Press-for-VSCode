@@ -32,9 +32,8 @@ export default defineConfig({
     // tsx 用例的 JSX 运行时由 tsconfig 的 jsx: react-jsx 决定，无需在此重复声明
     test: {
         include: ['__tests__/**/*.test.{ts,tsx}'],
-        // 云函数测试与宿主测试环境不同（需要 @cloudbase/js-sdk 的桩、串行执行），
-        // 由 cloudbase/vitest*.config.mts 独立运行，此处排除以免同一批用例跑两遍且报错
-        exclude: ['**/node_modules/**', '**/dist/**', '__tests__/cloudbase/**'],
+        // 云函数测试已随框架迁至独立仓库 CloudBaseONE，本工程只跑宿主侧用例
+        exclude: ['**/node_modules/**', '**/dist/**'],
         environment: 'node',
         restoreMocks: true,
         // 关闭文件系统模块缓存：其缓存目录固定在 node_modules/.vitest-cache，
