@@ -24,12 +24,7 @@ import type { TrashStore } from '@modules/common/trash/trashStore'
 import { getActiveDocument, onDidChangeActiveDocument } from '@modules/editor/activeDocument'
 import type { MediaRoutes } from '@modules/media/mediaRoutes'
 import type { PressCoverStore } from '@modules/media/pressCoverStore'
-import {
-    createNotebook,
-    deleteNotebook,
-    listNotebooks,
-    renameNotebook,
-} from '@modules/note/notebookService'
+import { createNotebook, deleteNotebook, listNotebooks, renameNotebook } from '@modules/note/notebookService'
 import type { NotebookStore } from '@modules/note/notebookStore'
 import {
     assertNoteSaved,
@@ -44,7 +39,6 @@ import { mergeChapterSummaries } from '@modules/press/chapterSummaryMerge'
 import { analyzeProject } from '@modules/press/importAnalysis'
 import { ImportError, PressImportService } from '@modules/press/importService'
 import { appendChapterToOutline } from '@modules/press/outlineSync'
-import { readOrderPrefix, toDisplayName } from '@modules/press/projectFactory'
 import {
     hasProjectFile,
     hasProjectFiles,
@@ -72,6 +66,7 @@ import type { WechatRoutes } from '@modules/wechat/wechatRoutes'
 import { WECHAT_DOCUMENT_METHODS } from '@modules/wechat/wechatRoutes'
 import { openWeiboPanel } from '@modules/weibo'
 import type { WeiboEnhancePrompt, WeiboPostActions } from '@modules/weibo'
+import { readOrderPrefix, toDisplayName } from '@shared/markdown/format/project'
 import type { DashboardStats } from '@shared/types/dashboard'
 import type { HostToWebviewMessage } from '@shared/types/messages'
 import { isRequestMessage } from '@shared/types/messages'
@@ -402,7 +397,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
                 return getCloudbaseHealth()
             }
             case 'cloudbase/info': {
-                const isForce = typeof payload === 'object' && payload !== null && 'force' in payload && payload.force === true
+                const isForce =
+                    typeof payload === 'object' && payload !== null && 'force' in payload && payload.force === true
                 return getCloudbaseInfo(isForce)
             }
             case 'cloudbase/status': {
@@ -612,11 +608,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider {
         const pinnedIds = this.notebookStore.listPinned()
         const prefs = this.notebookStore.readPrefs()
         const scanned = await listNotebooks(aggregate.notebookStats, prefs, pinnedIds)
-        const healed = await this.notebookStore.prune(
-            new Set(scanned.map((notebook) => notebook.id)),
-            prefs,
-            pinnedIds,
-        )
+        const healed = await this.notebookStore.prune(new Set(scanned.map((notebook) => notebook.id)), prefs, pinnedIds)
         const healedPinned = new Set(healed.pinned)
         return {
             indexedCount: aggregate.indexedCount,

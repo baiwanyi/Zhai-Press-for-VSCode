@@ -94,9 +94,10 @@ export function removeTodoLine(lines: readonly string[], line: number): string[]
  * 避免在正文里凭空多出一行。
  */
 export function replaceHeading(lines: readonly string[], name: string): string[] {
-    const index = lines.findIndex((line) => /^#\s+/u.test(line))
+    const index = lines.findIndex((line) => /^#[ \t]+/u.test(line))
     if (index === -1) {
         return [...lines]
     }
-    return lines.map((line, current) => (current === index ? `${HEADING_PREFIX}${name}` : line))
+    const headingName = name.replace(/\s+/gu, ' ').trim()
+    return lines.map((line, current) => (current === index ? `${HEADING_PREFIX}${headingName}` : line))
 }

@@ -1,6 +1,6 @@
 /**
  * 笔记本服务：以 notes/ 下的一级目录为笔记本，负责列举、新建、重命名与删除。
- * 复用了 common/storagePath 的路径构造、common/db/fileMeta 的标题提取与 IndexService 的索引收敛能力。
+ * 复用了 common/storagePath 的路径构造、shared/markdown 的标题提取与 IndexService 的索引收敛能力。
  * 关键约束：笔记本列表必须扫盘取得——空目录不会出现在索引库，只查库会漏掉刚建好的笔记本；
  * 未分类既承载 notes/未分类 目录，也承载笔记根下的散落文档，禁止重命名与删除以保住默认落点语义；
  * 目录改名后须重建该目录的索引并迁移置顶与偏好，否则列表残留旧路径、置顶丢失；
@@ -8,7 +8,6 @@
  */
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
-import { parseFileMeta } from '@modules/common/db/fileMeta'
 import type { NotebookAggregate } from '@modules/common/db/statsRepository'
 import { logger } from '@modules/common/logger'
 import {
@@ -18,8 +17,9 @@ import {
     toSafeSegments,
     toStorageRelativePath,
 } from '@modules/common/storagePath'
+import { NOTE_DIR, UNCLASSIFIED_DIR } from '@shared/markdown/format/note'
+import { parseFileMeta } from '@shared/markdown/host/meta'
 import type { DeleteNotebookResult, NotebookPrefs, NotebookSort, NotebookSummary } from '@shared/types/notebook'
-import { NOTE_DIR, UNCLASSIFIED_DIR } from './noteFactory'
 import { assertNoteSaved } from './noteService'
 import type { NoteTrashEntryInput } from './noteTrash'
 
@@ -87,12 +87,7 @@ interface NotebookDirEntry {
  * 回退值取「未分类」以外的中性名，避免与保留目录撞名。
  */
 export function toNotebookDirName(name: string): string {
-    const collapsed = name
-        .replace(ILLEGAL_NAME_PATTERN, ' ')
-        .replace(/\s+/gu, ' ')
-        .trim()
-        .replace(/\.+$/u, '')
-        .trim()
+    const collapsed = name.replace(ILLEGAL_NAME_PATTERN, ' ').replace(/\s+/gu, ' ').trim().replace(/\.+$/u, '').trim()
     const clipped = collapsed.slice(0, MAX_NOTEBOOK_NAME_LENGTH).trim()
     if (clipped.length === 0) {
         throw new Error('笔记本名不能为空')

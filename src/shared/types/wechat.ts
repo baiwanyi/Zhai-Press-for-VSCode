@@ -8,7 +8,7 @@
  * 客户端不持有任何密钥——AppSecret 只在云端，本地既不采集也不回传密钥形态。
  */
 
-import { readNormalizedText, readUtf8ByteLength } from '@shared/utils/textNormalize'
+import { readNormalizedText, readUtf8ByteLength } from '@shared/markdown/core/text'
 import { isIntegerInRange, isObjectLike, isOneOf, isOptional } from '@shared/utils/typeGuards'
 import { isHttpUrl } from '@shared/utils/url'
 import { WECHAT_MODULE_KEY } from './workflow'
@@ -285,10 +285,7 @@ function isWechatAccountProfileInput(payload: object): boolean {
     if (typeof candidate.name !== 'string' || readWechatAccountName(candidate.name).length === 0) {
         return false
     }
-    if (
-        candidate.accountType !== undefined &&
-        !isOneOf(candidate.accountType, WECHAT_ACCOUNT_TYPES)
-    ) {
+    if (candidate.accountType !== undefined && !isOneOf(candidate.accountType, WECHAT_ACCOUNT_TYPES)) {
         return false
     }
     if (candidate.defaultAuthor !== undefined && typeof candidate.defaultAuthor !== 'string') {
@@ -2143,7 +2140,10 @@ export function isWechatFanSearchRequest(payload: unknown): payload is WechatFan
         return false
     }
     return (
-        isOptional(candidate.keyword, (v): v is string => typeof v === 'string' && v.length <= WECHAT_FAN_KEYWORD_MAX) &&
+        isOptional(
+            candidate.keyword,
+            (v): v is string => typeof v === 'string' && v.length <= WECHAT_FAN_KEYWORD_MAX,
+        ) &&
         isOptional(candidate.tagId, (v) => isIntegerInRange(v, 1, Number.MAX_SAFE_INTEGER)) &&
         isOptional(candidate.subscribeStatus, (v) => v === 0 || v === 1) &&
         isOptional(candidate.isBlocked, (v): v is boolean => typeof v === 'boolean') &&
@@ -2323,7 +2323,7 @@ export function isWechatStatsQueryRequest(payload: unknown): payload is WechatSt
     return isStatsRange(candidate.range)
 }
 
-/** UTF-8 字节数：菜单名按字节限制，实现见 shared/utils/textNormalize */
+/** UTF-8 字节数：菜单名按字节限制，实现见 shared/markdown/core/text */
 export function readByteLength(value: string): number {
     return readUtf8ByteLength(value)
 }
@@ -2397,7 +2397,9 @@ function readMiniProgramMenuContent(candidate: MenuContentCandidate): WechatMenu
 }
 
 /** 内容 reader 表：按 kind 分派，避免一函数内四段并列分支 */
-const MENU_CONTENT_READERS: Readonly<Record<WechatMenuContentKind, (candidate: MenuContentCandidate) => WechatMenuContent | null>> = {
+const MENU_CONTENT_READERS: Readonly<
+    Record<WechatMenuContentKind, (candidate: MenuContentCandidate) => WechatMenuContent | null>
+> = {
     link: readLinkMenuContent,
     image: readImageMenuContent,
     news: readNewsMenuContent,

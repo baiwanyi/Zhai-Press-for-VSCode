@@ -15,6 +15,14 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, isPathExisting } from '@modules/common/storagePath'
+import { parseNovel, sanitizeSegment } from '@shared/markdown/format/pressImport'
+import type { ParsedNovel } from '@shared/markdown/format/pressImport'
+import {
+    PROJECT_CHAPTER_DIR,
+    buildChapterDocument,
+    buildProjectDocuments,
+    validateProjectName,
+} from '@shared/markdown/format/project'
 import type {
     PressAudience,
     PressImportCandidate,
@@ -22,9 +30,6 @@ import type {
     PressImportErrorCode,
     PressImportProgress,
 } from '@shared/types/press'
-import { parseNovel, sanitizeSegment } from './importParser'
-import { PROJECT_CHAPTER_DIR, buildChapterDocument, buildProjectDocuments, validateProjectName } from './projectFactory'
-import type { ParsedNovel } from './importParser'
 import type { ProjectIndexer } from './projectService'
 import type { Buffer } from 'node:buffer'
 

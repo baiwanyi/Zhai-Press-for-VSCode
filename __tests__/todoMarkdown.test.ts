@@ -14,7 +14,7 @@ import {
     replaceHeading,
     splitTodoLines,
     toggleTodoLine,
-} from '../src/modules/todo/todoMarkdown'
+} from '../src/shared/markdown/format/todo'
 
 describe('待办解析', () => {
     it('识别三种列表符号与大小写勾选，行号按原文件计', () => {

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CharacterCard, LoreEntry, OutlineVolume, ProjectSetting } from '../src/workflow/press/types'
-import { parseProjectWorkspace } from '../src/workflow/press/document'
+import { parseProjectWorkspace } from '../src/shared/markdown/format/pressDocument'
 import {
     serializeBasicSection,
     serializeCharacterBlocks,
@@ -17,7 +17,7 @@ import {
     serializeReadmeMeta,
     serializeVolumeOutlinesSection,
     serializeWorldSection,
-} from '../src/workflow/press/serialize'
+} from '../src/shared/markdown/format/pressSerialize'
 
 const SETTING: ProjectSetting = {
     title: '娱乐春秋',
@@ -99,7 +99,7 @@ const VOLUMES: OutlineVolume[] = [
                 stage: '第一阶段：落鼎',
                 summary: '穿越落鼎，初识修真界。',
                 actualSummary: '薛牧在破庙醒来，被当做异端追捕。',
-                    beats: [
+                beats: [
                     { id: 'beat-1', text: '落鼎', isDone: false },
                     { id: 'beat-2', text: '遇见夏侯荻', isDone: true },
                 ],
@@ -128,7 +128,7 @@ const VOLUMES: OutlineVolume[] = [
                 hook: 'suspense',
                 pacing: 'tension',
                 tension: 3,
-                },
+            },
         ],
     },
 ]

@@ -67,7 +67,17 @@ export function toNoteDirectory(value: string): string {
     if (segments.length !== 2 || first !== NOTE_DIR || second === undefined || second.length === 0) {
         throw new Error(`笔记本目录非法：${value}`)
     }
-    if (second === '.' || second === '..' || second.includes('\\') || second.includes(':')) {
+    if (
+        second === '.' ||
+        second === '..' ||
+        second.length > MAX_FILE_NAME_LENGTH ||
+        second !== second.trim() ||
+        second.endsWith('.') ||
+        second.includes('\\') ||
+        second.includes(':') ||
+        ILLEGAL_FILE_NAME_PATTERN.test(second) ||
+        RESERVED_FILE_NAMES.has(second.toLowerCase())
+    ) {
         throw new Error(`笔记本目录非法：${value}`)
     }
     return segments.join('/')
@@ -75,7 +85,7 @@ export function toNoteDirectory(value: string): string {
 
 /** 空笔记内容：仅一级标题 + 末尾换行作为光标落点，落地即可书写 */
 export function buildNoteContent(title: string): string {
-    return `# ${title}\n`
+    return `# ${title.replace(/\s+/gu, ' ').trim()}\n`
 }
 
 /** 笔记草稿：落盘所需的全部信息，path 与索引库 files.path 同口径 */
@@ -92,13 +102,15 @@ export function createNoteDraft(
     title: string = buildDefaultNoteTitle(1),
     directory: string = DEFAULT_NOTE_DIRECTORY,
 ): NoteDraft {
-    const fileName = toNoteFileName(title)
+    const normalizedTitle = title.replace(/\s+/gu, ' ').trim()
+    const finalTitle = normalizedTitle.length > 0 ? normalizedTitle : buildDefaultNoteTitle(1)
+    const fileName = toNoteFileName(finalTitle)
     const targetDirectory = toNoteDirectory(directory)
     return {
         path: `${targetDirectory}/${fileName}`,
         directory: targetDirectory,
         fileName,
-        title,
-        content: buildNoteContent(title),
+        title: finalTitle,
+        content: buildNoteContent(finalTitle),
     }
 }

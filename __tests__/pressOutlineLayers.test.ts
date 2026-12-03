@@ -10,8 +10,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CharacterCard, OutlinePlan, OutlineVolume } from '../src/workflow/press/types'
-import { parseProjectWorkspace } from '../src/workflow/press/document'
-import { serializeOutlineSections } from '../src/workflow/press/serialize'
+import { parseProjectWorkspace } from '../src/shared/markdown/format/pressDocument'
+import { serializeOutlineSections } from '../src/shared/markdown/format/pressSerialize'
 import { formatVolumeOutlineText, volumeTitleLabel } from '../src/workflow/press/utils'
 
 /** 设定分组文档留空：本用例只关心大纲段落 */
@@ -133,7 +133,7 @@ const VOLUMES: OutlineVolume[] = [
                 stage: '第一阶段：坠落与旧表',
                 summary: '客人送来一块停摆的旧表。',
                 actualSummary: '林岚拆开后盖，看见妹妹的编号。',
-                    beats: [{ id: 'beat-1', text: '拆开后盖', isDone: true }],
+                beats: [{ id: 'beat-1', text: '拆开后盖', isDone: true }],
                 scenes: [
                     {
                         id: 'scene-1-1-1',
@@ -159,7 +159,7 @@ const VOLUMES: OutlineVolume[] = [
                 hook: 'suspense',
                 pacing: 'tension',
                 tension: 4,
-                },
+            },
         ],
     },
 ]
@@ -245,7 +245,7 @@ describe('大纲四段落往返', () => {
             expectedChapters: 6,
             coreEvent: '从被动谋生转向主动追查；底层手艺人 vs 地产集团',
             result: '线索断在旧城医院',
-            })
+        })
         expect(volume?.mainPlot).toEqual(['客人送来旧表，编号指向失踪的妹妹', '档案被抽走，线索断在旧城医院'])
         expect(volume?.turningPoints).toEqual(['编号确认', '档案被抽走'])
         const chapter = volume?.chapters[0]

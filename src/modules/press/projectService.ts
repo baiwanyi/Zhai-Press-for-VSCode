@@ -15,8 +15,6 @@ import { PRESS_MODULE_DIR, readProjectSegments } from '@modules/common/projectPa
 import { buildStorageUri, isPathExisting, toSafeSegments, toStorageRelativePath } from '@modules/common/storagePath'
 import type { TrashStore } from '@modules/common/trash/trashStore'
 import { openStorageDocument } from '@modules/editor/openDocument'
-import type { PressAudience, PressDocKey } from '@shared/types/press'
-import { PRESS_TRASH_KINDS } from './pressTrash'
 import {
     CHAPTER_DIR_NAMES,
     DEFAULT_VOLUME_DIR,
@@ -41,7 +39,9 @@ import {
     toDisplayName,
     validateProjectName,
     validateVolumeName,
-} from './projectFactory'
+} from '@shared/markdown/format/project'
+import type { PressAudience, PressDocKey } from '@shared/types/press'
+import { PRESS_TRASH_KINDS } from './pressTrash'
 
 /** 新建章节的序号冲突重试上限 */
 const MAX_CHAPTER_ATTEMPTS = 10

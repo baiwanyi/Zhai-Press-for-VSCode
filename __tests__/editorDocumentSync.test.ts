@@ -1,6 +1,6 @@
 /**
  * 编辑器文档快照与区间回写：验证 frontmatter 分离、块偏移、只读判定、块差异定位与按偏移替换。
- * 复用约定：直接调用 editorDocService、shared/utils/frontmatter 与 blockDiff 的纯函数，不触碰 vscode API 与文件系统；
+ * 复用约定：直接调用 editorDocService、shared/markdown/core/frontmatter 与 blockDiff 的纯函数，不触碰 vscode API 与文件系统；
  * 断言全部基于原文切片，确保偏移与 TextDocument 内容同源。
  * 关键约束：不再做整篇白名单判定——只读会让链接、划线、回车一起失效，任何文档都以可编辑状态打开；
  * 管线渲染不出的节点按纯文本段落呈现，既不设源码块标识也不能少块（少一块后面偏移全错位）；
@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { applyBlockEdits, buildEdits, readEditorSnapshot } from '@modules/editor/editorDocService'
-import { splitFrontmatter } from '@shared/utils/frontmatter'
+import { splitFrontmatter } from '@shared/markdown/core/frontmatter'
 import { buildBlockChanges } from '@webview/editor/blocks/blockDiff'
 
 const SAMPLE_DOC = [

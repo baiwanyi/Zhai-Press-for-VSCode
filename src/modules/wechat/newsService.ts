@@ -1,7 +1,7 @@
-﻿/**
+/**
  * 本地图文服务：图文与文章的增删改查、从笔记/作品文档导入，是公众号图文侧的唯一编排层。
  * 复用约定：落库走 db/newsRepository，正文与图片文件读写走 ./newsDocument，源文档的标题与字数解析复用
- * common/db/fileMeta 的 parseTitle / countWords / contentHash，
+ * shared/markdown 的 parseTitle / countWords / contentHash，
  * 图片地址定位复用 materialService 的 locateWechatImage，路径构造与校验复用 common/storagePath 与 config。
  * 关键约束：图文最多 8 篇、正文最多 2 万字（平台上限），超出直接拒绝并给出可执行提示；
  * 新建与导入都先把正文写进图文目录（wechat/YYYYMMDD-HHmm-NN/）再落库，发布只读文件，库内 body 只是镜像；
@@ -15,12 +15,14 @@ import { randomUUID } from 'node:crypto'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
-import { countWords, contentHash, parseTitle } from '@modules/common/db/fileMeta'
 import { findIndexedFile } from '@modules/common/db/indexRepository'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, deleteResource, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
 import type { TrashStore } from '@modules/common/trash/trashStore'
 import { openStorageDocument } from '@modules/editor/openDocument'
+import { parseTitle } from '@shared/markdown/core/heading'
+import { countWords } from '@shared/markdown/core/meta'
+import { contentHash } from '@shared/markdown/host/meta'
 import {
     readWechatArticleAuthor,
     readWechatArticleDigest,
@@ -106,7 +108,6 @@ import {
 import type { WechatAccountRow } from './db/accountRepository'
 import type { WechatArticleRow, WechatNewsRow } from './db/newsRepository'
 import type Database from 'better-sqlite3'
-
 
 /** 服务依赖：公众号库、索引库与统一回收站 */
 export interface WechatNewsServiceDeps {
@@ -594,7 +595,10 @@ export class WechatNewsService {
         }
         // 序号既要接在库内末尾，也要避开目录里已存在的同名文件，否则会覆盖别的文章正文
         const taken = await readWechatDirectoryNames(resolveStorageRoot(), news.dir_path)
-        const nextSlot = readNextFreeArticleSlot(rows.map((row) => row.sort_index), taken)
+        const nextSlot = readNextFreeArticleSlot(
+            rows.map((row) => row.sort_index),
+            taken,
+        )
         const slot = await this.createArticleSlot(newsId, news.dir_path, nextSlot)
         const created = { article: this.requireArticleDetail(slot.id) }
         await this.openArticle(created.article.id)
@@ -631,11 +635,7 @@ export class WechatNewsService {
         const allowComment = request.allowComment === undefined ? existing.allow_comment : request.allowComment ? 1 : 0
         const initialPath =
             existing.file_path ??
-            (await this.allocateArticleFilePath(
-                this.requireIssue(existing.news_id),
-                title,
-                existing.sort_index,
-            ))
+            (await this.allocateArticleFilePath(this.requireIssue(existing.news_id), title, existing.sort_index))
         await this.writeArticleDoc({ filePath: initialPath, title, body: request.body })
         const filePath = await this.renameArticleFile(initialPath, title)
         if (filePath !== initialPath) {
@@ -755,7 +755,11 @@ export class WechatNewsService {
             const fromPath = item.row.file_path ?? ''
             const tmp = `${fromPath}.swap-${stamp}`
             await renameWechatArticleDoc(root, fromPath, tmp)
-            staged.push({ id: item.row.id, tmp, target: `${dirPath}/${buildWechatDocFileName(item.nextSlot, item.row.title)}` })
+            staged.push({
+                id: item.row.id,
+                tmp,
+                target: `${dirPath}/${buildWechatDocFileName(item.nextSlot, item.row.title)}`,
+            })
         }
         for (const item of staged) {
             await renameWechatArticleDoc(root, item.tmp, item.target)
@@ -1148,8 +1152,6 @@ export class WechatNewsService {
         return doc === null ? detail : { ...detail, body: doc.body }
     }
 
-
-
     /**
      * 规整封面路径：空串视为清除（返回 null），其余只做扩展名与相对形式检查。
      * 关键约束：绝对路径放行，由素材服务在推送时统一做「是否落在存储根内」的最终校验。
@@ -1263,7 +1265,10 @@ export class WechatNewsService {
             throw new Error('图文目录不存在，无法添加文章')
         }
         const taken = await readWechatDirectoryNames(resolveStorageRoot(), news.dir_path)
-        const nextSlot = readNextFreeArticleSlot(rows.map((row) => row.sort_index), taken)
+        const nextSlot = readNextFreeArticleSlot(
+            rows.map((row) => row.sort_index),
+            taken,
+        )
         return this.createArticleSlot(newsId, news.dir_path, nextSlot)
     }
 

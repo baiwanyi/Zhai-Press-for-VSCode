@@ -1,6 +1,6 @@
 /**
  * 待办服务：清单枚举、新建、删除与条目增删改，把文件操作收敛成协议可直接回传的详情。
- * 复用约定：md 编解码交给 ./todoMarkdown，文件访问交给 ./todoRepository；
+ * 复用约定：md 编解码交给 @shared/markdown/format/todo，文件访问交给 ./todoRepository；
  * 激活清单记在 globalState（面板重开后仍在原清单），写操作按清单串行排队。
  * 关键约束：写操作一律先重读文件再改目标行，绝不基于缓存整篇覆盖；
  * 条目定位先按序号、再按文本回查，两处都对不上时抛「已在外部修改」，避免误删相邻条目；
@@ -8,15 +8,6 @@
  */
 import * as vscode from 'vscode'
 import { logger } from '@modules/common/logger'
-import {
-    isTodoItemDeleteRequest,
-    isTodoItemToggleRequest,
-    isTodoItemsAddRequest,
-    isTodoListRenameRequest,
-    isTodoListRequest,
-    MAX_TODO_TEXTS,
-} from '@shared/types/todo'
-import type { TodoItem, TodoListDetail, TodoListSummary, TodoListsSnapshot } from '@shared/types/todo'
 import {
     appendTodoLines,
     buildTodoListContent,
@@ -28,7 +19,16 @@ import {
     splitTodoLines,
     toggleTodoLine,
     type TodoMarkdownEntry,
-} from './todoMarkdown'
+} from '@shared/markdown/format/todo'
+import {
+    isTodoItemDeleteRequest,
+    isTodoItemToggleRequest,
+    isTodoItemsAddRequest,
+    isTodoListRenameRequest,
+    isTodoListRequest,
+    MAX_TODO_TEXTS,
+} from '@shared/types/todo'
+import type { TodoItem, TodoListDetail, TodoListSummary, TodoListsSnapshot } from '@shared/types/todo'
 import { normalizeListId, type TodoRepository } from './todoRepository'
 
 /** 激活清单的持久化键：面板重开后定位到上次查看的清单 */

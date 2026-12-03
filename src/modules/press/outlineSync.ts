@@ -13,7 +13,7 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, toSafeSegments } from '@modules/common/storagePath'
-import { toDisplayName } from './projectFactory'
+import { toDisplayName } from '@shared/markdown/format/project'
 
 /** 大纲文档名与两个分区标题：与 workspaceWriter / Webview 序列化口径保持一致 */
 export const OUTLINE_FILE_NAME = '大纲.md'

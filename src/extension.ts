@@ -41,7 +41,6 @@ import { ImageSettingsService } from './modules/imagegen/imageSettingsService'
 import { PortraitService } from './modules/imagegen/portraitService'
 import { PromptRuleService, PromptTagService } from './modules/imagegen/prompt'
 import { ReferenceImageService } from './modules/imagegen/referenceImageService'
-import { zhaiImagePathPlugin, type MarkdownItLike } from './modules/markdown/zhaiImagePreview'
 import { closeMediaDatabases, openMediaDatabase } from './modules/media/db/connection'
 import { MediaLibraryService } from './modules/media/mediaLibraryService'
 import { createMediaRecorder } from './modules/media/mediaRecorder'
@@ -90,6 +89,7 @@ import {
     createWeiboPostActions,
     warmWeiboMetadata,
 } from './modules/weibo'
+import { zhaiImagePathPlugin, type MarkdownItLike } from './shared/markdown/render/host/zhaiImagePreview'
 import type { IndexStatus } from './modules/common/indexer/indexService'
 import type { MarkdownEditorProvider } from './modules/editor/editorProvider'
 import type { ImageReferenceInput } from './modules/imagegen/ai/imageProvider'

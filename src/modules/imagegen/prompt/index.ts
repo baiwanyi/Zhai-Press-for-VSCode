@@ -27,7 +27,13 @@
  */
 export { PromptRuleService } from './ruleService'
 export { PromptTagService, type PromptTagSegment } from './tagService'
-export { parseTagId, parseTagMarkdown, serializeTagMarkdown, tagIdOf, type TagMarkdownEntry } from './tagMarkdown'
+export {
+    parseTagId,
+    parseTagMarkdown,
+    serializeTagMarkdown,
+    tagIdOf,
+    type TagMarkdownEntry,
+} from '@shared/markdown/format/tag'
 export { STYLE_HINTS } from './styleHints'
 export { buildImageInstruction, type ImageInstructionInput } from './instruction'
 export { MAX_PROMPT_LENGTH } from '@modules/ai/finalPrompt'

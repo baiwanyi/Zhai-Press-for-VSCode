@@ -9,8 +9,6 @@ import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, toSafeSegments } from '@modules/common/storagePath'
-import type { AiDocSection } from '@shared/types/aiChat'
-import type { PressDocKey } from '@shared/types/press'
 import {
     PROJECT_FACTION_DOC_NAME,
     PROJECT_ITEM_DOC_NAME,
@@ -18,7 +16,9 @@ import {
     PROJECT_POWER_DOC_NAME,
     PROJECT_README_NAME,
     PROJECT_WORLD_DOC_NAME,
-} from './projectFactory'
+} from '@shared/markdown/format/project'
+import type { AiDocSection } from '@shared/types/aiChat'
+import type { PressDocKey } from '@shared/types/press'
 
 /** 作品目录段数：press/{作品名} */
 const PROJECT_DIR_DEPTH = 2

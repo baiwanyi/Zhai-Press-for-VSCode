@@ -2,13 +2,13 @@
  * 模型写入文档的规范化：作品文档统一为纯正文，章节固定为「# 章节标题 + 章节内容」。
  * 复用约定：章节标题取文件名，沿用 projectFactory 的 toDisplayName 口径；
  * 存储根判定与作品路径分段复用 common/config 与 common/projectPath 的既有实现。
- * 关键约束：落盘前剥掉模型可能输出的元数据块（切分口径复用 shared/utils/frontmatter），保证作品文件不含 frontmatter；
+ * 关键约束：落盘前剥掉模型可能输出的元数据块（切分口径复用 shared/markdown/core/frontmatter），保证作品文件不含 frontmatter；
  * 模型写成二级标题时提升为一级并消除双标题，标题文本取写入值、无标题时才回退文件名；非作品路径原样返回。
  */
 import { resolveStorageRoot } from '@modules/common/config'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
-import { splitFrontmatter } from '@shared/utils/frontmatter'
-import { PROJECT_CHAPTER_DIR, toDisplayName } from './projectFactory'
+import { splitFrontmatter } from '@shared/markdown/core/frontmatter'
+import { PROJECT_CHAPTER_DIR, toDisplayName } from '@shared/markdown/format/project'
 
 /** 相对存储根的路径：不在存储根内返回 null，在根自身返回空串 */
 function toStorageRelative(filePath: string): string | null {

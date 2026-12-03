@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { getActiveDocument } from '@modules/editor/activeDocument'
+import { parseTitle } from '@shared/markdown/core/heading'
 import type { MediaScope } from '@shared/types/media'
 import { formatMonthDir } from './stockNaming'
 
@@ -59,16 +60,9 @@ function readScope(documentRelative: string | null): MediaScope {
     return 'general'
 }
 
-/** 文档标签：首个一级标题优先，缺省去扩展名的文件名 */
+/** 文档标签：统一走标题解析（一级标题或正文前 20 字），仍为空时回落文件名 */
 function readDocumentLabel(document: vscode.TextDocument): string {
-    const heading = /^#\s+(.+)$/mu.exec(document.getText())
-    if (heading !== null) {
-        const title = heading[1]?.trim() ?? ''
-        if (title.length > 0) {
-            return title
-        }
-    }
-    return path.basename(document.fileName).replace(/\.md$/iu, '')
+    return parseTitle(document.getText()) || path.basename(document.fileName).replace(/\.md$/iu, '')
 }
 
 /** 取插入用的编辑器：活动编辑器优先，其次最近可见的 Markdown 文件编辑器 */

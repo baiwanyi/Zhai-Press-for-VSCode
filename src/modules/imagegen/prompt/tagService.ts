@@ -3,7 +3,7 @@
  * 复用约定：目录取 common/promptRoot（父目录来自 zhai.prompt.rootPath，留空为存储根下的 prompt），
  * 生图词库用 imagegen 子目录、AI 对话的写作提示词库用 press 子目录，同一套实例按 segment 区分；
  * 删除走 common/storagePath，预览图目录取 ../promptImageService（仅生图词库）；
- * md 的解析与序列化交给 ./tagMarkdown（格式契约见其头注释与 docs 的「词库 md 格式规范」），
+ * md 的解析与序列化交给 @shared/markdown/format/tag（格式契约见其头注释与 docs 的「词库 md 格式规范」），
  * 标识口径与前端芯片共用同一套「分类::分组::名称」。
  * 关键约束：一个分类一个 md，文件名即分类名，改分类等于换文件；同组重名一律拒绝，改名或换组按整块移动；
  * 分类清单固定把「预设」置顶，其余按中文名排序，改排序只动 listObjects 一处；
@@ -16,6 +16,13 @@ import * as vscode from 'vscode'
 import { logger } from '@modules/common/logger'
 import { promptDirUri } from '@modules/common/promptRoot'
 import { deleteResource, isPathExisting } from '@modules/common/storagePath'
+import {
+    parseTagId,
+    parseTagMarkdown,
+    serializeTagMarkdown,
+    tagIdOf,
+    type TagMarkdownEntry,
+} from '@shared/markdown/format/tag'
 import type {
     PromptLibraryScope,
     PromptTag,
@@ -24,7 +31,6 @@ import type {
     PromptTagObject,
 } from '@shared/types/promptLibrary'
 import { MAX_PROMPT_TAG_LENGTH, MAX_PROMPT_TAGS, MAX_TAG_LABEL } from './limits'
-import { parseTagId, parseTagMarkdown, serializeTagMarkdown, tagIdOf, type TagMarkdownEntry } from './tagMarkdown'
 import { promptImageDirUri } from '../promptImageService'
 
 /** 词库归属：生图提示词（imagegen）与 AI 对话的写作提示词（press）各占一个子目录，取值与共享契约一致 */

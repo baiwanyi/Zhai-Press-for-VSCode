@@ -1,6 +1,6 @@
 /**
  * 校对目标读取：以活跃编辑器为准取待检查正文，支持整篇（剔除 Frontmatter）与选区两种范围。
- * 复用 common/config 的存储根、common/storagePath 的相对路径归一化与 shared/utils/frontmatter 的元数据块切分，前端不参与路径拼装。
+ * 复用 common/config 的存储根、common/storagePath 的相对路径归一化与 shared/markdown/core/frontmatter 的元数据块切分，前端不参与路径拼装。
  * 关键约束：只接受 file scheme 且位于存储根内的文档，越界路径直接拒绝；
  * 正文取自编辑器内存态（含未保存修改），offsetBase 记录正文在文档全文中的起点，
  * 前端据此把 issue 偏移换算为编辑器偏移，避免整篇与选区两种模式各写一套定位逻辑；
@@ -10,8 +10,8 @@ import { createHash } from 'node:crypto'
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { buildStorageUri, toSafeSegments, toStorageRelativePath } from '@modules/common/storagePath'
+import { splitFrontmatter } from '@shared/markdown/core/frontmatter'
 import type { ProofreadTarget } from '@shared/types/proofread'
-import { splitFrontmatter } from '@shared/utils/frontmatter'
 
 /** 读取目标的可选项 */
 export interface ReadTargetOptions {
@@ -73,7 +73,9 @@ export async function readProofreadTarget(options: ReadTargetOptions): Promise<P
     const relativePath = readRelativePath(document)
     const shouldUseSelection = options.useSelection && !editor.selection.isEmpty
     const fullText = document.getText()
-    const offsetBase = shouldUseSelection ? document.offsetAt(editor.selection.start) : splitFrontmatter(fullText).offset
+    const offsetBase = shouldUseSelection
+        ? document.offsetAt(editor.selection.start)
+        : splitFrontmatter(fullText).offset
     const body = shouldUseSelection ? document.getText(editor.selection) : fullText.slice(offsetBase)
     const isTruncated = body.length > options.maxChars
     const text = isTruncated ? body.slice(0, options.maxChars) : body

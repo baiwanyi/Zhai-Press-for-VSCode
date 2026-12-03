@@ -21,15 +21,7 @@ import {
     setFileContent,
 } from './stubs/vscode'
 import type { ProjectIndexer } from '../src/modules/press/projectService'
-import { parseFileMeta } from '../src/modules/common/db/fileMeta'
 import { TrashStore } from '../src/modules/common/trash/trashStore'
-import {
-    buildChapterDocument,
-    buildChapterSkeleton,
-    buildRenamedVolumeDirName,
-    validateProjectName,
-    validateVolumeName,
-} from '../src/modules/press/projectFactory'
 import {
     createChapter,
     createProject,
@@ -42,6 +34,14 @@ import {
     openProjectByDir,
     renameVolume,
 } from '../src/modules/press/projectService'
+import {
+    buildChapterDocument,
+    buildChapterSkeleton,
+    buildRenamedVolumeDirName,
+    validateProjectName,
+    validateVolumeName,
+} from '../src/shared/markdown/format/project'
+import { parseFileMeta } from '../src/shared/markdown/host/meta'
 
 const STORAGE_ROOT = 'd:/vault'
 

@@ -4,7 +4,7 @@
  * 不校验具体色值——主题可替换，断言色值会把测试与某一版主题绑死。
  */
 import { beforeAll, describe, expect, it } from 'vitest'
-import { renderWechatHtml } from '../src/modules/wechat/render'
+import { renderWechatHtml } from '../src/shared/markdown/render/wechat'
 
 describe('renderWechatHtml', () => {
     // 渲染依赖改为首次调用时动态加载（激活期不再加载 juice 与 unified 生态），

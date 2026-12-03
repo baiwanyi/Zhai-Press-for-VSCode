@@ -10,6 +10,7 @@ import * as vscode from 'vscode'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { isPathExisting, toSafeSegments } from '@modules/common/storagePath'
+import { PROJECT_CHAPTER_DIR } from '@shared/markdown/format/project'
 import type { ChapterSnapshotEntry, ChapterSnapshotReason, ChapterSnapshotSummary } from '@shared/types/press'
 import {
     createSnapshotId,
@@ -20,7 +21,6 @@ import {
     snapshotUri,
     writeTextFile,
 } from './snapshotStore'
-import { PROJECT_CHAPTER_DIR } from '../projectFactory'
 
 /** 章节时间线根目录名：与结构化文档的整版快照目录并列 */
 export const CHAPTER_SNAPSHOT_DIR = PROJECT_CHAPTER_DIR

@@ -13,15 +13,15 @@ const FENCE = '---'
 export interface FrontmatterSplit {
     /** 元数据块原文，含首尾 `---` 与其后的换行；无 frontmatter 时为空串 */
     frontmatter: string
-    /** 正文原文；无 frontmatter 时与输入相同 */
+    /** 正文原文；无 frontmatter 时去掉 BOM */
     body: string
-    /** 正文在全文中的起始偏移：恒等于 frontmatter.length */
+    /** 正文在全文中的起始偏移；BOM 算在 frontmatter 与 offset 内 */
     offset: number
 }
 
-/** 无 frontmatter 的切分结果：正文即全文 */
-function withoutFrontmatter(text: string): FrontmatterSplit {
-    return { frontmatter: '', body: text, offset: 0 }
+/** 无 frontmatter 的切分结果：正文去掉 BOM，offset 保留 BOM 长度 */
+function withoutFrontmatter(text: string, bomLength: number): FrontmatterSplit {
+    return { frontmatter: '', body: text.slice(bomLength), offset: bomLength }
 }
 
 /**
@@ -30,21 +30,24 @@ function withoutFrontmatter(text: string): FrontmatterSplit {
  * 编辑器、校对与落盘清洗不会再各认一套口径。
  */
 export function splitFrontmatter(text: string): FrontmatterSplit {
-    if (!text.startsWith(`${FENCE}\n`) && !text.startsWith(`${FENCE}\r\n`)) {
-        return withoutFrontmatter(text)
+    const bomLength = text.startsWith('\uFEFF') ? 1 : 0
+    const source = text.slice(bomLength)
+    if (!source.startsWith(`${FENCE}\n`) && !source.startsWith(`${FENCE}\r\n`)) {
+        return withoutFrontmatter(text, bomLength)
     }
-    let cursor = text.indexOf('\n') + 1
-    while (cursor < text.length) {
-        const lineEnd = text.indexOf('\n', cursor)
-        const raw = lineEnd < 0 ? text.slice(cursor) : text.slice(cursor, lineEnd)
+    let cursor = source.indexOf('\n') + 1
+    while (cursor < source.length) {
+        const lineEnd = source.indexOf('\n', cursor)
+        const raw = lineEnd < 0 ? source.slice(cursor) : source.slice(cursor, lineEnd)
         if (raw.replace(/\r$/u, '').trimEnd() === FENCE) {
-            const end = lineEnd < 0 ? text.length : lineEnd + 1
-            return { frontmatter: text.slice(0, end), body: text.slice(end), offset: end }
+            const end = lineEnd < 0 ? source.length : lineEnd + 1
+            const offset = bomLength + end
+            return { frontmatter: text.slice(0, offset), body: source.slice(end), offset }
         }
         if (lineEnd < 0) {
             break
         }
         cursor = lineEnd + 1
     }
-    return withoutFrontmatter(text)
+    return withoutFrontmatter(text, bomLength)
 }

@@ -15,6 +15,7 @@ import { getZhaiConfig, resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, toSafeSegments, toStorageFsPath } from '@modules/common/storagePath'
+import { PROJECT_CHAPTER_DIR, PROJECT_README_NAME } from '@shared/markdown/format/project'
 import { PRESS_SNAPSHOT_DIR } from '@shared/types/press'
 import type {
     ChapterSnapshotEntry,
@@ -57,7 +58,6 @@ import {
     writeSnapshot,
 } from './snapshotStore'
 import type { StoredSnapshot } from './snapshotStore'
-import { PROJECT_CHAPTER_DIR, PROJECT_README_NAME } from '../projectFactory'
 import { readProjectWorkspace } from '../projectWorkspace'
 
 /** 自动快照保留版数：超出后按「每日首版」继续保留 */

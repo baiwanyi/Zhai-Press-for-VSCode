@@ -26,7 +26,11 @@ export interface TagMarkdownEntry {
 
 /** 词条标识：分类::分组::名称 */
 export function tagIdOf(object: string, attribute: string, name: string): string {
-    return [object, attribute, name].join(TAG_ID_SEPARATOR)
+    const segments = [object, attribute, name].map((segment) => segment.trim())
+    if (segments.some((segment) => segment.length === 0 || segment.includes(TAG_ID_SEPARATOR))) {
+        throw new Error('词条标识的三段都不能为空或包含分隔符')
+    }
+    return segments.join(TAG_ID_SEPARATOR)
 }
 
 /**
@@ -73,7 +77,7 @@ export function parseTagMarkdown(text: string): TagMarkdownEntry[] {
     for (const raw of text.split(/\r?\n/u)) {
         const line = raw.trim()
         // 行首 `\#` 是正文里的字面量 #：用户在正文里写标题样式时由序列化补上反斜杠，这里还原
-        if (line.startsWith('\\#')) {
+        if (line.startsWith('\\#') || line.startsWith('\\\\#')) {
             if (name.length > 0) {
                 buffer.push(line.slice(1))
             }
@@ -106,7 +110,7 @@ export function parseTagMarkdown(text: string): TagMarkdownEntry[] {
 
 /** 正文里的行首 # 需要补一个反斜杠，否则读回时会被当成标题切断该条 */
 function escapeBody(prompt: string): string {
-    return prompt.startsWith('#') ? `\\${prompt}` : prompt
+    return prompt.startsWith('#') || prompt.startsWith('\\#') ? `\\${prompt}` : prompt
 }
 
 /**
@@ -118,6 +122,9 @@ export function serializeTagMarkdown(object: string, entries: readonly TagMarkdo
     const order: string[] = []
     const grouped = new Map<string, TagMarkdownEntry[]>()
     for (const entry of entries) {
+        if (entry.object.trim() !== object.trim()) {
+            throw new Error(`词条分类不一致：${entry.object}`)
+        }
         const list = grouped.get(entry.attribute)
         if (list === undefined) {
             order.push(entry.attribute)

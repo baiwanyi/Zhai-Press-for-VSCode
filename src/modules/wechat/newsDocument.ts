@@ -1,8 +1,8 @@
 /**
  * 图文文档：把群发图文落到存储根 wechat/{YYYYMMDD-HHmm-NN}/，每个文章位一个 Markdown 文件，
  * 封面与正文图片副本统一收在图文目录的 images/ 下。
- * 复用约定：标题提取走 common/db/fileMeta 的 parseTitle（首个一级标题），
- * 文件名合法化复用 note/noteFactory，路径拼装与删除走 common/storagePath。
+ * 复用约定：标题提取走 shared/markdown/core/heading 的 parseTitle（一级标题或正文前 20 字），
+ * 文件名合法化复用 shared/markdown/format/note，路径拼装与删除走 common/storagePath。
  * 关键约束：文章位序号（01~08）是显示顺序的唯一真相源，文件名形如 `01-标题.md`；
  * 目录名只表达创建图文、不承载账号信息，账号归属由本地账号记录维护；
  * 同一分钟内按创建顺序递增序号，超过 99 自然扩展为三位；
@@ -11,12 +11,12 @@
 import { mkdir } from 'node:fs/promises'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
-import { parseTitle } from '@modules/common/db/fileMeta'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, deleteResource, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
 import { getActiveDocument } from '@modules/editor/activeDocument'
 import { openStorageDocument } from '@modules/editor/openDocument'
-import { toNoteFileName } from '@modules/note/noteFactory'
+import { parseTitle } from '@shared/markdown/core/heading'
+import { toNoteFileName } from '@shared/markdown/format/note'
 import { WECHAT_MODULE_DIR, WECHAT_NEWS_ARTICLE_LIMIT } from '@shared/types/wechat'
 
 /** 图文目录下的图片目录名：封面与正文图片副本都落在这里，正文按 `images/{文件名}` 相对引用 */
@@ -175,7 +175,7 @@ export async function createWechatNewsDirectory(root: vscode.Uri, now: Date): Pr
  * 关键约束：只剥第一处且必须位于正文最前（允许前置空行），正文中间的标题保持原样。
  */
 export function stripLeadingHeading(body: string): string {
-    return body.replace(/^\s*#\s+.+(\r?\n)+/, '')
+    return body.replace(/^\uFEFF?\s*#[ \t]+.+(?:\r?\n)+/u, '')
 }
 
 /** 拼装文章文件：与笔记一致，只有一级标题与正文，不写 frontmatter */

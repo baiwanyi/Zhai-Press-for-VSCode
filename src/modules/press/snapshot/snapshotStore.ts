@@ -13,6 +13,7 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
+import { PROJECT_README_NAME } from '@shared/markdown/format/project'
 import { PRESS_SNAPSHOT_DIR, isPressSnapshotId } from '@shared/types/press'
 import type {
     PressSnapshotEntry,
@@ -21,7 +22,6 @@ import type {
     PressSnapshotTrigger,
     PressWorkspaceFiles,
 } from '@shared/types/press'
-import { PROJECT_README_NAME } from '../projectFactory'
 
 /** 快照收录的文档键：顺序固定，写入与读取共用，避免各处顺序不一致导致对照错位 */
 export const SNAPSHOT_FILE_KEYS: readonly PressSnapshotFileKey[] = ['readme', 'setting', 'characters', 'outline']

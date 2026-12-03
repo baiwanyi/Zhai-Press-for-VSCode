@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { readFileContent, resetWorkspaceState, setConfigValue, setFileContent } from './stubs/vscode'
 import type { OutlineVolume } from '../src/workflow/press/types'
 import { appendChapterToOutline } from '../src/modules/press/outlineSync'
-import { parseProjectWorkspace } from '../src/workflow/press/document'
+import { parseProjectWorkspace } from '../src/shared/markdown/format/pressDocument'
 
 const STORAGE_ROOT = 'd:/vault'
 const DIR_PATH = 'press/剑来'

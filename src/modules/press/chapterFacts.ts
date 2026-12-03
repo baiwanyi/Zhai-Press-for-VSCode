@@ -9,6 +9,7 @@ import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, toSafeSegments } from '@modules/common/storagePath'
+import { readOrderPrefix, toDisplayName } from '@shared/markdown/format/project'
 import type {
     ClueRefsAnalyzeChapter,
     ClueRefsAnalyzeRequest,
@@ -16,7 +17,6 @@ import type {
     PressChapterFact,
 } from '@shared/types/press'
 import { OUTLINE_FILE_NAME, readOutlineChapterBlocks } from './outlineSync'
-import { readOrderPrefix, toDisplayName } from './projectFactory'
 import { readProjectDetail } from './projectRepository'
 import type Database from 'better-sqlite3'
 

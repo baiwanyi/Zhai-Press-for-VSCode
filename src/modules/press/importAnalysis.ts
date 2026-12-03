@@ -12,11 +12,12 @@
 
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
-import { countWords, parseTitle } from '@modules/common/db/fileMeta'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, isPathExisting } from '@modules/common/storagePath'
+import { parseTitle } from '@shared/markdown/core/heading'
+import { countWords } from '@shared/markdown/core/meta'
+import { CHAPTER_DIR_NAMES } from '@shared/markdown/format/project'
 import { PRESS_IMPORT_DIR } from '@shared/types/press'
-import { CHAPTER_DIR_NAMES } from './projectFactory'
 
 /** 章节摘录长度：首、中、尾各取该字数；太短只能猜梗概，太长则素材与后续提示词一起膨胀 */
 const DIGEST_LENGTH = 400

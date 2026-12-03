@@ -15,7 +15,7 @@ import type Database from 'better-sqlite3'
 /** 无一级目录的顶层文件归入的模块名 */
 export const ROOT_MODULE_NAME = '根目录'
 
-/** 笔记目录前缀：与 note/noteFactory.ts 的 NOTE_DIR 保持一致，改动需两侧同步 */
+/** 笔记目录前缀：与 shared/markdown/format/note.ts 的 NOTE_DIR 保持一致，改动需两侧同步 */
 export const NOTE_PATH_PREFIX = 'notes/'
 
 /** 未分类笔记本的目录名：没有指定笔记本的新笔记都落在这里 */
@@ -132,11 +132,7 @@ export function aggregateFileStats(db: Database.Database): FileAggregate {
  * 关键约束：未分类要并入笔记根下的散落文档，两种形态的并集才是它的完整集合；
  * 判定散落文档用 instr 而不是 LIKE，避开 _ 与 % 的转义问题（与目录过滤口径一致）。
  */
-export function listNotesByNotebook(
-    db: Database.Database,
-    notebookId: string,
-    limit: number,
-): RecentFileRow[] {
+export function listNotesByNotebook(db: Database.Database, notebookId: string, limit: number): RecentFileRow[] {
     if (notebookId === UNCLASSIFIED_NOTEBOOK_ID) {
         return db
             .prepare(

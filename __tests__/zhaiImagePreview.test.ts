@@ -9,8 +9,12 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetWorkspaceState, setConfigValue } from './stubs/vscode'
-import type { MarkdownItLike } from '../src/modules/markdown/zhaiImagePreview'
-import { MAX_INLINE_BYTES, resolvePreviewSrc, zhaiImagePathPlugin } from '../src/modules/markdown/zhaiImagePreview'
+import type { MarkdownItLike } from '../src/shared/markdown/render/host/zhaiImagePreview'
+import {
+    MAX_INLINE_BYTES,
+    resolvePreviewSrc,
+    zhaiImagePathPlugin,
+} from '../src/shared/markdown/render/host/zhaiImagePreview'
 
 let root = ''
 let imageDir = ''

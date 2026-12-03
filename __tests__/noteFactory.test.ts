@@ -3,14 +3,14 @@
  * 用真实 parseFileMeta 验证标题可从一级标题提取；目录参数同时覆盖越界片段的拒绝口径。
  */
 import { describe, expect, it } from 'vitest'
-import { parseFileMeta } from '../src/modules/common/db/fileMeta'
 import {
     buildDefaultNoteTitle,
     buildNoteContent,
     createNoteDraft,
     DEFAULT_NOTE_TITLE,
     toNoteFileName,
-} from '../src/modules/note/noteFactory'
+} from '../src/shared/markdown/format/note'
+import { parseFileMeta } from '../src/shared/markdown/host/meta'
 
 describe('toNoteFileName', () => {
     it('标题直接作为文件名', () => {

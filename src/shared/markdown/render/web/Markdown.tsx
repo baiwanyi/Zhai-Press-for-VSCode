@@ -18,9 +18,6 @@ import type { Components } from 'react-markdown'
 /** GFM 插件表：模块级常量，避免每次渲染新建数组导致 ReactMarkdown 重初始化解析器 */
 const REMARK_PLUGINS = [remarkGfm]
 
-/** 存储根基址：宿主以 meta 写入 HTML（CSP 禁止内联脚本），缺失时 @zhai/ 引用保持原样 */
-const STORAGE_BASE = readStorageBase()
-
 /** 读取宿主写入的存储根基址：非浏览器环境或未注入时返回空串 */
 function readStorageBase(): string {
     if (typeof document === 'undefined') {
@@ -54,7 +51,7 @@ const MARKDOWN_COMPONENTS: Components = {
     img: ({ src, alt }) => (
         <img
             className="mb-2 max-w-full rounded-md last:mb-0"
-            src={typeof src === 'string' ? resolveZhaiSrc(src, STORAGE_BASE) : undefined}
+            src={typeof src === 'string' ? resolveZhaiSrc(src, readStorageBase()) : undefined}
             alt={alt ?? ''}
         />
     ),

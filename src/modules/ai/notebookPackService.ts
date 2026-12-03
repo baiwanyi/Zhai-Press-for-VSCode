@@ -11,8 +11,8 @@ import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { listNotesByNotebook, NOTE_PATH_PREFIX } from '@modules/common/db/statsRepository'
 import { toSafeSegments } from '@modules/common/storagePath'
+import { packNotebook } from '@shared/markdown/format/notebookPack'
 import type { AiNotebookPackMode } from '@shared/types/aiChat'
-import { packNotebook } from './notebookPack'
 import type Database from 'better-sqlite3'
 
 /** 单次打包的篇数上限：整本引用的极端场景，超过按最近更新截断 */

@@ -8,8 +8,8 @@
  * 一律转义成纯文本段落，既不设只读也不显示源码块标识，保证块数与内容始终可对齐；
  * 依赖体量大（unified 全家桶），首次使用时动态加载，激活期不承担这份开销。
  */
+import { splitFrontmatter } from '@shared/markdown/core/frontmatter'
 import type { EditorBlock, EditorBlockChange, EditorDocSnapshot } from '@shared/types/editor'
-import { splitFrontmatter } from '@shared/utils/frontmatter'
 import type { Link, Parent, Root as MdastRoot } from 'mdast'
 import type rehypeParse from 'rehype-parse'
 import type rehypeRemark from 'rehype-remark'

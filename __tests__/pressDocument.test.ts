@@ -4,14 +4,25 @@
  * 关键约束：断言覆盖字段映射与容错两条线——标题字段优先，空文档与缺卷标题都不得抛错。
  */
 import { describe, expect, it } from 'vitest'
-import { buildProjectDocuments } from '../src/modules/press/projectFactory'
-import { parseProjectWorkspace } from '../src/workflow/press/document'
+import { parseProjectWorkspace } from '../src/shared/markdown/format/pressDocument'
+import { buildProjectDocuments } from '../src/shared/markdown/format/project'
 
 /** 设定分组文档留空：字段按空处理；条目文档留空即没有资料条目 */
 const EMPTY_SETTING_SECTIONS = { world: '', power: '', faction: '', place: '', item: '' }
 
-
 describe('parseProjectWorkspace', () => {
+    it('README 没有一级标题时取正文前 20 字作为作品标题', () => {
+        const readme = '这是一个没有一级标题的作品说明文档，正文从这里开始。'
+
+        const parsed = parseProjectWorkspace(
+            { readme, setting: '', characters: '', outline: '' },
+            { world: '', power: '', faction: '', place: '', item: '' },
+            '兜底作品名',
+        )
+
+        expect(parsed.setting.title).toBe(readme.slice(0, 20))
+    })
+
     it('标题承载的新格式：设定字段、角色分组与条目字段都能还原', () => {
         const readme = `# 长夜行
 

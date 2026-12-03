@@ -1,6 +1,6 @@
 /**
  * AI 解释弹窗：引用选中的片段或整块文本，展示含义解释与相关背景资料。
- * 复用约定：shadcn Dialog + ScrollArea，结果复用 @webview/blocks/Markdown 渲染，
+ * 复用约定：shadcn Dialog + ScrollArea，结果复用 @shared/markdown/render/web/Markdown 渲染，
  * 查询状态由 useDocumentQuery 统一管理（含 clientId 匹配、缓存与中断）。
  * 关键约束：弹窗没有输入框、没有重试也没有停止——打开即用固定问题发起一次查询，
  * 生成期间只给 Marker 等待态，等宿主返回完整结果后才渲染正文，不展示流式增量；
@@ -13,8 +13,8 @@ import { Alert as UiAlert, AlertDescription } from '@components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@components/ui/dialog'
 import { Marker, MarkerContent, MarkerIcon } from '@components/ui/marker'
 import { ScrollArea } from '@components/ui/scroll-area'
+import { Markdown } from '@shared/markdown/render/web/Markdown'
 import { toErrorDetail } from '@shared/utils/errorText'
-import { Markdown } from '@webview/blocks/Markdown'
 import { Alert } from '@webview/components/Alert'
 import type { UseDocumentQueryResult } from '../hooks/useDocumentQuery'
 import type { JSX } from 'react'
@@ -111,7 +111,9 @@ export function QueryDialog({ isOpen, quote, onOpenChange, query }: QueryDialogP
                         </div>
                     </ScrollArea>
                 ) : null}
-                {query.error === null || isPending ? null : <Alert title="查询失败" description={toErrorDetail(query.error)} variant="destructive" />}
+                {query.error === null || isPending ? null : (
+                    <Alert title="查询失败" description={toErrorDetail(query.error)} variant="destructive" />
+                )}
             </DialogContent>
         </Dialog>
     )

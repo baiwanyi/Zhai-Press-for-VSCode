@@ -116,15 +116,22 @@ describe('parseWechatArticleContent', () => {
         })
     })
 
-    it('不做 frontmatter 兼容：元数据块按普通正文处理，没有一级标题时标题为空', () => {
+    it('不做 frontmatter 兼容：元数据块按普通正文处理，没有一级标题时取正文前 20 字', () => {
         expect(parseWechatArticleContent('---\ntitle: 旧标题\n---\n\n正文\n')).toEqual({
-            title: '',
+            title: '--- title: 旧标题 --- 正',
             body: '---\ntitle: 旧标题\n---\n\n正文',
         })
     })
 
-    it('没有一级标题时标题为空，由调用方回落到库内标题', () => {
-        expect(parseWechatArticleContent('只有正文')).toEqual({ title: '', body: '只有正文' })
+    it('没有一级标题时取正文前 20 字，超过部分截断', () => {
+        expect(parseWechatArticleContent('一二三四五六七八九十一二三四五六七八九十剩余正文')).toEqual({
+            title: '一二三四五六七八九十一二三四五六七八九十',
+            body: '一二三四五六七八九十一二三四五六七八九十剩余正文',
+        })
+    })
+
+    it('正文只有短句时直接作为标题', () => {
+        expect(parseWechatArticleContent('只有正文')).toEqual({ title: '只有正文', body: '只有正文' })
     })
 })
 

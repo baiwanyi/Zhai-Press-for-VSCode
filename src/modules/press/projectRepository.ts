@@ -7,14 +7,14 @@
  * 文档未声明标题时才用去序号前缀的文件名兜底展示。
  */
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
-import type { PressChapterEntry, PressProjectDetail, PressProjectSummary, PressVolumeGroup } from '@shared/types/press'
 import {
     CHAPTER_DIR_NAMES,
     PROJECT_README_NAME,
     compareByOrder,
     readOrderPrefix,
     toDisplayName,
-} from './projectFactory'
+} from '@shared/markdown/format/project'
+import type { PressChapterEntry, PressProjectDetail, PressProjectSummary, PressVolumeGroup } from '@shared/types/press'
 import type Database from 'better-sqlite3'
 
 /** 聚合所需的最小列投影 */

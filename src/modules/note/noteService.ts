@@ -14,7 +14,6 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { buildStorageUri, isPathExisting, toSafeSegments, toStorageRelativePath } from '@modules/common/storagePath'
 import { openStorageDocument } from '@modules/editor/openDocument'
-import type { CreatedNote } from '@shared/types/note'
 import {
     DEFAULT_NOTE_DIRECTORY,
     NOTE_DIR,
@@ -22,7 +21,8 @@ import {
     createNoteDraft,
     toNoteDirectory,
     toNoteFileName,
-} from './noteFactory'
+} from '@shared/markdown/format/note'
+import type { CreatedNote } from '@shared/types/note'
 
 /** 默认标题的序号上限：同月已有 N 篇未命名笔记时顺延到 N+1，取一个足够大的上限兜住异常目录 */
 const MAX_CREATE_ATTEMPTS = 200

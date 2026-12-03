@@ -13,6 +13,7 @@
  * 群发成功后按文章正文各留一版文档快照（来源 push），留底失败只记日志，不改变推送结论。
  */
 import { logger } from '@modules/common/logger'
+import { renderWechatHtml } from '@shared/markdown/render/wechat'
 import {
     readWechatAccountType,
     type WechatAccountType,
@@ -31,7 +32,6 @@ import {
     updateWechatNewsPublish,
 } from './db/newsRepository'
 import { isWechatEmptyArticleSlot } from './newsDocument'
-import { renderWechatHtml } from './render'
 import type { WechatDraftArticle } from './client'
 import type { WechatMaterialService } from './materialService'
 import type { WechatNewsService } from './newsService'
@@ -177,7 +177,8 @@ export class WechatPublishService {
         }
         // 只有填过内容的文章位才进入草稿：空模板位既无封面也无正文，提交上去会被平台打回
         const articles = listWechatArticles(this.deps.db, newsId).filter(
-            (article) => !isWechatEmptyArticleSlot(article.title, article.body, article.sort_index, article.cover_path !== null),
+            (article) =>
+                !isWechatEmptyArticleSlot(article.title, article.body, article.sort_index, article.cover_path !== null),
         )
         if (articles.length === 0) {
             throw new Error('图文里还没有可发布的内容，请至少填写一篇文章位后再提交')

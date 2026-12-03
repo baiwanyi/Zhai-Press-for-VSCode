@@ -75,11 +75,25 @@ function renderExcerpt(name: string, notes: readonly NotebookSourceNote[], quota
 }
 
 /** 目录档：只列标题与字数，引导用户改选具体笔记 */
-function renderOutline(name: string, notes: readonly NotebookSourceNote[], totalChars: number): string {
-    const body = notes
-        .map((note, index) => `- ${String(index + 1)}. ${note.title}（约 ${String(note.content.length)} 字）`)
-        .join('\n')
-    return `## 笔记本：${name}（共 ${String(notes.length)} 篇，约 ${String(totalChars)} 字，仅列目录）\n请根据需要单独引用其中的笔记。\n\n${body}`
+function renderOutline(
+    name: string,
+    notes: readonly NotebookSourceNote[],
+    totalChars: number,
+    budget = Number.POSITIVE_INFINITY,
+): string {
+    const header = `## 笔记本：${name}（共 ${String(notes.length)} 篇，约 ${String(totalChars)} 字，仅列目录）\n请根据需要单独引用其中的笔记。\n\n`
+    if (header.length > budget) {
+        return header.slice(0, budget)
+    }
+    const lines: string[] = []
+    for (const [index, note] of notes.entries()) {
+        const line = `- ${String(index + 1)}. ${note.title}（约 ${String(note.content.length)} 字）`
+        if (header.length + lines.join('\n').length + line.length > budget) {
+            break
+        }
+        lines.push(line)
+    }
+    return `${header}${lines.join('\n')}`
 }
 
 /**
@@ -96,12 +110,12 @@ export function packNotebook(
         return { text: '', charCount: 0, packMode: 'outline', memberCount }
     }
     const totalChars = notes.reduce((sum, note) => sum + note.content.length, 0)
-    if (totalChars <= budget) {
-        const text = renderFull(name, notes)
-        return { text, charCount: text.length, packMode: 'full', memberCount }
+    const fullText = renderFull(name, notes)
+    if (fullText.length <= budget) {
+        return { text: fullText, charCount: fullText.length, packMode: 'full', memberCount }
     }
     if (memberCount > OUTLINE_THRESHOLD) {
-        const text = renderOutline(name, notes, totalChars)
+        const text = renderOutline(name, notes, totalChars, budget)
         return { text, charCount: text.length, packMode: 'outline', memberCount }
     }
     const quota = Math.min(Math.max(Math.floor(budget / memberCount), PER_NOTE_MIN), PER_NOTE_MAX)
@@ -109,6 +123,6 @@ export function packNotebook(
     if (excerpt.length <= budget) {
         return { text: excerpt, charCount: excerpt.length, packMode: 'excerpt', memberCount }
     }
-    const outline = renderOutline(name, notes, totalChars)
+    const outline = renderOutline(name, notes, totalChars, budget)
     return { text: outline, charCount: outline.length, packMode: 'outline', memberCount }
 }

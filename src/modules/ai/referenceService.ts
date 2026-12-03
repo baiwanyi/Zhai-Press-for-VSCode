@@ -1,6 +1,6 @@
 /**
  * 参考资料：扫描 {存储根}/reference/*.md 语料，按标题切条目，检索后按行范围注入对话上下文。
- * 语料约定：一级标题为分类（缺省用文件名），二级标题为条目名，其下正文即条目内容；
+ * 语料约定：一级标题为分类（缺省走统一标题策略），二级标题为条目名，其下正文即条目内容；
  * 用户直接在目录里增删改文件，插件不写入语料，只读。
  * 关键约束：添加时按 file + startLine 重新解析确认条目仍存在，不采信前端给的行范围；
  * 路径必须落在 reference/ 下且为 .md，避免借协议读取存储根外的文件；
@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
+import { parseHeadingTitle, parseTitle } from '@shared/markdown/core/heading'
 import type { AiContextRef, AiContextScope, AiReferenceEntry } from '@shared/types/aiChat'
 import type { AiChatService } from './chatService'
 import type { HostContextRef } from './contextRefs'
@@ -58,7 +59,7 @@ async function readReferenceFiles(): Promise<Array<{ file: string; text: string 
 /** 按标题切条目：二级标题起条，一级标题切换分类；没有二级标题时整篇算一个条目 */
 function parseEntries(file: string, text: string): ParsedEntry[] {
     const lines = text.split(/\r?\n/)
-    const fallback = path.basename(file, path.extname(file))
+    const fallback = parseTitle(text) || path.basename(file, path.extname(file))
     const entries: ParsedEntry[] = []
     let category = fallback
     let current: { name: string; startLine: number; body: string[] } | null = null
@@ -84,9 +85,9 @@ function parseEntries(file: string, text: string): ParsedEntry[] {
             current = { name: levelTwo[1]?.trim() ?? '', startLine: index + 1, body: [] }
             continue
         }
-        const levelOne = /^#\s+(.+)$/u.exec(line)
-        if (levelOne !== null && current === null) {
-            category = levelOne[1]?.trim() ?? fallback
+        const levelOne = parseHeadingTitle(line)
+        if (levelOne.length > 0 && current === null) {
+            category = levelOne
             continue
         }
         if (current !== null) {

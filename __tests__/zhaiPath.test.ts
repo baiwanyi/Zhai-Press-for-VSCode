@@ -7,7 +7,7 @@
 import * as path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetWorkspaceState, setConfigValue } from './stubs/vscode'
-import { resolvePreviewSrc } from '../src/modules/markdown/zhaiImagePreview'
+import { resolvePreviewSrc } from '../src/shared/markdown/render/host/zhaiImagePreview'
 import { formatZhaiDisplayPath, replaceStorageRootPaths } from '../src/shared/utils/zhaiDisplayPath'
 import { isZhaiPath, joinStorageBase, readZhaiRelativePath, resolveZhaiSrc } from '../src/shared/utils/zhaiPath'
 import { parseZhaiTarget, readZhaiTargets } from '../src/shared/utils/zhaiToken'

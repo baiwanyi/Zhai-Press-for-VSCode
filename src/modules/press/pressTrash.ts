@@ -10,8 +10,13 @@ import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, isPathExisting, toSafeSegments } from '@modules/common/storagePath'
 import type { TrashMeta, TrashRestorer } from '@modules/common/trash/trashStore'
+import {
+    PROJECT_CHAPTER_DIR,
+    buildVolumeDirName,
+    readOrderPrefix,
+    toDisplayName,
+} from '@shared/markdown/format/project'
 import type { TrashContentKind } from '@shared/types/trash'
-import { PROJECT_CHAPTER_DIR, buildVolumeDirName, readOrderPrefix, toDisplayName } from './projectFactory'
 
 /** 作品相关回收站内容的类型标识：与契约中的 kind 同值 */
 export const PRESS_TRASH_KINDS = {

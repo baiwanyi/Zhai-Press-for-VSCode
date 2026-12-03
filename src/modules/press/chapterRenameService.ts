@@ -1,20 +1,20 @@
 /**
  * 作品章节重命名：保存时让章节文件名跟随正文一级标题，并保留原有序号前缀。
- * 复用约定：标题走 common/db/fileMeta 的 parseTitle，文件名合法化沿用 noteFactory 的 toNoteFileName，
+ * 复用约定：标题走 shared/markdown/core/heading 的 parseHeadingTitle，文件名合法化沿用 noteFactory 的 toNoteFileName，
  * 序号解析与文件名构造复用 projectFactory，索引收敛走 IndexService 的 removeFile + indexFile。
  * 关键约束：只处理 press/{作品}/Chapters|Chapter/ 下的 Markdown；目标名被占用时顺延序号，绝不覆盖；
  * 改名后同步索引与活跃编辑器，避免列表残留旧路径、编辑区停在失效 Uri；同一文件连续保存只处理一次。
  */
 import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
-import { parseTitle } from '@modules/common/db/fileMeta'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, isPathExisting } from '@modules/common/storagePath'
 import { getActiveDocument, reportTextDocument } from '@modules/editor/activeDocument'
 import { openStorageDocument } from '@modules/editor/openDocument'
-import { toNoteFileName } from '@modules/note/noteFactory'
-import { buildOrderedChapterFileName, CHAPTER_DIR_NAMES, readOrderPrefix } from './projectFactory'
+import { parseHeadingTitle } from '@shared/markdown/core/heading'
+import { toNoteFileName } from '@shared/markdown/format/note'
+import { buildOrderedChapterFileName, CHAPTER_DIR_NAMES, readOrderPrefix } from '@shared/markdown/format/project'
 
 /** 目标名被占用时的最大顺延次数，超出即放弃本次重命名 */
 const MAX_RENAME_ATTEMPTS = 50
@@ -59,7 +59,7 @@ export class PressChapterRenameService {
         if (!isPressChapterPath(relativePath) || this.pending.has(relativePath)) {
             return
         }
-        const title = parseTitle(document.getText()).trim()
+        const title = parseHeadingTitle(document.getText()).trim()
         if (title.length === 0) {
             return
         }

@@ -10,7 +10,6 @@ import * as vscode from 'vscode'
 import { resolveStorageRoot } from '@modules/common/config'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri, toSafeSegments } from '@modules/common/storagePath'
-import type { PressWorkspaceDocument, PressWorkspaceFiles } from '@shared/types/press'
 import {
     PROJECT_FACTION_DOC_NAME,
     PROJECT_ITEM_DOC_NAME,
@@ -18,7 +17,8 @@ import {
     PROJECT_POWER_DOC_NAME,
     PROJECT_README_NAME,
     PROJECT_WORLD_DOC_NAME,
-} from './projectFactory'
+} from '@shared/markdown/format/project'
+import type { PressWorkspaceDocument, PressWorkspaceFiles } from '@shared/types/press'
 
 /** 工作台文档与文件名的对应关系：与 projectFactory 的骨架命名保持一致 */
 const WORKSPACE_FILE_NAMES: Readonly<Record<keyof PressWorkspaceFiles, string>> = {
