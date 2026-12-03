@@ -2,7 +2,7 @@
  * CloudBase 环境启用：收集 envId、检查 CLI 登录态、创建环境级配置并部署云函数。
  * 复用约定：所有 CloudBase CLI 调用集中在本模块，进度由调用方注入的 step 呈现；
  * 命令注册与配对流程的自动补齐共用同一套 provisionCloudbase 流程。
- * 关键约束：envId 写入 VSCode 设置；API Key 与主密钥只写入本机 cloudbase/.env 供部署注入，
+ * 关键约束：envId 写入 VSCode 设置；API Key 与主密钥只写入本机 .env 供部署注入与配对码签发，
  * 不写日志、不回显、不进入 Webview。
  */
 import { spawn } from 'node:child_process'
@@ -172,9 +172,9 @@ function readEnvFile(envPath: string): Map<string, string> {
     return values
 }
 
-/** 读取本机 .env 中的服务端 API Key：用作配对码签发的调用凭据 */
+/** 读取本机 .env 中的服务端 API Key：用作配对码 HTTP 签发的调用凭据 */
 export function readPairingCredential(context: vscode.ExtensionContext): string | null {
-    const envPath = path.join(context.extensionUri.fsPath, 'cloudbase', '.env')
+    const envPath = path.join(context.extensionUri.fsPath, '.env')
     const value = readEnvFile(envPath).get('CLOUDBASE_APIKEY')
     if (value === undefined || value.trim().length === 0) return null
     return value.trim()
@@ -236,29 +236,34 @@ function ensureMasterKeys(values: Map<string, string>): void {
     }
 }
 
-/** 初始化平台元数据集合 */
-async function initializeMeta(envId: string, cwd: string, notify: (message: string) => void): Promise<void> {
-    notify('正在初始化平台元数据')
-    const command = JSON.stringify([{
-        TableName: 'zhai_platform_meta',
-        CommandType: 'UPDATE',
-        Command: JSON.stringify({
-            update: 'zhai_platform_meta',
-            updates: [{
-                q: { _id: 'cloudbase-platform' },
-                u: { $set: { _id: 'cloudbase-platform', envId, schemaVersion: 1, updatedAt: Date.now() }, $setOnInsert: { createdAt: Date.now() } },
-                upsert: true,
-            }],
-        }),
-    }])
-    const result = await runCommand('tcb', ['-e', envId, 'db', 'nosql', 'execute', '--command', command, '--json'], cwd)
-    if (result.code !== 0) {
-        const output = `${result.stdout}\n${result.stderr}`
-        if (isAlreadyExists(output)) {
-            notify('平台元数据已存在，已跳过创建')
-            return
+/** 调用云函数建齐集合并写入元数据：API Key 只经 HTTPS 请求体传递 */
+async function initializeMeta(envId: string, credential: string): Promise<void> {
+    let response: Response
+    try {
+        response = await fetch(`https://${envId}.service.tcloudbase.com/cloudbase`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'platform.init', credential }),
+            signal: AbortSignal.timeout(60_000),
+        })
+    } catch {
+        throw new Error('无法连接云开发服务器，平台初始化中止')
+    }
+    let payload: unknown
+    try {
+        payload = await response.json()
+    } catch {
+        throw new Error('平台初始化服务返回数据异常')
+    }
+    if (typeof payload !== 'object' || payload === null || !('ok' in payload) || payload.ok !== true) {
+        let message = '平台初始化失败'
+        if (typeof payload === 'object' && payload !== null && 'error' in payload) {
+            const error = payload.error
+            if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+                message = error.message
+            }
         }
-        throw new Error('初始化平台元数据失败')
+        throw new Error(message)
     }
 }
 
@@ -274,10 +279,6 @@ export async function provisionCloudbase(
     const envId = await ensureEnvId()
     if (envId === null) return false
     const extensionRoot = context.extensionUri.fsPath
-    const cloudbaseRoot = path.join(extensionRoot, 'cloudbase')
-    if (!existsSync(cloudbaseRoot)) {
-        throw new Error('扩展目录缺少 cloudbase 云函数工程')
-    }
 
     step('检查 CloudBase CLI')
     const version = await runCommand('tcb', ['--version'], extensionRoot, 20_000)
@@ -286,7 +287,7 @@ export async function provisionCloudbase(
     await ensureLogin(extensionRoot, step)
 
     step('准备环境配置')
-    const envPath = path.join(cloudbaseRoot, '.env')
+    const envPath = path.join(extensionRoot, '.env')
     const values = readEnvFile(envPath)
     values.set('CLOUDBASE_ENV_ID', envId)
     ensureMasterKeys(values)
@@ -294,11 +295,15 @@ export async function provisionCloudbase(
     writeEnvFile(envPath, values)
 
     step('构建并部署云函数')
-    const deploy = await runCommand('pnpm', ['--dir', cloudbaseRoot, 'run', 'deploy'], extensionRoot, 15 * 60_000)
+    const deploy = await runCommand('pnpm', ['run', 'cloudbase:deploy'], extensionRoot, 15 * 60_000)
     if (deploy.code !== 0) throw new Error('云函数部署失败，详见输出面板')
 
-    step('初始化云端数据')
-    await initializeMeta(envId, extensionRoot, step)
+    step('初始化云端集合')
+    const credential = values.get('CLOUDBASE_APIKEY')
+    if (credential === undefined || credential.trim().length === 0) {
+        throw new Error('服务端 API Key 缺失，平台初始化中止')
+    }
+    await initializeMeta(envId, credential.trim())
     return true
 }
 

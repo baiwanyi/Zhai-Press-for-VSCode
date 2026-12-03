@@ -1,25 +1,26 @@
 /**
  * 云开发设备绑定与吊销的命令入口：配对码换设备凭据、查看设备列表、吊销指定设备。
  * 复用约定：会话与凭据存取全部交给 ProxySession（clientSecret / refreshToken 只进 SecretStorage），
- * 本模块只负责「问用户拿信息 → 调一次 → 反馈结果」，不持有任何令牌。
- * 关键约束：提交配对码之前**必须**先展示隐私说明（6.11），说明逐项列明处理哪三类信息、
- * 用途与保存位置；配对码只显示一次、不写日志、不进错误消息。
+ * 配对码签发走统一网关 HTTP 根路径；本模块只负责「问用户拿信息 → 调一次 → 反馈结果」。
+ * 关键约束：提交配对码之前**必须**先展示隐私说明（6.11）；配对码与服务端 API Key 只经 HTTPS 传输，
+ * 不写日志、不进错误消息，也不回传 Webview。
  */
-import { spawn } from 'node:child_process'
 import * as os from 'node:os'
 import * as vscode from 'vscode'
 import type { ProxySession } from '@modules/cloudbase/deviceAuth/proxySession'
 import type { DeviceSummary, PairingCodeIssued } from '@shared/types/cloudbaseDevice'
 import { PRIVACY_NOTICE } from '@shared/types/cloudbaseDevice'
-import { provisionCloudbase, readPairingCredential } from './enableCommand'
+import { readPairingCredential } from './enableCommand'
 import { notifyDeviceBindingChanged } from '../../activation/deviceAuthLayer'
 
-/** 统一云函数与配对码签发动作：由 cloudbase-cli 登录态调用 Event 入口，不暴露 HTTP */
-const CLOUDBASE_FUNCTION = 'cloudbase'
+/** 配对码签发路径与动作：挂在统一网关根路径，由 body 指定动作 */
+const PAIRING_CODE_PATH = '/cloudbase'
 const PAIRING_CODE_ACTION = 'pairingCode.issue'
 /** 插件设置中的云开发环境 ID：getConfiguration 的 section 与 key */
 const CLOUDBASE_ENV_SECTION = 'zhai.cloudbase'
 const CLOUDBASE_ENV_KEY = 'envId'
+/** 签发请求超时 */
+const REQUEST_TIMEOUT_MS = 60_000
 
 /** 命令 ID */
 export const BIND_DEVICE_COMMAND = 'zhai.cloudbase.bindDevice'
@@ -117,157 +118,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** 判断 CLI 返回是否为「云函数未部署」：配对流程据此自动补齐部署 */
-function isFunctionMissing(payload: unknown, text: string): boolean {
-    if (/\bFunction not found\b|\bGetFunction\b|does not exist/i.test(text)) return true
-    return isRecord(payload)
-        && isRecord(payload['error'])
-        && payload['error']['code'] === 'RESOURCE_NOT_FOUND'
-}
-
-/** CLI 子进程输出 */
-interface CliResult {
-    readonly stdout: string
-    readonly stderr: string
-    readonly code: number | null
-}
-
-/** 执行 cloudbase-cli 命令 */
-function runCli(args: readonly string[], timeoutMs = 180_000): Promise<CliResult> {
-    return new Promise<CliResult>((resolve, reject) => {
-        const child = spawn('tcb', [...args], { shell: true })
-        let stdout = ''
-        let stderr = ''
-        const timer = setTimeout(() => {
-            child.kill()
-            reject(new Error('CloudBase CLI 执行超时'))
-        }, timeoutMs)
-
-        child.stdout.on('data', (chunk: Buffer | string): void => {
-            stdout += chunk.toString()
-        })
-        child.stderr.on('data', (chunk: Buffer | string): void => {
-            stderr += chunk.toString()
-        })
-        child.on('error', (): void => {
-            clearTimeout(timer)
-            reject(new Error('无法启动 CloudBase CLI，请先安装 @cloudbase/cli'))
-        })
-        child.on('close', (code: number | null): void => {
-            clearTimeout(timer)
-            resolve({ stdout, stderr, code })
-        })
-    })
-}
-
-/**
- * 为 shell 模式下的 JSON 参数转义双引号：cmd.exe 与 sh 都会把裸双引号当定界符吞掉，
- * 转义后 CLI 子进程才能收到合法 JSON。
- */
-function escapeJsonParam(value: string): string {
-    return value.replace(/"/g, '\\"')
-}
-
-/** 解析 CLI JSON 输出 */
-function parseCliJson(stdout: string): unknown {
-    const trimmed = stdout.trim()
-    const start = trimmed.search(/[[{]/u)
-    if (start === -1) return null
-    try {
-        return JSON.parse(trimmed.slice(start)) as unknown
-    } catch {
-        return null
+/** 收窄签发响应：只认成功包络里的 8 位配对码与到期时间 */
+function readPairingPayload(raw: unknown): PairingCodeIssued {
+    if (!isRecord(raw) || raw['ok'] !== true || !isRecord(raw['data'])) {
+        const error = isRecord(raw) && isRecord(raw['error']) ? raw['error'] : null
+        const message = error !== null && typeof error['message'] === 'string' ? error['message'] : '云端签发服务返回数据异常'
+        throw new Error(message)
     }
-}
-
-/** 解析 CLI 包络里的字符串字段：fn invoke 把云函数返回值放在 RetMsg 的 JSON 字符串里 */
-function parseJsonString(value: string): unknown {
-    const trimmed = value.trim()
-    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null
-    try {
-        return JSON.parse(trimmed) as unknown
-    } catch {
-        return null
+    const code = raw['data']['code']
+    const expiresAt = raw['data']['expiresAt']
+    if (typeof code !== 'string' || !/^[A-Za-z0-9]{8}$/u.test(code) || typeof expiresAt !== 'number') {
+        throw new Error('云端签发服务返回数据异常')
     }
-}
-
-/** 从 CLI 输出中递归查找签发结果（含 RetMsg 字符串内嵌的 JSON 包络） */
-function findIssued(value: unknown): { code: string; expiresAt: number } | null {
-    if (typeof value === 'string') {
-        const parsed = parseJsonString(value)
-        return parsed === null ? null : findIssued(parsed)
-    }
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            const found = findIssued(item)
-            if (found !== null) return found
-        }
-        return null
-    }
-    if (!isRecord(value)) return null
-    const code = value['code']
-    const expiresAt = value['expiresAt']
-    if (typeof code === 'string' && /^[A-Za-z0-9]{8}$/u.test(code) && typeof expiresAt === 'number') {
-        return { code, expiresAt }
-    }
-    for (const nested of Object.values(value)) {
-        const found = findIssued(nested)
-        if (found !== null) return found
-    }
-    return null
-}
-
-/** 从 CLI 输出的嵌套包络里提取云端错误文案 */
-function findIssuedError(value: unknown): string | null {
-    if (typeof value === 'string') {
-        const parsed = parseJsonString(value)
-        return parsed === null ? null : findIssuedError(parsed)
-    }
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            const found = findIssuedError(item)
-            if (found !== null) return found
-        }
-        return null
-    }
-    if (!isRecord(value)) return null
-    const error = value['error']
-    if (isRecord(error) && typeof error['message'] === 'string') return error['message']
-    for (const nested of Object.values(value)) {
-        const found = findIssuedError(nested)
-        if (found !== null) return found
-    }
-    return null
-}
-
-/** 检查 CLI 是否已登录；未登录时不在此处启动登录流程 */
-async function isCloudbaseLoggedIn(): Promise<boolean> {
-    try {
-        const status = await runCli(['login', '--json'], 10_000)
-        const payload = parseCliJson(status.stdout)
-        return isRecord(payload) && isRecord(payload['data']) && payload['data']['authenticated'] === true
-    } catch {
-        return false
-    }
-}
-
-/** 确认 CLI 登录态，未登录时用集成终端展示设备码登录 */
-async function ensureCloudbaseLogin(): Promise<void> {
-    if (await isCloudbaseLoggedIn()) return
-
-    const terminal = vscode.window.createTerminal('CloudBase 登录')
-    terminal.show()
-    terminal.sendText('tcb login')
-    const choice = await vscode.window.showInformationMessage(
-        '请在终端中按提示完成腾讯云账号扫码/设备码登录，完成后点击继续。',
-        { modal: true },
-        '已完成登录',
-        '取消',
-    )
-    if (choice !== '已完成登录') return
-    if (!(await isCloudbaseLoggedIn())) {
-        throw new Error('CloudBase CLI 登录未完成，请在终端执行 tcb login 后重试')
-    }
+    return { code, expiresAt }
 }
 
 /** 读取插件配置的环境 ID */
@@ -279,52 +142,36 @@ function readEnvId(): string {
     return envId
 }
 
-/** 调用 CLI 签发配对码，返回原始输出 */
-async function invokePairingCode(envId: string, credential: string | null): Promise<CliResult> {
-    return runCli([
-        '-e', envId, 'fn', 'invoke', CLOUDBASE_FUNCTION,
-        '--params', escapeJsonParam(JSON.stringify({
-            action: PAIRING_CODE_ACTION,
-            ...(credential === null ? {} : { credential }),
-        })),
-        '--json',
-    ], 60_000)
+/** 通过统一网关签发一次性配对码：服务端 API Key 只经 HTTPS 请求体传递 */
+async function invokePairingCode(envId: string, credential: string): Promise<PairingCodeIssued> {
+    let response: Response
+    try {
+        response = await fetch(`https://${envId}.service.tcloudbase.com${PAIRING_CODE_PATH}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: PAIRING_CODE_ACTION, credential }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        })
+    } catch {
+        throw new Error('无法连接云开发服务器，请检查网络后重试')
+    }
+    let payload: unknown
+    try {
+        payload = await response.json()
+    } catch {
+        throw new Error('云端签发服务返回数据异常')
+    }
+    return readPairingPayload(payload)
 }
 
-/** 自动补齐 CloudBase 环境与云函数部署，进度走通知中心 */
-async function autoProvisionCloudbase(context: vscode.ExtensionContext): Promise<void> {
-    await vscode.window.withProgress({
-        location: vscode.ProgressLocation.Notification,
-        title: '正在自动启用 CloudBase',
-        cancellable: false,
-    }, async (progress): Promise<void> => {
-        const isProvisioned = await provisionCloudbase(context, (message) => progress.report({ message }))
-        if (!isProvisioned) throw new Error('已取消启用 CloudBase，配对码签发中止')
-    })
-}
-
-/** 通过 cloudbase-cli 登录态调用 Event 函数签发一次性配对码；函数缺失时自动部署后重试一次 */
+/** 通过统一网关签发一次性配对码；本机缺少服务端 API Key 时给出可执行提示 */
 export async function issuePairingCode(context: vscode.ExtensionContext): Promise<PairingCodeIssued> {
-    await ensureCloudbaseLogin()
     const envId = readEnvId()
     const credential = readPairingCredential(context)
-    let result = await invokePairingCode(envId, credential)
-    let payload = parseCliJson(result.stdout)
-    if (isFunctionMissing(payload, `${result.stdout}\n${result.stderr}`)) {
-        await autoProvisionCloudbase(context)
-        result = await invokePairingCode(envId, readPairingCredential(context))
-        payload = parseCliJson(result.stdout)
+    if (credential === null) {
+        throw new Error('尚未配置服务端 API Key，请先执行「启用 CloudBase」')
     }
-    const issued = findIssued(payload)
-    if (issued !== null) return issued
-
-    const cloudError = findIssuedError(payload)
-    if (cloudError !== null) throw new Error(cloudError)
-    const detail = result.stderr.trim()
-    if (result.code !== 0 && detail.length > 0) {
-        throw new Error('CloudBase CLI 调用签发函数失败，请确认账号有该环境权限')
-    }
-    throw new Error('云端签发服务返回数据异常')
+    return invokePairingCode(envId, credential)
 }
 
 /**
