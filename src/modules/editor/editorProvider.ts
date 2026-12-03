@@ -80,8 +80,14 @@ export interface EditorSelectionSnapshot {
     isEmpty: boolean
 }
 
+/** 外部编辑到快照推送的防抖间隔：连续输入只解析最后一次，避免每次击键重建整篇 mdast */
+const SNAPSHOT_DEBOUNCE_MS = 150
+
 export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
     public static readonly viewType = RICH_EDITOR_VIEW_TYPE
+
+    /** 外部编辑的待推快照：按文档去抖，关闭面板时一并释放 */
+    private readonly snapshotTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
     /** 每个文档最近一次快照：回写时的块偏移基准 */
     private readonly snapshots = new Map<string, EditorDocSnapshot>()
@@ -159,7 +165,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
                     }
                     return
                 }
-                void this.pushSnapshot(document, panel)
+                this.scheduleSnapshot(document, panel)
             }),
             // 富文本 tab 获得焦点时上报活跃文档：工作流路由与插入目标据此判断当前文档
             panel.onDidChangeViewState((event) => {
@@ -172,6 +178,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
             for (const subscription of subscriptions) {
                 subscription.dispose()
             }
+            this.cancelSnapshot(key)
             this.snapshots.delete(key)
             this.appliedVersions.delete(key)
             this.capturedChapters.delete(key)
@@ -202,6 +209,28 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
         const snapshot = await readEditorSnapshot(document.getText(), document.version, path)
         this.snapshots.set(document.uri.toString(), snapshot)
         return snapshot
+    }
+
+    /** 取消某份文档的待推快照：面板关闭或新编辑到来时避免过期解析继续排队 */
+    private cancelSnapshot(key: string): void {
+        const timer = this.snapshotTimers.get(key)
+        if (timer !== undefined) {
+            clearTimeout(timer)
+            this.snapshotTimers.delete(key)
+        }
+    }
+
+    /** 外部编辑防抖推送：连续击键只解析最后一次，回写回声仍由版本判定直接跳过 */
+    private scheduleSnapshot(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
+        const key = document.uri.toString()
+        this.cancelSnapshot(key)
+        this.snapshotTimers.set(
+            key,
+            setTimeout(() => {
+                this.snapshotTimers.delete(key)
+                void this.pushSnapshot(document, panel)
+            }, SNAPSHOT_DEBOUNCE_MS),
+        )
     }
 
     /** 向 webview 推送快照：前端按 version 去重，重复推送不会重置光标 */
