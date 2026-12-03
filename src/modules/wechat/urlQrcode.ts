@@ -13,8 +13,9 @@ const MAX_URL_LENGTH = 512
 /** 渲染边长（像素）：与关注二维码的展示尺寸对齐，再小会影响手机端识别 */
 const RENDER_WIDTH = 320
 
-/** 地址 → data URI：仅缓存成功结果，失败可直接重试 */
+/** 地址 → data URI：仅缓存成功结果，失败可直接重试；容量有限，超出按写入顺序淘汰最早的 */
 const CACHE = new Map<string, string>()
+const CACHE_LIMIT = 128
 
 /**
  * 把地址渲染成二维码 data URI。
@@ -43,6 +44,12 @@ export async function renderUrlQrcode(rawUrl: string): Promise<string> {
         margin: 1,
         width: RENDER_WIDTH,
     })
+    if (!CACHE.has(rawUrl) && CACHE.size >= CACHE_LIMIT) {
+        const oldest = CACHE.keys().next()
+        if (!oldest.done) {
+            CACHE.delete(oldest.value)
+        }
+    }
     CACHE.set(rawUrl, dataUrl)
     return dataUrl
 }

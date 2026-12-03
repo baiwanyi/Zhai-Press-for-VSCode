@@ -110,8 +110,8 @@ export function useImagePickerSources(
     const [sources, setSources] = useState(INITIAL_SOURCES)
     const [pendingKinds, setPendingKinds] = useState<readonly ImageSourceKind[]>([])
     const [isUploading, setIsUploading] = useState(false)
-    /** 已发起过请求的来源：切换面板只命中缓存，失败也不自动重试 */
-    const requestedRef = useRef(new Set<ImageSourceKind>())
+    /** 已成功加载的来源：切换面板命中缓存；失败不进集合，挂载期间由显式 reload 重试 */
+    const loadedRef = useRef(new Set<ImageSourceKind>())
     /** 上传在途标记：state 更新是异步的，连点上传按钮会并发打两批 */
     const isUploadingRef = useRef(false)
     const isMountedRef = useIsMounted()
@@ -125,6 +125,7 @@ export function useImagePickerSources(
             setPendingKinds((previous) => (previous.includes(kind) ? previous : [...previous, kind]))
             try {
                 const items = await loaders[kind]()
+                loadedRef.current.add(kind)
                 if (isMountedRef.current) {
                     setSources((previous) => ({ ...previous, [kind]: { items, isLoading: false } }))
                 }
@@ -133,7 +134,6 @@ export function useImagePickerSources(
                     toastError(cause)
                 }
             } finally {
-                requestedRef.current.add(kind)
                 if (isMountedRef.current) {
                     setPendingKinds((previous) => previous.filter((value) => value !== kind))
                 }
@@ -144,8 +144,7 @@ export function useImagePickerSources(
 
     useEffect(() => {
         for (const kind of enabledKinds) {
-            if (!requestedRef.current.has(kind)) {
-                requestedRef.current.add(kind)
+            if (!loadedRef.current.has(kind)) {
                 void load(kind)
             }
         }
@@ -153,7 +152,6 @@ export function useImagePickerSources(
 
     const reload = useCallback(
         async (kind: ImageSourceKind): Promise<void> => {
-            requestedRef.current.add(kind)
             await load(kind)
         },
         [load],

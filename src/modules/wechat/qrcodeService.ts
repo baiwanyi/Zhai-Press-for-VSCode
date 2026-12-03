@@ -13,8 +13,10 @@ import type { WechatTokenAccessDeps } from './accountToken'
 /** 关注场景前缀：与账号 id 拼成固定 scene_str，同一账号始终对应同一张二维码 */
 const FOLLOW_SCENE_PREFIX = 'zhai-follow-'
 
+/** 二维码缓存条目上限：永久二维码创建有配额，缓存只受容量约束，不按时间过期 */
+const CACHE_LIMIT = 32
+
 export class WechatQrcodeService {
-    /** 账号 id → 二维码 data URI：有效期与宿主进程一致 */
     private readonly cache = new Map<string, string>()
 
     public constructor(private readonly deps: WechatTokenAccessDeps) {}
@@ -33,6 +35,12 @@ export class WechatQrcodeService {
         const image = await fetchWechatQrcodeImage(appId, ticket.data)
         if (!image.ok) {
             throw new Error(image.message)
+        }
+        if (!this.cache.has(accountId) && this.cache.size >= CACHE_LIMIT) {
+            const oldest = this.cache.keys().next()
+            if (!oldest.done) {
+                this.cache.delete(oldest.value)
+            }
         }
         this.cache.set(accountId, image.data)
         return { dataUrl: image.data }
