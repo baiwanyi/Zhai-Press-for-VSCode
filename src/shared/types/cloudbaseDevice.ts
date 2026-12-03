@@ -41,8 +41,6 @@ export interface DeviceSummary {
     status: DeviceStatus
     /** 活跃会话数 */
     activeSessions: number
-    /** 绑定时间（ISO 8601），云端未回写时为 null */
-    createdAt: string | null
     /** 最近活跃时间（ISO 8601），云端未回写时为 null */
     lastSeenAt: string | null
     /** 是否为当前设备：吊销自己会立即失效，界面须二次确认 */

@@ -14,6 +14,12 @@ const REQUEST_TIMEOUT_MS = 65_000
 /** 会话提前续期窗口（秒） */
 const REFRESH_AHEAD_SECONDS = 300
 
+/** 设备列表单页条数：取服务端上限，减少往返 */
+const DEVICE_PAGE_SIZE = 100
+
+/** 设备列表翻页上限：防止服务端返回异常游标时死循环（100 × 20 = 2000 台） */
+const DEVICE_MAX_PAGES = 20
+
 /** SecretStorage 的键名：设备凭据独立命名空间 */
 export const SECRET_KEYS = {
     clientSecret: 'zhai.deviceAuth.clientSecret',
@@ -112,13 +118,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readDeviceSummary(item: Record<string, unknown>, currentClientId: string | null): DeviceSummary {
     const clientId = typeof item['clientId'] === 'string' ? item['clientId'] : ''
     const deviceName = typeof item['deviceName'] === 'string' ? item['deviceName'].trim() : ''
+    // 服务端返回毫秒时间戳（number|null）：此前按 string 判断，导致该字段恒为 null
+    const rawLastSeen = item['lastSeenAt']
+    const lastSeenAt = typeof rawLastSeen === 'number' && Number.isFinite(rawLastSeen)
+        ? new Date(rawLastSeen).toISOString()
+        : null
     return {
         clientId,
         deviceName: deviceName.length > 0 ? deviceName : '未命名设备',
         status: item['status'] === 'active' ? 'active' : 'revoked',
         activeSessions: typeof item['activeSessions'] === 'number' ? item['activeSessions'] : 0,
-        createdAt: typeof item['createdAt'] === 'string' ? item['createdAt'] : null,
-        lastSeenAt: typeof item['lastSeenAt'] === 'string' ? item['lastSeenAt'] : null,
+        lastSeenAt,
         isCurrent: clientId.length > 0 && clientId === currentClientId,
     }
 }
@@ -265,19 +275,36 @@ export class ProxySession {
         }
     }
 
-    /** 列出本组设备 */
+    /**
+     * 列出本组设备：按偏移游标翻完全部页。
+     * 服务端单页默认 20 条、上限 100 条，此前只取一次导致设备超过单页时漏数据；
+     * 服务端仅在空页时返回 null 游标，因此以「本页为空」作为终止条件。
+     */
     public async listDevices(): Promise<readonly DeviceSummary[]> {
         const token = await this.ensureSession()
-        const response = await this.request('/auth.devices', {
-            method: 'GET',
-            headers: { Authorization: `Bearer ${token}` },
-        })
         const currentClientId = this.currentClientId()
-        const devices = response.data?.['devices']
-        if (!Array.isArray(devices)) return []
-        return devices
-            .filter((item): item is Record<string, unknown> => isRecord(item))
-            .map((item) => readDeviceSummary(item, currentClientId))
+        const collected: DeviceSummary[] = []
+        let cursor: number | null = null
+        for (let page = 0; page < DEVICE_MAX_PAGES; page += 1) {
+            const query = cursor === null
+                ? `?limit=${String(DEVICE_PAGE_SIZE)}`
+                : `?limit=${String(DEVICE_PAGE_SIZE)}&cursor=${String(cursor)}`
+            const response = await this.request(`/auth.devices${query}`, {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${token}` },
+            })
+            const items = response.data?.['devices']
+            if (!Array.isArray(items) || items.length === 0) break
+            for (const item of items) {
+                if (isRecord(item)) {
+                    collected.push(readDeviceSummary(item, currentClientId))
+                }
+            }
+            const next = response.data?.['cursor']
+            if (typeof next !== 'number') break
+            cursor = next
+        }
+        return collected
     }
 
     /** 清除本地配对准据 */

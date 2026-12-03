@@ -290,7 +290,6 @@ describe('ProxySession 设备', () => {
             status: 'active',
             activeSessions: 2,
             isCurrent: true,
-            createdAt: null,
             lastSeenAt: null,
         })
         expect(devices[1]).toMatchObject({
@@ -300,5 +299,43 @@ describe('ProxySession 设备', () => {
             activeSessions: 0,
             isCurrent: false,
         })
+    })
+
+    it('设备列表按游标翻完所有页，时间戳归一为 ISO', async () => {
+        const harness = createHarness(
+            { [SECRET_KEYS.clientSecret]: CLIENT_SECRET, [SECRET_KEYS.refreshToken]: 'refresh-token-1' },
+            { [STATE_KEYS.clientId]: CLIENT_ID },
+        )
+        harness.enqueue(
+            envelope({ data: grantPayload() }),
+            envelope({
+                data: {
+                    devices: [
+                        { clientId: 'dev-a', deviceName: 'A', status: 'active', activeSessions: 1, lastSeenAt: 1764374400000 },
+                    ],
+                    cursor: 1,
+                },
+            }),
+            envelope({
+                data: {
+                    devices: [
+                        { clientId: 'dev-b', deviceName: 'B', status: 'active', activeSessions: 0, lastSeenAt: null },
+                    ],
+                    cursor: 2,
+                },
+            }),
+            envelope({ data: { devices: [], cursor: null } }),
+        )
+
+        const devices = await harness.session.listDevices()
+
+        // 两页都拿到，服务端返回的毫秒时间戳转成 ISO 字符串
+        expect(devices.map((item) => item.clientId)).toEqual(['dev-a', 'dev-b'])
+        expect(devices[0]?.lastSeenAt).toBe(new Date(1764374400000).toISOString())
+        expect(devices[1]?.lastSeenAt).toBeNull()
+        // 首页带 limit，后续页带上服务端给的游标
+        expect(harness.calls[1]?.url).toContain('limit=100')
+        expect(harness.calls[2]?.url).toContain('cursor=1')
+        expect(harness.calls[3]?.url).toContain('cursor=2')
     })
 })
