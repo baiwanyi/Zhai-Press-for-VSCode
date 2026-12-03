@@ -385,8 +385,7 @@ export function isCreatePressProjectRequest(payload: unknown): payload is Create
     }
     const candidate = payload as { name?: unknown; audience?: unknown }
     const isValidName = isPressName(candidate.name)
-    const isValidAudience =
-        candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
+    const isValidAudience = candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
     return isValidName && isValidAudience
 }
 
@@ -1034,8 +1033,7 @@ export function isPressImportStartRequest(payload: unknown): payload is PressImp
     const candidate = payload as { token?: unknown; name?: unknown; audience?: unknown }
     const isValidToken = typeof candidate.token === 'string' && candidate.token.length > 0
     const isValidName = isPressName(candidate.name)
-    const isValidAudience =
-        candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
+    const isValidAudience = candidate.audience === undefined || isOneOf(candidate.audience, PRESS_AUDIENCES)
     return isValidToken && isValidName && isValidAudience
 }
 
@@ -1289,11 +1287,13 @@ export interface PressApplyMeta {
  * 除 dirPath 外全部可选：手动保存只会带上当前标签页对应的那一份，未带的文件保持原样。
  */
 
-/** 回写块：name 是宿主侧的匹配键，text 为含标题行的完整块，写入时整块替换同名块 */
+/** 回写块：id 是首选匹配键，name 保留给无标识的旧文档；text 为含标题行的完整块 */
 export interface PressApplyBlock {
-    /** 匹配键：角色与资料条目都取块标题名（角色新格式二级、旧文件一级，条目恒为二级） */
+    /** 展示名：用于生成块标题，也是旧文档按标题匹配的兜底键 */
     name: string
-    /** 含标题行的完整块，写入时整块替换同名块 */
+    /** 稳定标识：新流程一律携带，宿主优先按它定位同名块 */
+    id?: string
+    /** 含标题行的完整块，写入时整块替换匹配到的块 */
     text: string
 }
 
@@ -1367,10 +1367,11 @@ function isApplyBlock(item: unknown): boolean {
     if (typeof item !== 'object' || item === null) {
         return false
     }
-    const block = item as { name?: unknown; text?: unknown }
+    const block = item as { name?: unknown; id?: unknown; text?: unknown }
     return (
         typeof block.name === 'string' &&
         block.name.length > 0 &&
+        (block.id === undefined || isPressCharacterId(block.id)) &&
         typeof block.text === 'string' &&
         block.text.length <= MAX_APPLY_FIELD_LENGTH
     )

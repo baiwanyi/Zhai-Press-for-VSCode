@@ -4,6 +4,7 @@
  * 关键约束：缺失只作提示而非错误；统计以目标字数为分母；补全只填空字段；
  * 生成上下文只传文案与本卷线索，线索按「卷序 + 章序」引用，卷章重排后需重新校正。
  */
+import { readOrderPrefix } from '@shared/markdown/format/project'
 import { DEFAULT_PORTRAIT_STYLE } from '@shared/types/imageStyle'
 import type {
     OutlineActContext,
@@ -537,19 +538,6 @@ export function createOutlineFromDraft(
     }))
 }
 
-/** 序号前缀：与宿主 projectFactory 同口径（01-卷名 / 01-章名.md），读不到返回 null */
-const ORDER_PREFIX_PATTERN = /^(\d+)(?:[-_.、\s]|$)/u
-
-/** 读取名称的序号前缀：卷目录名与章节文件名共用，缺失前缀返回 null */
-export function readOrderPrefix(value: string): number | null {
-    const matched = ORDER_PREFIX_PATTERN.exec(value)
-    if (matched?.[1] === undefined) {
-        return null
-    }
-    const parsed = Number.parseInt(matched[1], 10)
-    return Number.isNaN(parsed) ? null : parsed
-}
-
 /** 大纲卷名里的卷序：新卷统一写成「第N卷」，旧数据可能只有目录口径的序号前缀 */
 const VOLUME_TITLE_PATTERN = /第\s*(\d+)\s*卷/u
 
@@ -934,10 +922,7 @@ export interface VolumeCastSummary {
  * 关键约束：只读聚合，人物卡仍是唯一数据源；主要角色即使零出场也保留，龙套只保留有出场的，
  * 排序按出场章数从多到少，同章数保持人物卡原顺序。
  */
-export function summarizeVolumeCast(
-    volume: OutlineVolume,
-    characters: readonly CharacterCard[],
-): VolumeCastSummary[] {
+export function summarizeVolumeCast(volume: OutlineVolume, characters: readonly CharacterCard[]): VolumeCastSummary[] {
     const counts = new Map<string, number>()
     volume.chapters.forEach((chapter) => {
         for (const characterId of chapter.characterIds) {
@@ -1021,10 +1006,7 @@ export interface ChapterSeed {
  * 由草案构造章纲：章序从 startOrder 连续续排，标题统一成「第N章 标题」。
  * 关键约束：阶段、标题、梗概与节拍按生成结果写入，POV、人物等留给作者在章纲里逐章细化。
  */
-export function createChaptersFromSeeds(
-    seeds: readonly ChapterSeed[],
-    startOrder: number,
-): OutlineChapter[] {
+export function createChaptersFromSeeds(seeds: readonly ChapterSeed[], startOrder: number): OutlineChapter[] {
     return seeds.map((seed, index) => {
         const order = startOrder + index
         const chapter = createChapter(order)

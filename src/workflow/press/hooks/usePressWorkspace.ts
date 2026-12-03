@@ -1,6 +1,6 @@
 /**
  * 写作工作区装配：按作品目录读取宿主文档、解析成草稿，并负责草稿的落盘。
- * 复用约定：文档解析交给 ../document 的 parseProjectWorkspace，序列化交给 ../serialize，
+ * 复用约定：文档解析交给 ../pressDocument 的 parseProjectWorkspace，序列化交给 ../pressSerialize，
  * 请求统一走 @shared/utils/bridge（方法名受 HostMethodName 约束），错误经 @shared/utils/error 的 toastError 提示。
  * 设定按标签页拆分落点：基本信息写 README，世界观与金手指各写自己的文档，
  * 势力 / 地点 / 物品各写一份条目文档；大纲按功能模块分段，编辑哪一段就只提交哪一段
@@ -10,6 +10,16 @@
  * 否则上一个作品的草稿会被写进新作品；整体卸载则改为立即写盘，切模块时输入不随页面消失。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { parseProjectWorkspace } from '@shared/markdown/format/pressDocument'
+import {
+    serializeBasicSection,
+    serializeCharacterBlocks,
+    serializeGoldenFingerSection,
+    serializeLoreBlocks,
+    serializeOutlineSection,
+    serializeReadmeMeta,
+    serializeWorldSection,
+} from '@shared/markdown/format/pressSerialize'
 import type {
     PressApplyRequest,
     PressApplyResult,
@@ -21,16 +31,6 @@ import { PRESS_OUTLINE_SECTION_KEYS, isPressWorkspaceChangedState } from '@share
 import { onState, request } from '@shared/utils/bridge'
 import { toastError, toastSuccess } from '@webview/components/Toast'
 import type { LoreKind, OutlineSectionKey, OutlineWorkspace } from '../types'
-import { parseProjectWorkspace } from '../document'
-import {
-    serializeBasicSection,
-    serializeCharacterBlocks,
-    serializeGoldenFingerSection,
-    serializeLoreBlocks,
-    serializeOutlineSections,
-    serializeReadmeMeta,
-    serializeWorldSection,
-} from '../serialize'
 
 /** 即时保存的防抖时长：字段输入停止后写盘，结构性操作不走防抖 */
 const SAVE_DEBOUNCE_MS = 600
@@ -199,11 +199,10 @@ export function usePressWorkspace(projectDir: string | null): PressWorkspaceStat
         if (scopes.has('outline')) {
             // 只提交本次涉及的大纲段落：独立编辑一类模块时，其余段落的文本不被重写；
             // 结构性操作（新增卷章 / 提取 / 生成卷纲）不指定段落，整体落盘保证卷纲与章节一致
-            const sections = serializeOutlineSections(current.plan, current.volumes, current.characters)
             const keys = options.outlineSections ?? PRESS_OUTLINE_SECTION_KEYS
             const picked: Partial<Record<OutlineSectionKey, string>> = {}
             for (const key of keys) {
-                picked[key] = sections[key]
+                picked[key] = serializeOutlineSection(key, current.plan, current.volumes, current.characters)
             }
             payload.outlineSections = picked
         }

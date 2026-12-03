@@ -7,7 +7,7 @@
  * 大纲按功能模块分段替换（结构纲 / 伏笔线索为固定标题段落，卷段落按「第N卷」标题动态匹配），
  * 一次请求可带多段、同一文件只写一次，未带的段落与用户手写内容原样保留；
  * 段落终点始终是下一个一/二级标题，因此段内字段只能用三级及更深标题；
- * 资料条目与角色块按标题逐块合并（角色块新格式二级、旧文件一级，改名等价于删旧写新），未涉及的块原样保留；
+ * 资料条目与角色块按稳定标识逐块合并，标识缺失的旧文档按标题兜底；改名等价于删旧写新，未涉及的块原样保留；
  * 用户手写的其它段落原样保留，单份文件写入失败不影响其余文件；设定分组文档不进快照，只有四份主文档参与留版。
  */
 import * as vscode from 'vscode'
@@ -15,16 +15,12 @@ import { resolveStorageRoot } from '@modules/common/config'
 import { logger } from '@modules/common/logger'
 import { PRESS_MODULE_DIR } from '@modules/common/projectPath'
 import { buildStorageUri } from '@modules/common/storagePath'
-import { PRESS_OUTLINE_SECTION_KEYS } from '@shared/types/press'
-import type {
-    PressApplyBlock,
-    PressApplyMeta,
-    PressApplyRequest,
-    PressOutlineSectionKey,
-    PressSnapshotFileKey,
-    PressSnapshotTrigger,
-    PressWorkspaceFiles,
-} from '@shared/types/press'
+import {
+    PRESS_BASIC_SECTION_TITLE,
+    PRESS_META_FIELDS,
+    PRESS_OUTLINE_SECTION_TITLES,
+    PRESS_SETTING_SECTION_TITLE,
+} from '@shared/markdown/format/pressContracts'
 import {
     PROJECT_FACTION_DOC_NAME,
     PROJECT_ITEM_DOC_NAME,
@@ -32,27 +28,17 @@ import {
     PROJECT_POWER_DOC_NAME,
     PROJECT_README_NAME,
     PROJECT_WORLD_DOC_NAME,
-} from './projectFactory'
+} from '@shared/markdown/format/project'
+import { PRESS_OUTLINE_SECTION_KEYS, isPressCharacterId, isPressLoreId } from '@shared/types/press'
+import type {
+    PressApplyBlock,
+    PressApplyMeta,
+    PressApplyRequest,
+    PressSnapshotFileKey,
+    PressSnapshotTrigger,
+    PressWorkspaceFiles,
+} from '@shared/types/press'
 import { readProjectWorkspace } from './projectWorkspace'
-
-/** 设定分组的段落落点：基本信息写 README，世界观与金手指各写自己的文档 */
-const BASIC_SECTION_TITLE = '作品设定'
-const SETTING_SECTION_TITLE = '提取设定'
-
-/**
- * 大纲段落落点表：键与 PressOutlineSectionKey 一一对应，值即 大纲.md 里的二级标题。
- * 关键约束：改动标题必须同步改解析端的段落关键词；
- * 卷纲与章节内容各自整段替换——卷名写在两段的三级标题里，前端一次提交两段即可保证同步；
- * 成长线是独立段落，按卷切块，与结构纲 / 伏笔线索互不覆盖；
- * 设定纲 / 节奏情绪 / 时间线已不在表内，旧文档里的这些段落不解析也不回写，原样保留。
- */
-const OUTLINE_SECTION_TITLES: Readonly<Record<PressOutlineSectionKey, string>> = {
-    structure: '结构纲',
-    volumeOutlines: '卷纲',
-    chapters: '章节内容',
-    clues: '伏笔线索',
-    growth: '成长线',
-}
 
 /** 四份文档文件名：与 projectFactory 的骨架命名保持一致 */
 const WORKSPACE_FILE_NAMES = {
@@ -104,26 +90,28 @@ function mergeReadmeMeta(readme: string, meta: PressApplyMeta): string {
         lines[headingIndex] = `# ${meta.title}`
     }
     const text = lines.join('\n')
-    const sectionPattern = new RegExp(`^##\\s+${BASIC_SECTION_TITLE}\\s*$`, 'mu')
+    const sectionPattern = new RegExp(`^##\\s+${PRESS_BASIC_SECTION_TITLE}\\s*$`, 'mu')
     const matched = sectionPattern.exec(text)
     if (matched === null) {
-        const fields = ([
-            ['目标读者', meta.audience],
-            ['题材', meta.genres.join('、')],
-            ['目标字数', String(meta.wordGoal)],
-        ] as const)
+        const fields = (
+            [
+                [PRESS_META_FIELDS.audience, meta.audience],
+                [PRESS_META_FIELDS.genres, meta.genres.join('、')],
+                [PRESS_META_FIELDS.wordGoal, String(meta.wordGoal)],
+            ] as const
+        )
             .filter(([, value]) => value.length > 0)
             .map(([title, value]) => `### ${title}\n\n${value}`)
-        return `${text.trimEnd()}\n\n## ${BASIC_SECTION_TITLE}\n\n${fields.join('\n\n')}\n`
+        return `${text.trimEnd()}\n\n## ${PRESS_BASIC_SECTION_TITLE}\n\n${fields.join('\n\n')}\n`
     }
     const sectionStart = matched.index + matched[0].length
     const rest = text.slice(sectionStart)
     const nextSection = /^##\s+/mu.exec(rest)
     const sectionEnd = nextSection === null ? rest.length : nextSection.index
     let section = rest.slice(0, sectionEnd)
-    section = setHeadingField(section, '目标读者', meta.audience)
-    section = setHeadingField(section, '题材', meta.genres.join('、'))
-    section = setHeadingField(section, '目标字数', String(meta.wordGoal))
+    section = setHeadingField(section, PRESS_META_FIELDS.audience, meta.audience)
+    section = setHeadingField(section, PRESS_META_FIELDS.genres, meta.genres.join('、'))
+    section = setHeadingField(section, PRESS_META_FIELDS.wordGoal, String(meta.wordGoal))
     return `${text.slice(0, sectionStart)}${section}${text.slice(sectionStart + sectionEnd)}`
 }
 
@@ -169,6 +157,42 @@ function findCharacterHeading(lines: readonly string[], name: string): { index: 
     return null
 }
 
+/** 读取块内的稳定标识：人物卡写四级 id，资料条目写三级 id */
+function readBlockId(lines: readonly string[], start: number, end: number): string | null {
+    for (let cursor = start; cursor < end; cursor += 1) {
+        const matched = /^#{3,4}[ \t]+id[ \t]*$/u.exec((lines[cursor] ?? '').trim())
+        if (matched === null) {
+            continue
+        }
+        const value = (lines[cursor + 1] ?? '').trim()
+        return value.length > 0 ? value : null
+    }
+    return null
+}
+
+/** 按稳定标识定位角色块：同名角色只有 id 匹配的那块会被改写 */
+function findCharacterBlock(
+    lines: readonly string[],
+    name: string,
+    id: string | undefined,
+): { index: number; level: 1 | 2 } | null {
+    if (id !== undefined && isPressCharacterId(id)) {
+        for (let index = 0; index < lines.length; index += 1) {
+            const matched = /^(#{1,2})\s+(.+)\s*$/u.exec((lines[index] ?? '').trim())
+            if (matched?.[1] === undefined || matched[2] === undefined) {
+                continue
+            }
+            const level = matched[1].length === 1 ? 1 : 2
+            if (readBlockId(lines, index + 1, findCharacterBlockEnd(lines, index, level)) === id) {
+                return { index, level }
+            }
+        }
+        // 标识找不到时不能退回同名块：同名人物的另一张卡与它无关
+        return null
+    }
+    return findCharacterHeading(lines, name)
+}
+
 /** 角色块终点：一级块到下一个一级标题，二级块到下一个一/二级标题 */
 function findCharacterBlockEnd(lines: readonly string[], headingIndex: number, level: 1 | 2): number {
     const endPattern = level === 1 ? /^#\s+/u : /^#{1,2}\s+/u
@@ -185,13 +209,17 @@ function findCharacterBlockEnd(lines: readonly string[], headingIndex: number, l
  * 关键约束：只删标题完全一致且有对应角色块的段，标题不存在时跳过，避免误删相邻内容；
  * 一级与二级标题都认，旧文件里尚未迁移的块也能删除。
  */
-function removeCharacterBlocks(current: string, names: readonly string[]): string {
+function removeCharacterBlocks(current: string, names: readonly string[], ids: readonly string[] = []): string {
     if (names.length === 0) {
         return current
     }
     let lines = current.split(/\r?\n/u)
-    for (const name of names) {
-        const target = findCharacterHeading(lines, name)
+    for (const [index, name] of names.entries()) {
+        const id = ids[index]
+        const target =
+            id !== undefined && isPressCharacterId(id)
+                ? findCharacterBlock(lines, name, id)
+                : findCharacterHeading(lines, name)
         if (target === null) {
             continue
         }
@@ -212,11 +240,12 @@ function mergeCharacterBlocks(
     current: string,
     blocks: NonNullable<PressApplyRequest['characters']>,
     deletedNames: readonly string[],
+    deletedIds: readonly string[] = [],
 ): string {
-    const base = removeCharacterBlocks(current, deletedNames)
+    const base = removeCharacterBlocks(current, deletedNames, deletedIds)
     let lines = (base.trim().length > 0 ? base : '# 角色设定\n').split(/\r?\n/u)
     for (const block of blocks) {
-        const target = findCharacterHeading(lines, block.name)
+        const target = findCharacterBlock(lines, block.name, block.id)
         if (target === null) {
             lines = [...lines, '', ...block.text.split('\n')]
             continue
@@ -237,6 +266,29 @@ function findLevelTwoBlockEnd(lines: readonly string[], headingIndex: number): n
     return lines.length
 }
 
+/** 按稳定标识定位条目块：同名条目只有 id 匹配的那块会被改写 */
+function findLevelTwoBlock(
+    lines: readonly string[],
+    name: string,
+    id: string | undefined,
+    guard: (value: string) => boolean,
+): number {
+    if (id !== undefined && guard(id)) {
+        for (let index = 0; index < lines.length; index += 1) {
+            if (!/^##\s+/u.test((lines[index] ?? '').trim())) {
+                continue
+            }
+            if (readBlockId(lines, index + 1, findLevelTwoBlockEnd(lines, index)) === id) {
+                return index
+            }
+        }
+        // 标识找不到时不能退回同名块：同名条目的另一张卡与它无关
+        return -1
+    }
+    const heading = `## ${name}`
+    return lines.findIndex((line) => line.trim() === heading)
+}
+
 /**
  * 合并二级标题条目块：文件抬头（一级标题与说明行）原样保留，
  * 同名 `## 名称` 块整块替换，新条目追加到文件末尾，删除名单先于合并执行。
@@ -247,20 +299,21 @@ function mergeLevelTwoBlocks(
     current: string,
     blocks: readonly PressApplyBlock[],
     deletedNames: readonly string[],
+    deletedIds: readonly string[],
     header: string,
+    guard: (value: string) => boolean,
 ): string {
     let lines = (current.trim().length > 0 ? current : `${header}\n`).split(/\r?\n/u)
-    for (const name of deletedNames) {
-        const heading = `## ${name}`
-        const index = lines.findIndex((line) => line.trim() === heading)
-        if (index === -1) {
+    for (const [index, name] of deletedNames.entries()) {
+        const id = deletedIds[index]
+        const headingIndex = findLevelTwoBlock(lines, name, id, guard)
+        if (headingIndex === -1) {
             continue
         }
-        lines = [...lines.slice(0, index), ...lines.slice(findLevelTwoBlockEnd(lines, index))]
+        lines = [...lines.slice(0, headingIndex), ...lines.slice(findLevelTwoBlockEnd(lines, headingIndex))]
     }
     for (const block of blocks) {
-        const heading = `## ${block.name}`
-        const index = lines.findIndex((line) => line.trim() === heading)
+        const index = findLevelTwoBlock(lines, block.name, block.id, guard)
         if (index === -1) {
             lines = [...lines, '', ...block.text.split('\n')]
             continue
@@ -313,7 +366,7 @@ export async function applyProjectWorkspace(
         // 基本信息与元信息同属 README：先替换正文段落，再把元信息写进正文，两者互不覆盖
         let content = document.files.readme
         if (payload.basic !== undefined) {
-            content = replaceLevelTwoSection(content, BASIC_SECTION_TITLE, payload.basic, `# ${document.name}`)
+            content = replaceLevelTwoSection(content, PRESS_BASIC_SECTION_TITLE, payload.basic, `# ${document.name}`)
         }
         if (payload.readme !== undefined) {
             content = mergeReadmeMeta(content, payload.readme)
@@ -330,7 +383,7 @@ export async function applyProjectWorkspace(
             fileName: PROJECT_WORLD_DOC_NAME,
             content: replaceLevelTwoSection(
                 document.settingSections.world,
-                SETTING_SECTION_TITLE,
+                PRESS_SETTING_SECTION_TITLE,
                 payload.world,
                 '# 世界观',
             ),
@@ -342,13 +395,14 @@ export async function applyProjectWorkspace(
             fileName: PROJECT_POWER_DOC_NAME,
             content: replaceLevelTwoSection(
                 document.settingSections.power,
-                SETTING_SECTION_TITLE,
+                PRESS_SETTING_SECTION_TITLE,
                 payload.power,
                 '# 金手指',
             ),
         })
     }
     /** 条目文档的回写：块合并与删除名单一起生效，两者都没带时该文档保持原样 */
+    const deletedLoreIds = payload.deletedLoreIds ?? []
     const pushLoreFile = (
         fileName: string,
         header: string,
@@ -362,7 +416,7 @@ export async function applyProjectWorkspace(
         nextFiles.push({
             snapshotKey: null,
             fileName,
-            content: mergeLevelTwoBlocks(current, blocks ?? [], deletedNames, header),
+            content: mergeLevelTwoBlocks(current, blocks ?? [], deletedNames, deletedLoreIds, header, isPressLoreId),
         })
     }
     pushLoreFile(
@@ -391,7 +445,12 @@ export async function applyProjectWorkspace(
         nextFiles.push({
             snapshotKey: 'characters',
             fileName: WORKSPACE_FILE_NAMES.characters,
-            content: mergeCharacterBlocks(document.files.characters, payload.characters ?? [], deletedNames),
+            content: mergeCharacterBlocks(
+                document.files.characters,
+                payload.characters ?? [],
+                deletedNames,
+                payload.deletedCharacterIds ?? [],
+            ),
         })
     }
     if (payload.outlineSections !== undefined) {
@@ -403,7 +462,7 @@ export async function applyProjectWorkspace(
             if (body === undefined) {
                 continue
             }
-            content = replaceLevelTwoSection(content, OUTLINE_SECTION_TITLES[key], body, '# 大纲')
+            content = replaceLevelTwoSection(content, PRESS_OUTLINE_SECTION_TITLES[key], body, '# 大纲')
         }
         nextFiles.push({
             snapshotKey: 'outline',
