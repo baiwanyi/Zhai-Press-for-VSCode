@@ -5,8 +5,9 @@
  */
 import { spawn } from 'node:child_process'
 import * as vscode from 'vscode'
+import { ProxyClientError } from '@modules/cloudbase/deviceAuth/proxySession'
 import type { CloudbaseHealthPayload, CloudbaseInfoPayload, CloudbaseStatusPayload } from '@shared/types/cloudbase'
-import { getDeviceAuthSession } from '../../activation/deviceAuthLayer'
+import { getDeviceAuthSession, notifyDeviceBindingChanged } from '../../activation/deviceAuthLayer'
 
 /** 请求超时：与设备会话请求保持一致 */
 const REQUEST_TIMEOUT_MS = 65_000
@@ -14,6 +15,8 @@ const REQUEST_TIMEOUT_MS = 65_000
 const HEALTH_TIMEOUT_MS = 10_000
 /** CLI 临时凭据读取超时 */
 const SECRETS_TIMEOUT_MS = 20_000
+/** 设备凭据已失效的错误码：云端拒绝旧凭据，本机必须清除后重新配对 */
+const INVALID_CREDENTIAL_CODES = new Set(['AUTH_INVALID', 'AUTH_REVOKED', 'CREDENTIAL_INVALID'])
 
 /** CLI 子进程输出 */
 interface CliResult {
@@ -153,22 +156,38 @@ export async function getCloudbaseStatus(): Promise<CloudbaseStatusPayload> {
     return { envConfigured: true, paired: await session.isPaired() }
 }
 
+/** 判断是否为设备凭据失效：云端已拒绝本机 clientId，重试无意义 */
+function isInvalidCredential(cause: unknown): boolean {
+    return cause instanceof ProxyClientError && INVALID_CREDENTIAL_CODES.has(cause.code)
+}
+
 /** 读取云开发信息：force 为 true 时绕过云端 15 分钟缓存，强制实时查询 */
 export async function getCloudbaseInfo(force = false): Promise<CloudbaseInfoPayload> {
     const session = getDeviceAuthSession()
     if (session === null) {
         throw new Error('尚未配置云开发环境，请先在设置中填写环境 ID')
     }
-    const token = await session.ensureSession()
+    let token: string
+    try {
+        token = await session.ensureSession()
+    } catch (cause) {
+        if (isInvalidCredential(cause)) {
+            await session.clearCredentials()
+            notifyDeviceBindingChanged()
+        }
+        throw cause
+    }
     const temporary = await readTemporaryCredentials()
-    const url = `${session.platformOrigin()}/cloudbase/info${force ? '?force=1' : ''}`
+    // 凭据只走请求头：不进 URL，避免临时密钥随访问日志或代理留存；query 仅承载 force
+    const query = new URLSearchParams(force ? { force: '1' } : {})
+    const url = `${session.platformOrigin()}/cloudbase/info?${query.toString()}`
     const response = await fetch(url, {
         method: 'GET',
         headers: {
             Authorization: `Bearer ${token}`,
-            'x-zhai-tc-secret-id': temporary.secretId,
-            'x-zhai-tc-secret-key': temporary.secretKey,
-            'x-zhai-tc-token': temporary.token,
+            'x-cloudbase-tc-secret-id': temporary.secretId,
+            'x-cloudbase-tc-secret-key': temporary.secretKey,
+            'x-cloudbase-tc-token': temporary.token,
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
