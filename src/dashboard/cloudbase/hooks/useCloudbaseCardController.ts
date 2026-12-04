@@ -101,7 +101,7 @@ export interface CloudbaseCardController {
     readonly handleEnable: () => Promise<void>
     readonly handleRevoked: (isCurrent: boolean) => void
     /** 绑定成功后重读状态与用量，不改变冷却与展示态 */
-    readonly reloadStatus: () => Promise<void>
+    readonly reloadStatus: (force?: boolean) => Promise<void>
 }
 
 export function useCloudbaseCardController(): CloudbaseCardController {
@@ -154,7 +154,7 @@ export function useCloudbaseCardController(): CloudbaseCardController {
             })
     }, [bridge, isMountedRef])
 
-    const loadStatus = useCallback(async (): Promise<void> => {
+    const loadStatus = useCallback(async (force = false): Promise<void> => {
         const statusId = ++statusIdRef.current
         checkHealth()
         try {
@@ -162,7 +162,7 @@ export function useCloudbaseCardController(): CloudbaseCardController {
             if (!isMountedRef.current || statusId !== statusIdRef.current) return
             dispatch({ type: 'status', envConfigured: status.envConfigured, paired: status.paired })
             if (status.paired) {
-                await load()
+                await load({ force })
             }
         } catch (error) {
             if (!isMountedRef.current || statusId !== statusIdRef.current) return
@@ -212,13 +212,9 @@ export function useCloudbaseCardController(): CloudbaseCardController {
         if (lastRefreshAtRef.current !== 0 && now - lastRefreshAtRef.current < REFRESH_COOLDOWN_MS) return
         lastRefreshAtRef.current = now
         dispatch({ type: 'refresh', at: now })
-        if (state.paired === true) {
-            checkHealth()
-            void load({ force: true })
-            return
-        }
-        void loadStatus()
-    }, [checkHealth, load, loadStatus, state.paired])
+        // 先重读配对状态：凭据可能已在宿主侧被清除，陈旧的 paired=true 会导致重试反复拿失效凭据
+        void loadStatus(true)
+    }, [loadStatus])
 
     const handleEnable = useCallback(async (): Promise<void> => {
         setIsEnabling(true)
