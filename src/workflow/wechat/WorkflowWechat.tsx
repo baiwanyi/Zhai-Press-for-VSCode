@@ -1,20 +1,20 @@
 /**
- * 公众号工作流页：内容归属为公众号时由 WorkflowScreen 渲染，内部按分区切换账号管理、五项运营菜单与常驻分区。
- * 复用约定：账号作用域取 hooks/useWechatAccountScope（宿主写入的当前账号），分区页各自负责取数与渲染，
- * 对话、媒体、校对等常驻分区直接交给 layout/WorkflowResidentSection；
- * 侧边导航在 WorkflowScreen 层常驻，本页不自绘导航、也不处理宿主视图请求。
- * 关键约束：常驻分区先于账号状态分派——打开一篇图文文章就能用对话、媒体与校对，不能因未选账号被挡；
- * 对话作用域由当前账号构造 `wechat@{accountId}`，不从图文目录推导（目录不承载账号信息）；
- * 账号读取中与未选账号、读取失败都交给 Empty（加载态 / 引导空态 / 失败重试），与工作流其他页同一外观；
- * 分区页按账号 id 作 key，切换账号即重挂载，弹窗、表单与分页状态随卸载清空。
+ * 公众号工作流主页面：按分区装配账号管理、运营功能与常驻写作能力。
+ * 复用约定：账号作用域取 useWechatAccountScope，常驻分区交 WorkflowResidentSection，
+ * 运营分区沿用既有子页面与 AppPage/Empty 统一外壳，不重复实现取数与列表渲染。
+ * 关键约束：常驻分区与账号管理先于账号状态判定，没有选中账号也能使用；
+ * 从账号管理返回运营分区时刷新账号快照，避免旧账号残留；
+ * 对话作用域固定 WECHAT_MODULE_KEY，子页按账号 id 重挂载以清空表单与分页状态。
  */
 import { Send } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import type { WechatAccountSummary } from '@shared/types/wechat'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
 import { WechatAccountPage } from './account/WechatAccountPage'
 import { WechatCommentPage } from './comment/WechatCommentPage'
 import { WechatFansPage } from './fans/WechatFansPage'
-import { useWechatAccountScope } from './hooks/useWechatAccountScope'
+import { useWechatAccountScope, type WechatAccountScopeState } from './hooks/useWechatAccountScope'
 import { WechatMaterialPage } from './material/WechatMaterialPage'
 import { WechatMenuPage } from './menu/WechatMenuPage'
 import { WechatPendingSection } from './pending/WechatPendingSection'
@@ -31,20 +31,15 @@ interface WorkflowWechatProps {
     docPath: string | null
 }
 
-export function WorkflowWechat({ section, docPath }: WorkflowWechatProps): JSX.Element {
-    const { account, status, error, reload } = useWechatAccountScope()
-    /** 对话作用域固定为模块键：公众号 AI 对话是模块级会话，切换公众号不切会话 */
-    const scopeDir = WECHAT_MODULE_KEY
+interface WechatAccountGateProps {
+    state: WechatAccountScopeState
+    /** 账号就绪后才渲染运营分区，避免子页在空作用域上取数 */
+    children: (account: WechatAccountSummary) => JSX.Element
+}
 
-    // 常驻分区与账号无关：打开图文文章时对话、媒体、校对要直接可用
-    if (RESIDENT_SECTIONS.includes(section)) {
-        return <WorkflowResidentSection section={section} scopeDir={scopeDir} docPath={docPath} />
-    }
-
-    // 账号管理不依赖「已选账号」：未选账号时正是从这里挑选、新增与同步
-    if (section === 'account') {
-        return <WechatAccountPage />
-    }
+/** 账号状态边界：把加载、读取失败与未选账号收敛到同一处，运营子页只接收确定账号 */
+function WechatAccountGate({ state, children }: WechatAccountGateProps): JSX.Element {
+    const { account, status, error, reload } = state
 
     if (status === 'loading') {
         return <Empty className="h-full" title="正在读取公众号..." isLoading />
@@ -72,6 +67,16 @@ export function WorkflowWechat({ section, docPath }: WorkflowWechatProps): JSX.E
         )
     }
 
+    return children(account)
+}
+
+interface WechatSectionContentProps {
+    section: WorkflowSection
+    account: WechatAccountSummary
+}
+
+/** 运营分区路由：按账号 id 作 key，切号即重挂载，弹窗、表单与分页状态随卸载清空 */
+function WechatSectionContent({ section, account }: WechatSectionContentProps): JSX.Element {
     switch (section) {
         case 'material':
             return <WechatMaterialPage key={account.id} account={account} />
@@ -86,4 +91,35 @@ export function WorkflowWechat({ section, docPath }: WorkflowWechatProps): JSX.E
         default:
             return <WechatPendingSection section={section} accountName={account.name} />
     }
+}
+
+export function WorkflowWechat({ section, docPath }: WorkflowWechatProps): JSX.Element {
+    const scope = useWechatAccountScope()
+    const { reload } = scope
+    const previousSectionRef = useRef(section)
+
+    /** 账号页里切了账号后，回到运营分区时重拉一次作用域，避免子页继续用旧账号 */
+    useEffect(() => {
+        const previous = previousSectionRef.current
+        previousSectionRef.current = section
+        if (previous === 'account' && section !== 'account' && !RESIDENT_SECTIONS.includes(section)) {
+            void reload()
+        }
+    }, [reload, section])
+
+    // 常驻分区与账号无关：打开图文文章时对话、媒体、校对要直接可用
+    if (RESIDENT_SECTIONS.includes(section)) {
+        return <WorkflowResidentSection section={section} scopeDir={WECHAT_MODULE_KEY} docPath={docPath} />
+    }
+
+    // 账号管理不依赖「已选账号」：未选账号时正是从这里挑选、新增与同步
+    if (section === 'account') {
+        return <WechatAccountPage />
+    }
+
+    return (
+        <WechatAccountGate state={scope}>
+            {(account) => <WechatSectionContent section={section} account={account} />}
+        </WechatAccountGate>
+    )
 }
