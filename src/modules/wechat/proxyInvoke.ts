@@ -170,7 +170,7 @@ export class ProxyInvoker {
         }
 
         // 复用会话层的请求管线：65 秒超时、注入的 fetch 实现、包络与错误归一都只有一份
-        const envelope = await this.deps.session.request('/proxy/v1/invoke', {
+        const envelope = await this.deps.session.platformRequest('/wechat/proxy/invoke', {
             method: 'POST',
             headers,
             body: JSON.stringify(payload),

@@ -390,8 +390,21 @@ export class ProxySession {
 
     /** 发一次请求并返回已校验的包络 */
     public async request(path: string, init: ProxyRequestInit): Promise<ProxyEnvelope> {
+        return this.requestTo(this.deps.baseUrl, path, init)
+    }
+
+    /**
+     * 向同源的其它云函数发请求：沿用会话令牌与包络校验，只替换基址。
+     * 公众号业务由 wechat 函数承载，这里只改目标，不另建一套会话管线。
+     */
+    public async platformRequest(path: string, init: ProxyRequestInit): Promise<ProxyEnvelope> {
+        return this.requestTo(this.platformOrigin(), path, init)
+    }
+
+    /** 实际请求：统一超时、包络解析与错误归一 */
+    private async requestTo(baseUrl: string, path: string, init: ProxyRequestInit): Promise<ProxyEnvelope> {
         const fetchImpl = this.deps.fetchImpl ?? fetch
-        const url = `${this.deps.baseUrl.replace(/\/$/, '')}${path}`
+        const url = `${baseUrl.replace(/\/$/, '')}${path}`
         const headers: Record<string, string> = {
             'Content-Type': 'application/json',
             ...init.headers,
