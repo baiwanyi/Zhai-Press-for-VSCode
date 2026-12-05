@@ -1,0 +1,8 @@
+{
+    "name": "wechat-deploy",
+    "private": true,
+    "dependencies": {
+        "@cloudbase/js-sdk": "3.11.2",
+        "pg": "^8.23.1"
+    }
+}
