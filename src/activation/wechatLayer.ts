@@ -24,6 +24,7 @@ import { WechatMaterialService } from '@modules/wechat/materialService'
 import { WechatMenuService } from '@modules/wechat/menuService'
 import { WechatNewsRenameService } from '@modules/wechat/newsRenameService'
 import { WechatNewsService } from '@modules/wechat/newsService'
+import { createWechatAccountCredentialTransport } from '@modules/wechat/proxyAccountCredentials'
 import { createWechatAccountSyncTransport } from '@modules/wechat/proxyAccountSync'
 import type { OperationIdStore } from '@modules/wechat/proxyIdempotency'
 import { ProxyInvoker } from '@modules/wechat/proxyInvoke'
@@ -114,6 +115,7 @@ export function assembleWechatLayer(deps: WechatLayerDeps): WechatLayer {
         state: context.globalState,
         // 账号保存后自动同步至云开发服务器：平台基址未配置时由传输层给出可重试的中文提示
         syncTransport: createWechatAccountSyncTransport(() => getDeviceAuthSession()),
+        credentialTransport: createWechatAccountCredentialTransport(() => getDeviceAuthSession()),
         onAccountRemoved,
     })
     /**

@@ -36,14 +36,16 @@ import { useWechatMutation } from './useWechatMutation'
 import { useWechatStateEvent } from './useWechatStateEvent'
 import { WECHAT_STATUS_LABELS, type WechatListStatus } from '../utils'
 
-/** 账号设置表单：名称、类型、默认作者与备注；账号别名走单独的保存动作 */
+/** 账号表单：名称、类型、默认作者与云端凭据一次提交 */
 export interface WechatAccountFormInput {
     name: string
     accountType: WechatAccountType
     /** 默认作者：文章设置里作者字段的初始值，空表示不预填 */
     defaultAuthor: string
-    /** 备注：随账号信息同步至平台，空表示不填 */
-    remark: string
+    /** 云端账号别名（即 AppID） */
+    appId: string
+    /** 开发者密码：新建必填，编辑留空表示沿用云端已存密钥 */
+    appSecret: string
 }
 
 /** 更新账号设置的表单载荷 */
@@ -51,10 +53,11 @@ export interface WechatAccountUpdateInput extends WechatAccountFormInput {
     id: string
 }
 
-/** 账号别名表单：只填云端账号别名，客户端不采集任何密钥 */
+/** 凭据表单：保存别名与可选密钥，密钥留空时沿用云端已存值 */
 export interface WechatAccountCredentialsInput {
     id: string
     appId: string
+    appSecret?: string
 }
 
 export interface WechatAccountsState {
@@ -128,7 +131,7 @@ export function useWechatAccounts(): WechatAccountsState {
 
     const { isMutating, run } = useWechatMutation(reload)
 
-    /** 创建账号：只提交账号设置，成功后提示去「账号别名」补别名并触发同步 */
+    /** 创建账号：账号资料与凭据一次提交，由云端加密保存并换取 access_token */
     const createAccount = useCallback(
         async (input: WechatAccountFormInput): Promise<WechatAccountSummary | null> => {
             const created = await run({
@@ -137,19 +140,19 @@ export function useWechatAccounts(): WechatAccountsState {
                         name: input.name,
                         accountType: input.accountType,
                         defaultAuthor: input.defaultAuthor,
-                        remark: input.remark,
+                        appId: input.appId,
+                        appSecret: input.appSecret,
                     }
                     return request<CreateWechatAccountResult>(WECHAT_METHODS.accountCreate, payload)
                 },
-                success: (result) =>
-                    `已添加公众号：${result.account.name}，请继续在「账号别名」里填写 AppID 完成同步`,
+                success: (result) => `已添加公众号：${result.account.name}，云端凭据已保存并完成鉴权`,
             })
             return created?.account ?? null
         },
         [run],
     )
 
-    /** 更新账号设置：只改名称、类型、默认作者与备注，账号别名走 saveCredentials */
+    /** 更新账号：资料与凭据一起提交，AppSecret 留空表示沿用云端已存密钥 */
     const updateAccount = useCallback(
         async (input: WechatAccountUpdateInput): Promise<boolean> => {
             const isSaved = await run({
@@ -159,19 +162,20 @@ export function useWechatAccounts(): WechatAccountsState {
                         name: input.name,
                         accountType: input.accountType,
                         defaultAuthor: input.defaultAuthor,
-                        remark: input.remark,
+                        appId: input.appId,
+                        ...(input.appSecret.length > 0 ? { appSecret: input.appSecret } : {}),
                     }
                     await request<UpdateWechatAccountResult>(WECHAT_METHODS.accountUpdate, payload)
                     return true
                 },
-                success: () => '账号设置已保存，已提交同步',
+                success: () => '账号设置已保存，云端凭据已同步',
             })
             return isSaved === true
         },
         [run],
     )
 
-    /** 保存账号别名：宿主写入后立即鉴权并同步，状态随重拉结果更新 */
+    /** 保存账号凭据：宿主写入后立即鉴权并同步，状态随重拉结果更新 */
     const saveCredentials = useCallback(
         async (input: WechatAccountCredentialsInput): Promise<boolean> => {
             const isSaved = await run({
@@ -179,11 +183,14 @@ export function useWechatAccounts(): WechatAccountsState {
                     const payload: SaveWechatAccountCredentialsRequest = {
                         id: input.id,
                         appId: input.appId,
+                        ...(input.appSecret === undefined || input.appSecret.length === 0
+                            ? {}
+                            : { appSecret: input.appSecret }),
                     }
                     await request<SaveWechatAccountCredentialsResult>(WECHAT_METHODS.accountCredentials, payload)
                     return true
                 },
-                success: () => '账号别名已保存，鉴权与同步结果已更新',
+                success: () => '账号凭据已保存，鉴权与同步结果已更新',
             })
             return isSaved === true
         },

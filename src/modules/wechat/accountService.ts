@@ -2,9 +2,9 @@
  * 公众号账号服务：账号的列表、创建、更新、删除、鉴权测试、平台同步与「当前账号」选定的唯一编排层。
  * 复用约定：落库走 db/accountRepository，账号别名校验走 tokenService，平台同步走注入的同步传输；
  * 状态归一交给 client 的错误码表，本层只负责把结果写回账号并组装界面摘要。
- * 关键约束：创建即鉴权，鉴权失败不回滚账号；任一写操作后必须 invalidate 该账号的 Token 缓存；
- * 账号保存后自动同步至云开发服务器，同步失败只标记失败并保留重试入口，不阻断本地保存；
- * 本层不采集、不读取、不回传任何密钥——AppSecret 只在云端。
+ * 关键约束：创建即鉴权，凭据先经代理写入云端并换取 token，再落本地账号；
+ * 任一写操作后必须 invalidate 该账号的 Token 缓存；同步失败只标记失败并保留重试入口；
+ * AppSecret 只在本层短暂转发后立即丢弃，不写本地库、不进日志、不出现在任何摘要中。
  */
 import { randomUUID } from 'node:crypto'
 import { resolveStorageRoot } from '@modules/common/config'
@@ -49,6 +49,7 @@ import {
 import { deleteAccountFanData } from './db/fanRepository'
 import { deleteWechatMenuJson } from './db/menuRepository'
 import { removeWechatNewsDirectory } from './newsDocument'
+import type { WechatAccountCredentialTransport } from './proxyAccountCredentials'
 import type { WechatAccountSyncTransport } from './proxyAccountSync'
 import type { WechatTokenService } from './tokenService'
 import type Database from 'better-sqlite3'
@@ -73,6 +74,8 @@ export interface WechatAccountServiceDeps {
     state: vscode.Memento
     /** 平台同步：未注入时同步直接标记失败并保留重试入口 */
     syncTransport?: WechatAccountSyncTransport
+    /** 云端凭据写入：未注入时创建账号直接报错，避免生成无法调用的账号 */
+    credentialTransport?: WechatAccountCredentialTransport
     /**
      * 账号删除后的清理回调：把该账号（wechat/{appid}）的历史会话归入通用对话，返回归入条数。
      * 未注入时按 0 处理——账号删除本身不能因为会话清理不可用而失败。
@@ -129,22 +132,28 @@ export class WechatAccountService {
     }
 
     /**
-     * 创建账号：只写账号设置，账号别名留空等用户在「账号别名」里补。
-     * 关键约束：别名未配置前落空串，同步状态置为未同步并给出补齐提示；
-     * 图文目录以别名命名，因此未配置别名的账号不能建图文（由图文服务校验）。
+     * 创建账号：先把 AppID/AppSecret 写入云端换取 access_token，再落本地账号。
+     * 关键约束：凭据写入失败即中止，不生成无法调用的本地账号；
+     * 云端已换取 token，本地鉴权随即成功，账号即可用于图文与运营分区。
      */
     public async create(request: CreateWechatAccountRequest): Promise<CreateWechatAccountResult> {
         const name = readWechatAccountName(request.name)
         if (name.length === 0) {
             throw new Error('账号名称不能为空')
         }
+        const appId = typeof request.appId === 'string' ? request.appId.trim() : ''
+        const appSecret = typeof request.appSecret === 'string' ? request.appSecret : ''
+        if (appId.length === 0 || appSecret.length === 0) {
+            throw new Error('创建账号必须填写 AppID 与 AppSecret')
+        }
+        await this.saveCloudCredentials(appId, appSecret)
         const id = `acc-${randomUUID().replace(/-/g, '').slice(0, 10)}`
         const now = new Date().toISOString()
         insertWechatAccount(this.deps.db, {
             id,
             name,
             avatar: null,
-            appId: '',
+            appId,
             accountType: readWechatAccountType(request.accountType),
             status: 'unauthenticated',
             defaultAuthor: readWechatArticleAuthor(request.defaultAuthor) || null,
@@ -152,7 +161,6 @@ export class WechatAccountService {
             createdAt: now,
         })
 
-        // 没有别名时 authenticate 只写「未配置」提示，不会发起网络请求
         await this.authenticate(id)
         await this.syncAfterSave(id)
         const account = this.readSummary(id)
@@ -162,7 +170,7 @@ export class WechatAccountService {
         return { account }
     }
 
-    /** 更新账号设置：名称、类型、默认作者与备注，不触碰别名与鉴权状态；保存后自动同步 */
+    /** 更新账号：资料与可选凭据一起提交，AppSecret 留空表示沿用云端已存密钥 */
     public async update(request: UpdateWechatAccountRequest): Promise<UpdateWechatAccountResult> {
         const existing = findWechatAccount(this.deps.db, request.id)
         if (existing === null) {
@@ -172,6 +180,10 @@ export class WechatAccountService {
         if (name.length === 0) {
             throw new Error('账号名称不能为空')
         }
+        const appId = typeof request.appId === 'string' ? request.appId.trim() : existing.app_id
+        if (appId.length === 0) {
+            throw new Error('账号缺少 AppID，请在账号设置里补齐')
+        }
         updateWechatAccountProfile(this.deps.db, {
             id: existing.id,
             name,
@@ -180,6 +192,13 @@ export class WechatAccountService {
             remark: readWechatAccountRemark(request.remark) || null,
             updatedAt: new Date().toISOString(),
         })
+        if (appId !== existing.app_id) {
+            updateWechatAccountAppId(this.deps.db, existing.id, appId)
+        }
+        if (typeof request.appSecret === 'string' && request.appSecret.length > 0) {
+            await this.saveCloudCredentials(appId, request.appSecret)
+        }
+        await this.authenticate(existing.id)
         await this.syncAfterSave(existing.id)
 
         const account = this.readSummary(existing.id)
@@ -210,12 +229,15 @@ export class WechatAccountService {
         if (appId !== existing.app_id) {
             updateWechatAccountAppId(this.deps.db, existing.id, appId)
         }
+        if (typeof request.appSecret === 'string' && request.appSecret.length > 0) {
+            await this.saveCloudCredentials(appId, request.appSecret)
+        }
         await this.authenticate(existing.id)
         await this.syncAfterSave(existing.id)
 
         const account = this.readSummary(existing.id)
         if (account === null) {
-            throw new Error('账号别名保存后未能读取，请重试')
+            throw new Error('账号凭据保存后未能读取，请重试')
         }
         return { account }
     }
@@ -290,6 +312,21 @@ export class WechatAccountService {
         }
         await this.deps.state.update(SELECTED_ACCOUNT_KEY, id)
         return { selectedId: id }
+    }
+
+    /**
+     * 把 AppID/AppSecret 送入云端加密落库并换取 access_token。
+     * 关键约束：传输未注入时直接报错，避免生成无法调用的账号；密钥只在调用栈中短暂存在。
+     */
+    private async saveCloudCredentials(appId: string, appSecret: string): Promise<void> {
+        const transport = this.deps.credentialTransport
+        if (transport === undefined) {
+            throw new Error('云端凭据写入能力尚未就绪：请先配置云开发环境 ID 后重试')
+        }
+        const outcome = await transport.save({ alias: appId, appid: appId, appSecret })
+        if (!outcome.ok) {
+            throw new Error(outcome.message)
+        }
     }
 
     /**

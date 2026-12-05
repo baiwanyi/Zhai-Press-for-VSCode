@@ -137,7 +137,7 @@ export class WechatRoutes {
             case WECHAT_METHODS.accountCredentials: {
                 if (!isSaveWechatAccountCredentialsRequest(payload)) {
                     throw new Error(
-                        `${WECHAT_METHODS.accountCredentials} 参数非法：id 与 AppID 必填，AppSecret 缺省表示沿用`,
+                        `${WECHAT_METHODS.accountCredentials} 参数非法：id 与 AppID 必填，AppSecret 须为 16~64 位字符串`,
                     )
                 }
                 return this.deps.accounts.saveCredentials(payload)

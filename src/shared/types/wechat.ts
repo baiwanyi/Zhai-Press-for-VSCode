@@ -5,7 +5,8 @@
  * 账号名称、类型、AppID、备注、平台同步状态与可用动作范围全部落 wechat.db。
  * 关键约束：前端传入的字段一律不可信，宿主须经本文件的收窄函数校验后才可写库或发起网络请求；
  * 账号状态由宿主按接口错误码归一（40164 等），前端只负责展示，不自行推断；
- * 客户端不持有任何密钥——AppSecret 只在云端，本地既不采集也不回传密钥形态。
+ * AppSecret 仅在账号表单提交时短暂采集，经宿主转发到云端加密落库并换取 access_token；
+ * 前端不存储、不回显任何密钥，摘要字段只含 AppID 与云端掩码。
  */
 
 import { readNormalizedText, readUtf8ByteLength } from '@shared/markdown/core/text'
@@ -79,6 +80,13 @@ export const WECHAT_ACCOUNT_NAME_MAX = 40
 /** AppID 形态：微博与公众号均由平台签发，公众号为 wx 开头的字母数字串；此处只做形态收窄，不做前缀强校验 */
 const APP_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 
+/** AppID 长度上限：与形态正则一致 */
+export const WECHAT_APP_ID_MAX = 64
+
+/** AppSecret 长度约束：与云端 assertSaveInput 一致，避免宿主把明显非法的密钥送去云端 */
+export const WECHAT_APP_SECRET_MIN = 16
+export const WECHAT_APP_SECRET_MAX = 64
+
 /** 本地账号 id 形态：与页内路由的 hash 段同源，禁止出现路径分隔符 */
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/
 
@@ -132,9 +140,9 @@ export interface WechatAccountsResult {
 }
 
 /**
- * 账号设置：名称、类型、默认作者与备注，创建与更新共用。
- * 关键约束：凭据字段不在这组输入里——客户端不采集任何密钥，
- * 账号别名（AppID）经 wechat/account/credentials 单独保存并触发鉴权。
+ * 账号设置：名称、类型、默认作者与云端凭据，创建与更新共用。
+ * 关键约束：AppSecret 只在提交时出现，宿主转发到云端加密落库后立即丢弃；
+ * 编辑态省略 AppSecret 表示沿用云端已存密钥。
  */
 export interface WechatAccountProfileInput {
     /** 账号名称，写入前由宿主折叠空白并截断 */
@@ -145,20 +153,26 @@ export interface WechatAccountProfileInput {
     defaultAuthor?: string
     /** 备注：随账号信息同步至平台，空表示清除 */
     remark?: string
+    /** 云端账号别名（即 AppID）：提供时须通过形态校验 */
+    appId?: string
+    /** 开发者密码：提供时须满足长度约束，由宿主即时转发云端，不落本地库 */
+    appSecret?: string
 }
 
-/** wechat/account/create 请求：只含账号设置，创建后状态为「未配置密钥」 */
+/** wechat/account/create 请求：账号资料与凭据一次提交，成功后由云端换取 access_token */
 export type CreateWechatAccountRequest = WechatAccountProfileInput
 
 /**
- * wechat/account/credentials 请求：单独保存账号别名，成功后立即鉴权。
- * 关键约束：不含密钥字段——AppSecret 只在云端，客户端不采集也不回传。
+ * wechat/account/credentials 请求：保存账号别名与可选密钥，成功后立即鉴权。
+ * 关键约束：appSecret 省略表示沿用云端已存密钥，明文不进入任何响应。
  */
 export interface SaveWechatAccountCredentialsRequest {
     /** 目标账号 id */
     id: string
     /** 云端账号别名（即 AppID）：必填；改它等于换账号，云端需按新值重新登记 */
     appId: string
+    /** 开发者密码：留空表示沿用云端已存密钥 */
+    appSecret?: string
 }
 
 /** wechat/account/credentials 响应 */
@@ -279,9 +293,16 @@ export function readWechatAccountRemark(value: unknown): string {
     return readNormalizedText(value, WECHAT_ACCOUNT_REMARK_MAX)
 }
 
-/** 收窄账号设置里的可选字段：类型、默认作者与备注都只接受字符串 */
+/** 收窄账号设置里的可选字段：类型、默认作者、备注与凭据都按白名单校验 */
 function isWechatAccountProfileInput(payload: object): boolean {
-    const candidate = payload as { name?: unknown; accountType?: unknown; defaultAuthor?: unknown; remark?: unknown }
+    const candidate = payload as {
+        name?: unknown
+        accountType?: unknown
+        defaultAuthor?: unknown
+        remark?: unknown
+        appId?: unknown
+        appSecret?: unknown
+    }
     if (typeof candidate.name !== 'string' || readWechatAccountName(candidate.name).length === 0) {
         return false
     }
@@ -291,10 +312,25 @@ function isWechatAccountProfileInput(payload: object): boolean {
     if (candidate.defaultAuthor !== undefined && typeof candidate.defaultAuthor !== 'string') {
         return false
     }
-    return candidate.remark === undefined || typeof candidate.remark === 'string'
+    if (candidate.remark !== undefined && typeof candidate.remark !== 'string') {
+        return false
+    }
+    if (candidate.appId !== undefined && !isWechatAppId(candidate.appId)) {
+        return false
+    }
+    return candidate.appSecret === undefined || isWechatAppSecret(candidate.appSecret)
 }
 
-/** 判断是否为创建账号请求：只校验账号设置，凭据之后单独保存 */
+/** 收窄 AppSecret：非空时须落在云端要求的长度区间 */
+export function isWechatAppSecret(value: unknown): value is string {
+    return (
+        typeof value === 'string' &&
+        value.length >= WECHAT_APP_SECRET_MIN &&
+        value.length <= WECHAT_APP_SECRET_MAX
+    )
+}
+
+/** 判断是否为创建账号请求：账号资料与可选凭据一起校验 */
 export function isCreateWechatAccountRequest(payload: unknown): payload is CreateWechatAccountRequest {
     return typeof payload === 'object' && payload !== null && isWechatAccountProfileInput(payload)
 }
@@ -317,8 +353,12 @@ export function isSaveWechatAccountCredentialsRequest(
     if (!isObjectLike(payload)) {
         return false
     }
-    const candidate = payload as { id?: unknown; appId?: unknown }
-    return isWechatAccountId(candidate.id) && isWechatAppId(candidate.appId)
+    const candidate = payload as { id?: unknown; appId?: unknown; appSecret?: unknown }
+    return (
+        isWechatAccountId(candidate.id) &&
+        isWechatAppId(candidate.appId) &&
+        (candidate.appSecret === undefined || isWechatAppSecret(candidate.appSecret))
+    )
 }
 
 /** 单字段守卫：对象形态合法且指定字段通过给定守卫 */
