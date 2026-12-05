@@ -6,7 +6,7 @@
  * 「重新验证连接」在账号未连接时禁用；「重试同步」只对未同步与失败的账号出现，
  * 别名未填写时也禁用——没有别名就没有可同步的对象。
  */
-import { CloudUpload, ExternalLink, KeyRound, MoreHorizontal, QrCode, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import { CloudUpload, ExternalLink, MoreHorizontal, QrCode, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -34,7 +34,6 @@ interface WechatAccountMenuProps {
     /** 打开公众号后台：宿主只打开固定管理页，与当前账号无关 */
     onOpenBackend: () => void
     onEdit: () => void
-    onEditCredentials: () => void
     /** 重试同步：未注入时不显示该项，页脚等入口无需关心同步 */
     onSync?: () => void
     onRemove: () => void
@@ -50,7 +49,6 @@ export function WechatAccountMenu({
     onShowQrcode,
     onOpenBackend,
     onEdit,
-    onEditCredentials,
     onSync,
     onRemove,
 }: WechatAccountMenuProps): JSX.Element {
@@ -99,10 +97,6 @@ export function WechatAccountMenu({
                 <DropdownMenuItem disabled={isDisabled} onSelect={onEdit}>
                     <Settings2 />
                     账号设置
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isDisabled} onSelect={onEditCredentials}>
-                    <KeyRound />
-                    账号别名
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={isDisabled} onSelect={onOpenBackend}>
                     <ExternalLink />

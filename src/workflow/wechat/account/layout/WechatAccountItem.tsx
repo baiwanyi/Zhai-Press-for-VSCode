@@ -12,8 +12,6 @@ import { ChevronRight } from 'lucide-react'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@components/ui/item'
 import type { WechatAccountSummary } from '@shared/types/wechat'
 import { Badge } from '@webview/blocks/Badge'
-import { WechatAccountMenu } from './WechatAccountMenu'
-import type { JSX, KeyboardEvent } from 'react'
 import {
     formatAccountMeta,
     formatAccountStatusHint,
@@ -21,7 +19,9 @@ import {
     readAccountInitial,
     WECHAT_STATUS_DOT_CLASS,
     WECHAT_STATUS_LABELS,
-} from '../utils'
+} from '@webview/dashboard/wechat/utils'
+import { WechatAccountMenu } from './WechatAccountMenu'
+import type { JSX, KeyboardEvent } from 'react'
 
 interface WechatAccountItemProps {
     account: WechatAccountSummary
@@ -31,8 +31,6 @@ interface WechatAccountItemProps {
     isTesting: boolean
     onOpen: (id: string) => void
     onEdit: (account: WechatAccountSummary) => void
-    /** 打开密钥设置：AppID 与 AppSecret 单独维护 */
-    onEditCredentials: (account: WechatAccountSummary) => void
     onTest: (id: string) => void
     /** 重试同步：同步失败与未同步的账号需要，成功后徽标随重拉更新 */
     onSync: (id: string) => void
@@ -49,7 +47,6 @@ export function WechatAccountItem({
     isTesting,
     onOpen,
     onEdit,
-    onEditCredentials,
     onTest,
     onSync,
     onShowQrcode,
@@ -139,7 +136,6 @@ export function WechatAccountItem({
                     onShowQrcode={() => onShowQrcode(account)}
                     onOpenBackend={onOpenBackend}
                     onEdit={() => onEdit(account)}
-                    onEditCredentials={() => onEditCredentials(account)}
                     onSync={() => onSync(account.id)}
                     onRemove={() => onRemove(account)}
                 />

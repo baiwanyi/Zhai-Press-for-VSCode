@@ -11,8 +11,8 @@ import { Skeleton } from '@components/ui/skeleton'
 import type { WechatAccountSummary } from '@shared/types/wechat'
 import { Empty } from '@webview/blocks/Empty'
 import { Button } from '@webview/components/Button'
+import type { WechatListStatus } from '@webview/dashboard/wechat/utils'
 import { WechatAccountItem } from './WechatAccountItem'
-import type { WechatListStatus } from '../utils'
 import type { JSX } from 'react'
 
 /** 骨架占位 key：固定三条，够覆盖首屏 */
@@ -30,8 +30,6 @@ interface WechatAccountListProps {
     onOpen: (id: string) => void
     onAdd: () => void
     onEdit: (account: WechatAccountSummary) => void
-    /** 打开账号别名弹窗：只维护别名，不采集密钥 */
-    onEditCredentials: (account: WechatAccountSummary) => void
     onTest: (id: string) => void
     /** 重试同步：失败与未同步的账号可用 */
     onSync: (id: string) => void
@@ -53,7 +51,6 @@ export function WechatAccountList({
     onOpen,
     onAdd,
     onEdit,
-    onEditCredentials,
     onTest,
     onSync,
     onShowQrcode,
@@ -79,7 +76,7 @@ export function WechatAccountList({
         return (
             <Empty
                 title="还没有公众号账号"
-                description="先在公众号后台把当前出口 IP 加入白名单，再填入账号别名（AppID）并同步；密钥由云开发服务器云端保存。未认证的账号只能创建草稿。"
+                description="先在公众号后台把当前出口 IP 加入白名单，再添加账号并填写 AppID 与 AppSecret；密钥由云端加密保存并换取 access_token。未认证的账号只能创建草稿。"
                 icon={UsersRound}
             >
                 <Button disabled={isAddDisabled} onClick={onAdd}>
@@ -100,7 +97,6 @@ export function WechatAccountList({
                     isTesting={testingIds.includes(account.id)}
                     onOpen={onOpen}
                     onEdit={onEdit}
-                    onEditCredentials={onEditCredentials}
                     onTest={onTest}
                     onSync={onSync}
                     onShowQrcode={onShowQrcode}
